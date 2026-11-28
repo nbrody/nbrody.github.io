@@ -1,0 +1,1752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Dirichlet (S-)Units — Geometry of Linear Groups</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+    <style>
+        :root {
+            --bg-light: #f7f6f2;
+            --bg-dark: #15181d;
+            --card-light: #ffffff;
+            --card-dark: #1d2128;
+            --ink-light: #1f2a37;
+            --ink-dark: #e6e9ee;
+            --muted-light: #54606e;
+            --muted-dark: #a3acb8;
+            --faint-light: #6e7885;
+            --faint-dark: #8792a0;
+            --line-light: #dedad0;
+            --line-dark: #2e343d;
+            --border-ctrl-light: #767676;
+            --border-ctrl-dark: #8a94a1;
+            --accent-light: #28527a;
+            --accent-dark: #8fb8e0;
+            --accent-soft-light: #e8eff6;
+            --accent-soft-dark: #233041;
+            --good-light: #256b42;
+            --good-dark: #7fcf9d;
+            --good-soft-light: #e6f3eb;
+            --good-soft-dark: #1f3328;
+            --warn-light: #944b15;
+            --warn-dark: #e9a46c;
+            --warn-soft-light: #fbefe4;
+            --warn-soft-dark: #3a2a1d;
+            --bad-light: #b3261e;
+            --bad-dark: #f28b82;
+            --input-bg-light: #fcfcfa;
+            --input-bg-dark: #171a20;
+
+            --bg: var(--bg-light);
+            --card: var(--card-light);
+            --ink: var(--ink-light);
+            --muted: var(--muted-light);
+            --faint: var(--faint-light);
+            --line: var(--line-light);
+            --border-ctrl: var(--border-ctrl-light);
+            --accent: var(--accent-light);
+            --accent-soft: var(--accent-soft-light);
+            --good: var(--good-light);
+            --good-soft: var(--good-soft-light);
+            --warn: var(--warn-light);
+            --warn-soft: var(--warn-soft-light);
+            --bad: var(--bad-light);
+            --input-bg: var(--input-bg-light);
+
+            --serif: Georgia, 'Times New Roman', serif;
+            --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+            color-scheme: light dark;
+            accent-color: var(--accent);
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root:not([data-theme="light"]) {
+                --bg: var(--bg-dark);
+                --card: var(--card-dark);
+                --ink: var(--ink-dark);
+                --muted: var(--muted-dark);
+                --faint: var(--faint-dark);
+                --line: var(--line-dark);
+                --border-ctrl: var(--border-ctrl-dark);
+                --accent: var(--accent-dark);
+                --accent-soft: var(--accent-soft-dark);
+                --good: var(--good-dark);
+                --good-soft: var(--good-soft-dark);
+                --warn: var(--warn-dark);
+                --warn-soft: var(--warn-soft-dark);
+                --bad: var(--bad-dark);
+                --input-bg: var(--input-bg-dark);
+            }
+        }
+
+        :root[data-theme="dark"] {
+            --bg: var(--bg-dark);
+            --card: var(--card-dark);
+            --ink: var(--ink-dark);
+            --muted: var(--muted-dark);
+            --faint: var(--faint-dark);
+            --line: var(--line-dark);
+            --border-ctrl: var(--border-ctrl-dark);
+            --accent: var(--accent-dark);
+            --accent-soft: var(--accent-soft-dark);
+            --good: var(--good-dark);
+            --good-soft: var(--good-soft-dark);
+            --warn: var(--warn-dark);
+            --warn-soft: var(--warn-soft-dark);
+            --bad: var(--bad-dark);
+            --input-bg: var(--input-bg-dark);
+        }
+
+        @supports (color: light-dark(white, black)) {
+            :root:not([data-theme="light"]):not([data-theme="dark"]) {
+                --bg: light-dark(var(--bg-light), var(--bg-dark));
+                --card: light-dark(var(--card-light), var(--card-dark));
+                --ink: light-dark(var(--ink-light), var(--ink-dark));
+                --muted: light-dark(var(--muted-light), var(--muted-dark));
+                --faint: light-dark(var(--faint-light), var(--faint-dark));
+                --line: light-dark(var(--line-light), var(--line-dark));
+                --border-ctrl: light-dark(var(--border-ctrl-light), var(--border-ctrl-dark));
+                --accent: light-dark(var(--accent-light), var(--accent-dark));
+                --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+                --good: light-dark(var(--good-light), var(--good-dark));
+                --good-soft: light-dark(var(--good-soft-light), var(--good-soft-dark));
+                --warn: light-dark(var(--warn-light), var(--warn-dark));
+                --warn-soft: light-dark(var(--warn-soft-light), var(--warn-soft-dark));
+                --bad: light-dark(var(--bad-light), var(--bad-dark));
+                --input-bg: light-dark(var(--input-bg-light), var(--input-bg-dark));
+            }
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: var(--bg);
+            color: var(--ink);
+            font-family: var(--serif);
+            line-height: 1.55;
+        }
+        .page {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 2.5rem 1rem 4.5rem;
+        }
+        .breadcrumb {
+            font-family: var(--sans);
+            font-size: 0.84rem;
+            color: var(--faint);
+            margin-block-end: 0.65rem;
+        }
+        .breadcrumb a { color: var(--accent); text-decoration: none; }
+        .breadcrumb a:hover { text-decoration: underline; }
+
+        header h1 {
+            font-weight: normal;
+            font-size: 2.1rem;
+            letter-spacing: 0.01em;
+        }
+        header p {
+            color: var(--muted);
+            margin-block-start: 0.4rem;
+            font-size: 1.04rem;
+        }
+
+        :focus-visible {
+            outline: 3px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        /* Examples bar */
+        .examples {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            margin-block: 1.35rem 1.15rem;
+            align-items: center;
+        }
+        .examples .label {
+            font-family: var(--sans);
+            font-size: 0.76rem;
+            color: var(--faint);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            margin-inline-end: 0.25rem;
+        }
+        .chip {
+            font: inherit;
+            font-size: 0.9rem;
+            color: var(--ink);
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            padding: 0.35rem 0.75rem;
+            min-height: 36px;
+            cursor: pointer;
+            transition: border-color 0.15s, color 0.15s;
+        }
+        .chip:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        /* Cards */
+        .card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 1.25rem 1.4rem;
+            margin-block-end: 0.95rem;
+        }
+        .card-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-block-end: 0.85rem;
+        }
+        .card h2 {
+            font-family: var(--sans);
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--faint);
+        }
+
+        /* Forms */
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem 1.25rem;
+            margin-block-end: 0.85rem;
+        }
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.28rem;
+            margin-block-end: 1rem;
+        }
+        .form-grid .field { margin-block-end: 0; }
+        .field label {
+            font-family: var(--sans);
+            font-size: 0.86rem;
+            font-weight: 500;
+            color: var(--muted);
+        }
+        input[type="text"],
+        select {
+            font: inherit;
+            font-family: var(--mono);
+            font-size: max(1rem, 0.96em);
+            color: var(--ink);
+            background: var(--input-bg);
+            border: 1px solid var(--border-ctrl);
+            border-radius: 8px;
+            padding: 0.55rem 0.75rem;
+            min-height: 44px;
+            inline-size: 100%;
+        }
+        select { font-family: var(--sans); }
+        input[aria-invalid="true"] { border-color: var(--bad); }
+
+        .hint {
+            font-family: var(--sans);
+            font-size: 0.82rem;
+            color: var(--faint);
+            line-height: 1.45;
+        }
+        .hint code {
+            font-family: var(--mono);
+            font-size: 0.9em;
+            color: var(--muted);
+        }
+        .field-err {
+            font-family: var(--sans);
+            font-size: 0.86rem;
+            color: var(--bad);
+        }
+        .field-err:empty { display: none; }
+
+        .field-strip {
+            margin-block-start: 0.6rem;
+            padding: 0.55rem 0.75rem;
+            border-radius: 8px;
+            background: var(--input-bg);
+            border: 1px solid var(--line);
+            color: var(--muted);
+            font-size: 0.93rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.3rem 1.15rem;
+        }
+        .field-strip:empty { display: none; }
+
+        /* Primes selector */
+        .quick-primes {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.35rem;
+            margin-block-start: 0.35rem;
+        }
+        .btn {
+            font-family: var(--sans);
+            font-size: 0.86rem;
+            font-weight: 500;
+            color: var(--accent);
+            background: var(--accent-soft);
+            border: 1px solid transparent;
+            border-radius: 8px;
+            padding: 0.45rem 0.85rem;
+            min-height: 40px;
+            cursor: pointer;
+        }
+        .btn:hover { border-color: var(--accent); }
+        .btn.primary {
+            background: var(--accent);
+            color: var(--card);
+            font-weight: 600;
+        }
+        .btn.ghost {
+            background: transparent;
+            border-color: var(--line);
+            color: var(--ink);
+            min-height: 36px;
+            padding: 0.28rem 0.65rem;
+            font-size: 0.82rem;
+        }
+        .btn.ghost:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        fieldset.fibre-group {
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 0.75rem 0.9rem;
+            margin-block-start: 0.75rem;
+            background: var(--input-bg);
+        }
+        fieldset.fibre-group legend {
+            font-family: var(--sans);
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--muted);
+            padding-inline: 0.35rem;
+        }
+        .fibre-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem 1rem;
+            padding-block: 0.32rem;
+        }
+        .fibre-row + .fibre-row {
+            border-top: 1px dashed var(--line);
+        }
+        .fibre-over {
+            font-size: 0.92rem;
+            color: var(--muted);
+            min-inline-size: 4.5rem;
+        }
+        .prime-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            min-height: 40px;
+            padding: 0.15rem 0.5rem;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--card);
+        }
+        .prime-check input[type="checkbox"] {
+            inline-size: 1.05rem;
+            block-size: 1.05rem;
+            margin: 0;
+            cursor: pointer;
+        }
+        .prime-check label {
+            font-size: 0.94rem;
+            color: var(--ink);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding-block: 0.2rem;
+        }
+        .prime-meta {
+            font-family: var(--sans);
+            font-size: 0.75rem;
+            color: var(--faint);
+        }
+
+        .action-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.75rem;
+            margin-block-start: 0.9rem;
+        }
+        .live-status {
+            font-family: var(--sans);
+            font-size: 0.86rem;
+            color: var(--faint);
+        }
+
+        /* Result Card */
+        .result-card {
+            border-color: var(--accent);
+            border-width: 1.5px;
+        }
+        .badge-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-block-end: 0.6rem;
+        }
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            font-family: var(--sans);
+            font-size: 0.76rem;
+            font-weight: 600;
+            border-radius: 999px;
+            padding: 0.2rem 0.65rem;
+        }
+        .pill.ok { background: var(--good-soft); color: var(--good); }
+        .pill.warn { background: var(--warn-soft); color: var(--warn); }
+        .pill.bad { background: rgba(179, 38, 30, 0.14); color: var(--bad); }
+        .pill.accent { background: var(--accent-soft); color: var(--accent); }
+
+        .res-headline {
+            font-size: 1.32rem;
+            margin-block: 0.35rem 0.55rem;
+            overflow-x: auto;
+            padding-block: 0.25rem;
+        }
+        .res-headline .katex-display { text-align: start; margin: 0; }
+        .res-headline .katex-display > .katex { text-align: start; }
+        .res-summary { font-size: 1.02rem; margin-block-end: 0.75rem; }
+
+        .err-banner {
+            padding: 0.75rem 0.9rem;
+            border-radius: 8px;
+            background: rgba(179, 38, 30, 0.1);
+            border: 1px solid var(--bad);
+            color: var(--bad);
+            font-family: var(--sans);
+            font-size: 0.92rem;
+        }
+
+        /* Accessible Tabs */
+        .tabs-container {
+            margin-block-start: 0.85rem;
+            border-top: 1px solid var(--line);
+            padding-block-start: 0.35rem;
+        }
+        .tablist-scroller {
+            display: flex;
+            overflow-x: auto;
+            scroll-snap-type: inline proximity;
+            border-bottom: 1px solid var(--line);
+            gap: 0.2rem;
+        }
+        .tablist-scroller button[type="button"] {
+            flex: none;
+            scroll-snap-align: start;
+            position: relative;
+            font-family: var(--sans);
+            font-size: 0.86rem;
+            font-weight: 500;
+            color: var(--muted);
+            background: transparent;
+            border: none;
+            padding: 0.65rem 0.9rem;
+            min-height: 44px;
+            cursor: pointer;
+        }
+        .tablist-scroller button[type="button"]:hover { color: var(--ink); }
+        .tablist-scroller button[aria-selected="true"] { color: var(--accent); }
+        .tablist-scroller button[aria-selected="true"]::after {
+            content: "";
+            position: absolute;
+            inset: auto 0 0;
+            border-block-end: 3px solid var(--accent);
+        }
+        .tabpanel-inner { padding-block-start: 1rem; }
+
+        /* Facts DL */
+        dl.facts {
+            display: grid;
+            grid-template-columns: max-content 1fr;
+            margin-block-end: 1rem;
+        }
+        dl.facts dt,
+        dl.facts dd {
+            padding-block: 0.58rem;
+            border-bottom: 1px solid var(--line);
+        }
+        dl.facts dt {
+            font-family: var(--sans);
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--faint);
+            padding-inline-end: 1.25rem;
+        }
+        dl.facts dd { overflow-x: auto; }
+        dl.facts dt:last-of-type,
+        dl.facts dd:last-of-type { border-bottom: none; }
+
+        h3.sub {
+            font-family: var(--sans);
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--faint);
+            margin-block: 1.15rem 0.55rem;
+        }
+
+        /* Responsive Table */
+        .table-wrapper {
+            overflow: auto;
+            max-inline-size: 100%;
+            max-block-size: min(460px, 75vh);
+            container-type: inline-size;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+        }
+        .table-wrapper table {
+            inline-size: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 0.94rem;
+        }
+        .table-wrapper caption {
+            text-align: start;
+            padding: 0.55rem 0.75rem;
+            font-family: var(--sans);
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--faint);
+            background: var(--input-bg);
+            border-bottom: 1px solid var(--line);
+        }
+        .table-wrapper thead {
+            position: sticky;
+            inset-block-start: 0;
+            z-index: 2;
+        }
+        .table-wrapper thead th {
+            font-family: var(--sans);
+            font-size: 0.76rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--faint);
+            background: var(--input-bg);
+            text-align: start;
+            padding: 0.55rem 0.75rem;
+            border-bottom: 1px solid var(--line);
+            white-space: nowrap;
+        }
+        .table-wrapper tbody th,
+        .table-wrapper tbody td {
+            padding: 0.55rem 0.75rem;
+            border-bottom: 1px solid var(--line);
+            vertical-align: middle;
+            text-align: start;
+        }
+        .table-wrapper tbody th {
+            position: sticky;
+            inset-inline-start: 0;
+            z-index: 1;
+            background: var(--card);
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .table-wrapper tbody tr:last-child th,
+        .table-wrapper tbody tr:last-child td { border-bottom: none; }
+        .mono-num { font-family: var(--mono); font-size: 0.88rem; }
+
+        @container (width < 560px) {
+            .table-wrapper table,
+            .table-wrapper thead,
+            .table-wrapper tbody,
+            .table-wrapper tr,
+            .table-wrapper th,
+            .table-wrapper td { display: block; }
+            .table-wrapper thead { display: none; }
+            .table-wrapper tbody tr {
+                margin-block-end: 0.65rem;
+                border-bottom: 2px solid var(--line);
+            }
+            .table-wrapper tbody th {
+                position: sticky;
+                inset-block-start: 0;
+                background: var(--input-bg);
+            }
+            .table-wrapper td::before {
+                font-family: var(--sans);
+                font-size: 0.76rem;
+                font-weight: 600;
+                color: var(--faint);
+                display: inline-block;
+                margin-inline-end: 0.45rem;
+            }
+            .table-wrapper table.gen-table {
+                --label-2: "Kind";
+                --label-3: "Element in K";
+                --label-4: "Norm";
+                --label-5: "Inverse / Valuations";
+            }
+            .table-wrapper table.gen-table td:nth-child(2)::before { content: var(--label-2) ": "; }
+            .table-wrapper table.gen-table td:nth-child(3)::before { content: var(--label-3) ": "; }
+            .table-wrapper table.gen-table td:nth-child(4)::before { content: var(--label-4) ": "; }
+            .table-wrapper table.gen-table td:nth-child(5)::before { content: var(--label-5) ": "; }
+
+            .table-wrapper table.places-inf-table {
+                --label-2: "Type";
+                --label-3: "Root value";
+                --label-4: "Weight";
+            }
+            .table-wrapper table.places-inf-table td:nth-child(2)::before { content: var(--label-2) ": "; }
+            .table-wrapper table.places-inf-table td:nth-child(3)::before { content: var(--label-3) ": "; }
+            .table-wrapper table.places-inf-table td:nth-child(4)::before { content: var(--label-4) ": "; }
+
+            .table-wrapper table.places-s-table {
+                --label-2: "Over p";
+                --label-3: "Ramification e";
+                --label-4: "Inertia f";
+                --label-5: "Norm N(p)";
+            }
+            .table-wrapper table.places-s-table td:nth-child(2)::before { content: var(--label-2) ": "; }
+            .table-wrapper table.places-s-table td:nth-child(3)::before { content: var(--label-3) ": "; }
+            .table-wrapper table.places-s-table td:nth-child(4)::before { content: var(--label-4) ": "; }
+            .table-wrapper table.places-s-table td:nth-child(5)::before { content: var(--label-5) ": "; }
+        }
+
+        /* Lattice Viewer */
+        .lattice-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.65rem;
+            margin-block-end: 0.75rem;
+        }
+        .lattice-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .lattice-stage {
+            position: relative;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: var(--input-bg);
+            overflow: hidden;
+            margin-block-end: 0.85rem;
+        }
+        .lattice-stage svg {
+            display: block;
+            inline-size: 100%;
+            block-size: 380px;
+            touch-action: none;
+            user-select: none;
+        }
+        .lattice-readout {
+            padding: 0.6rem 0.85rem;
+            border-top: 1px solid var(--line);
+            font-family: var(--sans);
+            font-size: 0.84rem;
+            color: var(--muted);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem 1.25rem;
+            min-height: 2.5rem;
+            align-items: center;
+        }
+        .val-matrix {
+            padding: 0.65rem 0.85rem;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--input-bg);
+            overflow-x: auto;
+        }
+
+        /* Decompose Panel */
+        .decomp-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.65rem;
+            align-items: flex-end;
+        }
+        .decomp-row .field { flex: 1 1 260px; margin-block-end: 0; }
+        .decomp-box {
+            margin-block-start: 0.9rem;
+            padding: 0.9rem 1rem;
+            border-radius: 10px;
+            border: 1px solid var(--line);
+            background: var(--input-bg);
+        }
+        .decomp-box.ok { border-color: var(--good); }
+        .decomp-box.no { border-color: var(--warn); }
+        .decomp-formula {
+            font-size: 1.2rem;
+            overflow-x: auto;
+            padding-block: 0.35rem;
+        }
+
+        details.syntax {
+            margin-block-start: 1.5rem;
+            color: var(--muted);
+            font-size: 0.92rem;
+        }
+        details.syntax summary {
+            cursor: pointer;
+            font-family: var(--sans);
+            font-size: 0.85rem;
+            color: var(--faint);
+        }
+        details.syntax div {
+            margin-block-start: 0.55rem;
+            display: grid;
+            gap: 0.5rem;
+        }
+        details.syntax code {
+            font-family: var(--mono);
+            font-size: 0.85em;
+            color: var(--ink);
+        }
+
+        @media (max-width: 560px) {
+            .page { padding-block-start: 1.5rem; }
+            header h1 { font-size: 1.7rem; }
+            .card { padding: 1rem; }
+            dl.facts { grid-template-columns: 1fr; }
+            dl.facts dt { border-bottom: none; padding-block-end: 0; }
+        }
+    </style>
+</head>
+<body>
+<div class="page">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Home</a> / <a href="../index.html">Algebraic</a> / Dirichlet (S-)Units
+    </nav>
+
+    <header>
+        <h1>Dirichlet (<span class="m">S</span>-)Units</h1>
+        <p>Compute the unit group <span class="m">\mathcal{O}_{K,S}^\times \cong \mu(K) \times \mathbb{Z}^{r_1 + r_2 + |S| - 1}</span>, fundamental units, regulators, class group, and logarithmic Minkowski lattice for a number field <span class="m">K</span>.</p>
+    </header>
+
+    <div class="examples" id="examples"><span class="label">Examples</span></div>
+
+    <section class="card">
+        <div class="card-header">
+            <h2 id="input-heading">Field &amp; Finite Places S</h2>
+        </div>
+
+        <form id="unit-form" aria-labelledby="input-heading" novalidate>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="poly">Minimal polynomial <span class="m">f(x)</span> for <span class="m">K = \mathbb{Q}(a)</span></label>
+                    <input id="poly" name="poly" type="text" value="x^3 - 2" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" aria-describedby="poly-hint poly-err">
+                    <span id="poly-hint" class="hint">Irreducible polynomial in <code>x</code> (use <code>x</code> for <span class="m">\mathbb{Q}</span>).</span>
+                    <div id="poly-err" class="field-err" role="alert"></div>
+                </div>
+
+                <div class="field">
+                    <label for="primes-input">Rational primes for <span class="m">S</span> (optional)</label>
+                    <input id="primes-input" name="primes" type="text" value="" placeholder="e.g. 2, 5" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" aria-describedby="primes-hint primes-err">
+                    <span id="primes-hint" class="hint">Comma-separated rational primes; toggle individual prime ideals <span class="m">\mathfrak{p} \mid p</span> below.</span>
+                    <div class="quick-primes">
+                        <button type="button" class="btn ghost quick-p" data-p="2">+ 2</button>
+                        <button type="button" class="btn ghost quick-p" data-p="3">+ 3</button>
+                        <button type="button" class="btn ghost quick-p" data-p="5">+ 5</button>
+                        <button type="button" class="btn ghost quick-p" data-p="7">+ 7</button>
+                        <button type="button" class="btn ghost" id="clear-s">Clear S</button>
+                    </div>
+                    <div id="primes-err" class="field-err" role="alert"></div>
+                </div>
+            </div>
+
+            <div id="field-strip" class="field-strip"></div>
+
+            <fieldset id="fibres-box" class="fibre-group" hidden>
+                <legend>Prime ideals above entered rational primes (checked ideals belong to S)</legend>
+                <div id="fibres-list"></div>
+            </fieldset>
+
+            <div class="action-bar">
+                <button type="submit" class="btn primary">Compute unit group</button>
+                <span id="status-msg" class="live-status" role="status" aria-live="polite"></span>
+            </div>
+        </form>
+    </section>
+
+    <section class="card result-card" id="result-card">
+        <div class="badge-row" id="res-badges"></div>
+        <div class="res-headline" id="res-headline"></div>
+        <p class="res-summary" id="res-summary">Enter a field polynomial to compute its unit group.</p>
+        <div id="res-error" class="err-banner" hidden></div>
+
+        <div class="tabs-container" id="tabs-container" hidden>
+            <div class="tablist-scroller" focusgroup="tablist nomemory" aria-label="Dirichlet S-unit results" id="tablist">
+                <button type="button" id="tab-gen" aria-selected="true" focusgroupstart>Generators &amp; Invariants</button>
+                <button type="button" id="tab-lat" aria-selected="false">Logarithmic Lattice</button>
+                <button type="button" id="tab-dec" aria-selected="false">Decompose Element</button>
+                <button type="button" id="tab-ver" aria-selected="false">Places &amp; Verification</button>
+            </div>
+
+            <div role="tabpanel" id="panel-gen" aria-labelledby="tab-gen" tabindex="0">
+                <div class="tabpanel-inner" id="inner-gen"></div>
+            </div>
+
+            <div role="tabpanel" id="panel-lat" aria-labelledby="tab-lat" hidden="until-found">
+                <div class="tabpanel-inner" id="inner-lat"></div>
+            </div>
+
+            <div role="tabpanel" id="panel-dec" aria-labelledby="tab-dec" hidden="until-found">
+                <div class="tabpanel-inner" id="inner-dec">
+                    <form id="decomp-form" novalidate>
+                        <div class="decomp-row">
+                            <div class="field">
+                                <label for="test-elem">Test element <span class="m">\alpha \in K^\times</span> in terms of <code>a</code></label>
+                                <input id="test-elem" name="elem" type="text" placeholder="e.g. 1 + a + a^2" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done">
+                            </div>
+                            <button type="submit" class="btn primary">Test &amp; decompose</button>
+                        </div>
+                        <div class="quick-primes" id="decomp-presets" style="margin-block-start: 0.6rem;"></div>
+                    </form>
+                    <div id="decomp-out"></div>
+                </div>
+            </div>
+
+            <div role="tabpanel" id="panel-ver" aria-labelledby="tab-ver" hidden="until-found">
+                <div class="tabpanel-inner" id="inner-ver"></div>
+            </div>
+        </div>
+    </section>
+
+    <details class="syntax">
+        <summary>Algorithms, exactness, and input syntax</summary>
+        <div>
+            <p><b>Exact arithmetic.</b> Everything runs with arbitrary-precision integers (<code>BigInt</code>) via Round 2 maximal orders <span class="m">\mathcal{O}_K</span> and exact prime ideal valuations.</p>
+            <p><b>Torsion &amp; fundamental units.</b> Roots of unity <span class="m">\mu(K)</span> are enumerated exactly via Fincke–Pohst on the <span class="m">L^2</span> Minkowski lattice. For real quadratic fields, Lagrange’s continued fraction gives the provably minimal fundamental unit. For higher-degree fields, Minkowski-scaled LLL over <span class="m">\mathcal{O}_K</span> and factor-base ideals finds relations, MLLL extracts independent units, and Pohst–Zassenhaus <span class="m">q</span>-th root checks certify saturation against Zimmert’s bound <span class="m">R_K \ge 0.056</span>.</p>
+            <p><b><span class="m">S</span>-units &amp; class group.</b> Putting <span class="m">S</span> in the last columns of the factor-base HNF yields the valuation matrix <span class="m">V</span> of <span class="m">\mathcal{O}_{K,S}^\times</span>, the subgroup order <span class="m">h_S = |\langle [\mathfrak{p}] : \mathfrak{p} \in S\rangle|</span>, and the <span class="m">S</span>-class number <span class="m">h_{K,S} = h_K / h_S</span>, satisfying <span class="m">R_{K,S} = R_K \cdot h_S \cdot \prod_{\mathfrak{p} \in S} \log N(\mathfrak{p})</span>.</p>
+        </div>
+    </details>
+</div>
+
+<script src="../numberRings/ringEngine.js"></script>
+<script src="unitEngine.js"></script>
+<script>
+(function () {
+    'use strict';
+
+    const EXAMPLES = [
+        { label: '\\mathbb{Q}(\\sqrt{2})', f: 'x^2 - 2', p: '', s: [] },
+        { label: '\\mathbb{Q}(\\sqrt{5})', f: 'x^2 - 5', p: '', s: [] },
+        { label: '\\mathbb{Q}(i),\\ S=\\{2+i\\}', f: 'x^2 + 1', p: '5', s: ['5:0'] },
+        { label: '\\mathbb{Q}(\\sqrt{-5}),\\ S=\\{\\mathfrak{p}_2, \\mathfrak{p}_3\\}', f: 'x^2 + 5', p: '2, 3', s: ['2:0', '3:0'] },
+        { label: '\\mathbb{Q}(\\sqrt{-23}),\\ S=\\{\\mathfrak{p}_2\\}', f: 'x^2 + 23', p: '2', s: ['2:0'] },
+        { label: '\\mathbb{Q}(\\sqrt[3]{2})', f: 'x^3 - 2', p: '', s: [] },
+        { label: '\\mathbb{Q}(\\cos\\tfrac{2\\pi}{7})', f: 'x^3 + x^2 - 2*x - 1', p: '', s: [] },
+        { label: '\\mathbb{Q}(\\zeta_5)', f: 'x^4 + x^3 + x^2 + x + 1', p: '', s: [] },
+        { label: '\\mathbb{Q}(\\zeta_{12})', f: 'x^4 - x^2 + 1', p: '', s: [] },
+        { label: '\\mathbb{Q}(\\sqrt{2}, \\sqrt{3})', f: 'x^4 - 10*x^2 + 1', p: '', s: [] },
+        { label: '\\mathbb{Q}(\\zeta_7)', f: 'x^6 + x^5 + x^4 + x^3 + x^2 + x + 1', p: '', s: [] },
+        { label: '\\mathbb{Q}(\\sqrt{2}),\\ S=\\{\\mathfrak{p}_2, \\mathfrak{p}_7\\}', f: 'x^2 - 2', p: '2, 7', s: ['2:0', '7:0'] },
+        { label: '\\mathbb{Q}_{\\{2,3,5\\}}', f: 'x', p: '2, 3, 5', s: ['2:0', '3:0', '5:0'] },
+    ];
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const tex = (t, display) => (window.katex ? katex.renderToString(t, { throwOnError: false, displayMode: !!display }) : esc(t));
+    const mix = (s) => s.split('$').map((part, i) => (i % 2 ? tex(part) : esc(part))).join('');
+    const fmtNum = (x, digits = 6) => {
+        if (!Number.isFinite(x)) return '—';
+        if (Math.abs(x) < 1e-12) return '0';
+        return (Math.abs(x) >= 1e5 || Math.abs(x) < 1e-3 ? x.toExponential(digits - 1) : x.toPrecision(digits))
+            .replace(/(\.\d*?)0+(e|$)/, '$1$2')
+            .replace(/\.(e|$)/, '$1');
+    };
+
+    document.querySelectorAll('.m').forEach((el) => { el.innerHTML = tex(el.textContent); });
+
+    // State
+    let selectedSet = new Set();
+    let lastFibres = [];
+    let lastResult = null;
+    let worker = null;
+    let seq = 0;
+    let busySince = 0;
+    let debounceTimer = null;
+    let rotYaw = 0.65, rotPitch = 0.42;
+
+    function startWorker() {
+        try {
+            worker = new Worker('unitWorker.js');
+            worker.onmessage = (e) => {
+                if (e.data.id !== seq && e.data.type !== 'decompose') return;
+                busySince = 0;
+                if (e.data.type === 'primes') {
+                    handlePrimesResult(e.data.result);
+                } else if (e.data.type === 'analyze') {
+                    renderAnalysis(e.data.result);
+                } else if (e.data.type === 'decompose') {
+                    renderDecomposition(e.data.result);
+                }
+            };
+            worker.onerror = () => { worker = null; };
+        } catch (err) {
+            worker = null;
+        }
+    }
+    startWorker();
+
+    // Examples bar
+    const exEl = $('examples');
+    EXAMPLES.forEach((ex) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip';
+        b.innerHTML = tex(ex.label);
+        b.addEventListener('click', () => loadExample(ex));
+        exEl.appendChild(b);
+    });
+
+    function loadExample(ex) {
+        $('poly').value = ex.f;
+        $('primes-input').value = ex.p;
+        selectedSet = new Set(ex.s);
+        $('test-elem').value = '';
+        $('decomp-out').innerHTML = '';
+        triggerAll(0, true);
+    }
+
+    // Accessible Tabs
+    const tablist = $('tablist');
+    const tabs = [...tablist.querySelectorAll('button[type="button"]')];
+    const panels = tabs.map((t) => document.querySelector(`[role="tabpanel"][aria-labelledby="${t.id}"]`));
+
+    function selectTab(targetTab, focusTab = false) {
+        tabs.forEach((tab, idx) => {
+            const on = tab === targetTab;
+            tab.ariaSelected = on ? 'true' : 'false';
+            tab.toggleAttribute('focusgroupstart', on);
+            const panel = panels[idx];
+            if (on) {
+                panel.removeAttribute('hidden');
+                panel.setAttribute('tabindex', '0');
+            } else {
+                panel.setAttribute('hidden', 'until-found');
+                panel.removeAttribute('tabindex');
+            }
+        });
+        targetTab.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
+        if (focusTab) targetTab.focus();
+    }
+
+    tabs.forEach((tab, idx) => {
+        tab.addEventListener('click', () => selectTab(tab));
+        // Keyboard fallback when native focusgroup is unsupported
+        tab.addEventListener('keydown', (e) => {
+            if (Object.hasOwn(HTMLElement.prototype, 'focusGroup')) return;
+            let nextIdx = null;
+            if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+            else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+            else if (e.key === 'Home') nextIdx = 0;
+            else if (e.key === 'End') nextIdx = tabs.length - 1;
+            if (nextIdx !== null) {
+                e.preventDefault();
+                selectTab(tabs[nextIdx], true);
+            }
+        });
+        panels[idx].addEventListener('beforematch', () => selectTab(tab));
+    });
+
+    // Quick prime buttons
+    document.querySelectorAll('.quick-p').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const p = btn.dataset.p;
+            const cur = $('primes-input').value.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+            if (!cur.includes(p)) cur.push(p);
+            $('primes-input').value = cur.join(', ');
+            triggerAll(0, true);
+        });
+    });
+    $('clear-s').addEventListener('click', () => {
+        $('primes-input').value = '';
+        selectedSet.clear();
+        triggerAll(0, true);
+    });
+
+    // IME-safe Enter handling on single-line inputs
+    function attachImeSafeEnter(input, onEnter) {
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                if (event.isComposing || event.keyCode === 229) return;
+                onEnter();
+            }
+        });
+    }
+    attachImeSafeEnter($('poly'), () => $('unit-form').requestSubmit());
+    attachImeSafeEnter($('primes-input'), () => $('unit-form').requestSubmit());
+    attachImeSafeEnter($('test-elem'), () => $('decomp-form').requestSubmit());
+
+    $('poly').addEventListener('input', () => {
+        $('poly').removeAttribute('aria-invalid');
+        $('poly-err').textContent = '';
+        triggerAll(260, true);
+    });
+    $('primes-input').addEventListener('input', () => {
+        $('primes-input').removeAttribute('aria-invalid');
+        $('primes-err').textContent = '';
+        triggerAll(260, true);
+    });
+    $('unit-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        triggerAll(0, true);
+    });
+
+    $('decomp-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        runDecompose();
+    });
+
+    let autoSelectNewPrimes = false;
+    function triggerAll(delay = 220, selectNewFibres = false) {
+        if (selectNewFibres) autoSelectNewPrimes = true;
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => fetchPrimesThenAnalyze(), delay);
+    }
+
+    function saveHash() {
+        const f = $('poly').value;
+        const p = $('primes-input').value;
+        const s = [...selectedSet].sort().join(',');
+        const h = `#f=${encodeURIComponent(f)}&p=${encodeURIComponent(p)}&s=${encodeURIComponent(s)}`;
+        if (location.hash !== h) history.replaceState(null, '', h);
+    }
+
+    function loadHash() {
+        if (!location.hash.startsWith('#')) return null;
+        const params = new URLSearchParams(location.hash.slice(1));
+        if (!params.has('f')) return null;
+        return {
+            f: params.get('f') || 'x^3 - 2',
+            p: params.get('p') || '',
+            s: (params.get('s') || '').split(',').map((x) => x.trim()).filter(Boolean),
+        };
+    }
+
+    function fetchPrimesThenAnalyze() {
+        const f = $('poly').value;
+        const primes = $('primes-input').value;
+        const id = ++seq;
+        $('status-msg').textContent = 'Computing…';
+        if (worker) {
+            if (busySince && Date.now() - busySince > 4000) { worker.terminate(); startWorker(); }
+            busySince = Date.now();
+            worker.postMessage({ id, type: 'primes', f, primes });
+        } else {
+            let res;
+            try { res = DirichletUnitEngine.primesForField(f, primes); } catch (err) { res = { ok: false, error: err.message }; }
+            handlePrimesResult(res);
+        }
+    }
+
+    function handlePrimesResult(res) {
+        if (!res.ok) {
+            $('status-msg').textContent = '';
+            const isPrimeErr = /prime/i.test(res.error || '');
+            $('poly').setAttribute('aria-invalid', isPrimeErr ? 'false' : 'true');
+            $('primes-input').setAttribute('aria-invalid', isPrimeErr ? 'true' : 'false');
+            $('poly-err').textContent = isPrimeErr ? '' : res.error;
+            $('primes-err').textContent = isPrimeErr ? res.error : '';
+            if (!isPrimeErr) $('field-strip').innerHTML = '';
+            showTopError(res.error);
+            return;
+        }
+        $('poly').removeAttribute('aria-invalid');
+        $('primes-input').removeAttribute('aria-invalid');
+        $('poly-err').textContent = '';
+        $('primes-err').textContent = '';
+
+        renderFieldStrip(res.field);
+        const prevPrimeRoots = new Set(lastFibres.map((fb) => fb.p));
+        lastFibres = res.fibres;
+        const validKeys = new Set();
+        for (const fb of res.fibres) {
+            const isNewRoot = !prevPrimeRoots.has(fb.p);
+            for (const pr of fb.primes) {
+                validKeys.add(pr.key);
+                if (autoSelectNewPrimes && isNewRoot) selectedSet.add(pr.key);
+            }
+        }
+        autoSelectNewPrimes = false;
+        for (const k of [...selectedSet]) if (!validKeys.has(k)) selectedSet.delete(k);
+
+        renderFibres(res.fibres);
+        saveHash();
+        runAnalyze();
+    }
+
+    function renderFieldStrip(F) {
+        const bits = [];
+        if (F.isQ) bits.push(mix('$K = \\mathbb{Q}$'));
+        else {
+            bits.push(`degree ${F.n}`);
+            bits.push(mix(`signature $(r_1, r_2) = (${F.r1}, ${F.r2})$`));
+            bits.push(mix(`$d_K = ${F.discTex}$`));
+            bits.push(mix(`$\\mathcal{O}_K = \\mathbb{Z}\\text{-span}(${F.integralBasis.join(',\\ ')})$`));
+            bits.push(mix(`Minkowski bound $M_K \\approx ${fmtNum(F.minkowskiBound, 4)}$`));
+        }
+        if (!F.certifiedOrder) bits.push('<span class="field-err">discriminant partly factored</span>');
+        $('field-strip').innerHTML = bits.map((b) => `<span>${b}</span>`).join('');
+    }
+
+    function renderFibres(fibres) {
+        const box = $('fibres-box');
+        const list = $('fibres-list');
+        if (!fibres.length) {
+            box.hidden = true;
+            list.innerHTML = '';
+            return;
+        }
+        box.hidden = false;
+        list.innerHTML = '';
+        fibres.forEach((fb) => {
+            const row = document.createElement('div');
+            row.className = 'fibre-row';
+            const over = document.createElement('span');
+            over.className = 'fibre-over';
+            over.innerHTML = mix(`above $${fb.p}$:`);
+            row.appendChild(over);
+
+            fb.primes.forEach((pr, idx) => {
+                const wrap = document.createElement('span');
+                wrap.className = 'prime-check';
+                const id = `chk-${fb.p}-${idx}`;
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.id = id;
+                cb.checked = selectedSet.has(pr.key);
+                cb.addEventListener('change', () => {
+                    if (cb.checked) selectedSet.add(pr.key);
+                    else selectedSet.delete(pr.key);
+                    saveHash();
+                    runAnalyze();
+                });
+                const lbl = document.createElement('label');
+                lbl.htmlFor = id;
+                const meta = [pr.e > 1 ? `e=${pr.e}` : '', pr.f > 1 ? `f=${pr.f}` : '', `N=${pr.norm}`].filter(Boolean).join(', ');
+                lbl.innerHTML = `${tex(pr.tex)} <span class="prime-meta">(${esc(meta)})</span>`;
+                wrap.appendChild(cb);
+                wrap.appendChild(lbl);
+                row.appendChild(wrap);
+            });
+            list.appendChild(row);
+        });
+    }
+
+    function runAnalyze() {
+        const f = $('poly').value;
+        const selected = [...selectedSet];
+        const elem = $('test-elem').value;
+        const id = ++seq;
+        $('status-msg').textContent = 'Computing unit group…';
+        if (worker) {
+            busySince = Date.now();
+            worker.postMessage({ id, type: 'analyze', f, selected, elem });
+        } else {
+            let res;
+            try { res = DirichletUnitEngine.analyze(f, selected, { elem }); } catch (err) { res = { ok: false, error: err.message }; }
+            renderAnalysis(res);
+        }
+    }
+
+    function runDecompose() {
+        const f = $('poly').value;
+        const selected = [...selectedSet];
+        const elem = $('test-elem').value;
+        if (worker) {
+            worker.postMessage({ id: seq, type: 'decompose', f, selected, elem });
+        } else {
+            let res;
+            try { res = DirichletUnitEngine.decomposeElement(f, selected, elem); } catch (err) { res = { ok: false, error: err.message }; }
+            renderDecomposition(res);
+        }
+    }
+
+    function showTopError(msg) {
+        $('res-badges').innerHTML = '<span class="pill bad">Error</span>';
+        $('res-headline').innerHTML = '';
+        $('res-summary').textContent = '';
+        $('res-error').hidden = false;
+        $('res-error').textContent = msg;
+        $('tabs-container').hidden = true;
+    }
+
+    function renderAnalysis(res) {
+        $('status-msg').textContent = '';
+        if (!res.ok) {
+            showTopError(res.error);
+            return;
+        }
+        lastResult = res;
+        $('res-error').hidden = true;
+        $('tabs-container').hidden = false;
+
+        // Badges
+        const badges = [];
+        badges.push(`<span class="pill accent">Rank ${res.rankS}${res.S.length ? ` (${res.rank} + ${res.S.length})` : ''}</span>`);
+        badges.push(`<span class="pill accent">Class number ${esc(res.classNumber)}</span>`);
+        if (res.verification.unitsCertified) {
+            badges.push('<span class="pill ok">Certified fundamental units</span>');
+        } else {
+            badges.push(`<span class="pill warn">Checked index ≤ ${res.verification.maxIndexChecked}</span>`);
+        }
+        $('res-badges').innerHTML = badges.join('');
+
+        // Headline
+        const ringSym = res.field.isQ
+            ? (res.S.length ? '\\mathbb{Z}_S^\\times' : '\\mathbb{Z}^\\times')
+            : (res.S.length ? '\\mathcal{O}_{K,S}^\\times' : '\\mathcal{O}_K^\\times');
+        const allSyms = [];
+        if (res.torsion.w === 2) allSyms.push('-1');
+        else allSyms.push('\\zeta');
+        res.units.forEach((u) => allSyms.push(u.symbolTex));
+        res.sunits.forEach((u) => allSyms.push(u.symbolTex));
+        $('res-headline').innerHTML = tex(`${ringSym} \\cong ${res.groupIsoTex} = \\langle ${allSyms.join(',\\ ')} \\rangle`, true);
+
+        // Narrative summary
+        const sDesc = res.S.length
+            ? `With $|S| = ${res.S.length}$ finite ${res.S.length === 1 ? 'place' : 'places'}, the $S$-unit rank is $r + |S| = ${res.rankS}$, the $S$-regulator is $R_{K,S} \\approx ${fmtNum(res.RKS, 7)}$, and the $S$-class number is $h_{K,S} = ${res.hKS}$.`
+            : `The unit rank is $r = r_1 + r_2 - 1 = ${res.rank}$ with regulator $R_K \\approx ${fmtNum(res.RK, 7)}$ and class number $h_K = ${res.classNumber}$.`;
+        $('res-summary').innerHTML = mix(sDesc);
+
+        renderGeneratorsTab(res);
+        renderLatticeTab(res);
+        renderDecomposePresets(res);
+        if (res.decomposition) renderDecomposition(res.decomposition);
+        renderVerificationTab(res);
+    }
+
+    function renderGeneratorsTab(res) {
+        const facts = [];
+        facts.push(['Signature', mix(`$(r_1, r_2) = (${res.field.r1}, ${res.field.r2})$, unit rank $r = ${res.rank}$`)]);
+        facts.push([mix('Torsion $\\mu(K)$'), mix(`order $w = ${res.torsion.w}$, $${res.torsion.tex}$`)]);
+        facts.push([mix('Regulator $R_K$'), mix(`$${fmtNum(res.RK, 9)}$${res.rank === 0 ? ' (trivial unit rank)' : ''}`)]);
+        if (res.S.length) {
+            facts.push([mix('$S$-Regulator $R_{K,S}$'), mix(`$${fmtNum(res.RKS, 9)} = R_K \\cdot h_S \\cdot \\prod_{\\mathfrak{p} \\in S} \\log N(\\mathfrak{p})$`)]);
+        }
+        facts.push([mix('Class group $\\operatorname{Cl}(K)$'), mix(`$\\operatorname{Cl}(K) \\cong ${res.classGroupTex}$ ($h_K = ${res.classNumber}$)`)]);
+        if (res.S.length) {
+            facts.push([mix('$S$-class number'), mix(`$h_S = |\\langle S \\rangle| = ${res.hS}$, $\\; h_{K,S} = h_K / h_S = ${res.hKS}$`)]);
+        }
+        if (!res.field.isQ) {
+            facts.push(['Analytic check', mix(`Euler product $(h_K R_K)_{\\text{est}} \\approx ${fmtNum(res.verification.analyticHR, 5)}$ vs computed $${fmtNum(res.verification.computedHR, 5)}$ (ratio $${fmtNum(res.verification.analyticRatio, 3)}$)`)]);
+        }
+
+        const dlHtml = `<dl class="facts">${facts.map(([dt, dd]) => `<dt>${dt}</dt><dd>${dd}</dd>`).join('')}</dl>`;
+
+        // Generators table
+        const rows = [];
+        rows.push({
+            sym: res.torsion.w === 2 ? '-1' : '\\zeta',
+            kind: `Torsion (order ${res.torsion.w})`,
+            val: res.torsion.genTex,
+            norm: res.field.n % 2 === 1 && res.torsion.w === 2 ? '-1' : '1',
+            extra: res.torsion.w === 2 ? tex('-1') : tex(`\\zeta^{${res.torsion.w - 1}}`),
+        });
+        res.units.forEach((u) => {
+            rows.push({
+                sym: u.symbolTex,
+                kind: 'Fundamental unit',
+                val: u.tex,
+                norm: u.norm,
+                extra: tex(u.invTex),
+            });
+        });
+        res.sunits.forEach((u) => {
+            const valStr = u.valuations.map((v, j) => `v_{\\mathfrak{p}_{${j + 1}}} = ${v}`).join(',\\ ');
+            rows.push({
+                sym: u.symbolTex,
+                kind: 'S-unit generator',
+                val: u.tex,
+                norm: u.normTex,
+                extra: `${tex(u.invTex)}<div class="hint" style="margin-top:2px">${tex(valStr)}</div>`,
+            });
+        });
+
+        const tableHtml = `
+            <h3 class="sub">Basis Generators</h3>
+            <div tabindex="0" role="region" aria-labelledby="gen-cap" class="table-wrapper">
+                <table class="gen-table">
+                    <caption id="gen-cap">Generators of ${res.S.length ? 'O_{K,S}^×' : 'O_K^×'}</caption>
+                    <thead>
+                        <tr>
+                            <th>Symbol</th>
+                            <th>Kind</th>
+                            <th>Element in K</th>
+                            <th>Norm</th>
+                            <th>Inverse / Valuations</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rows.map((r) => `
+                            <tr>
+                                <th>${tex(r.sym)}</th>
+                                <td>${esc(r.kind)}</td>
+                                <td>${tex(r.val)}</td>
+                                <td>${tex(r.norm)}</td>
+                                <td>${r.extra}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        `;
+
+        let valMatHtml = '';
+        if (res.S.length) {
+            const matRows = res.valuationMatrix.map((row) => row.join(' & ')).join(' \\\\ ');
+            valMatHtml = `
+                <h3 class="sub">S-Valuation Matrix (Hermite Normal Form)</h3>
+                <div class="val-matrix">${tex(`V = \\bigl(v_{\\mathfrak{p}_j}(\\eta_i)\\bigr) = \\begin{pmatrix} ${matRows} \\end{pmatrix}`, true)}</div>
+            `;
+        }
+
+        $('inner-gen').innerHTML = dlHtml + tableHtml + valMatHtml;
+    }
+
+    // ── Logarithmic Lattice Viewer & Table ──
+    function renderLatticeTab(res) {
+        const container = $('inner-lat');
+        const rank = res.rankS;
+        const colLabels = res.placesInf.map((p) => p.labelTex).concat(res.S.map((_, i) => `\\mathfrak{p}_{${i + 1}}`));
+        const rowGens = res.units.concat(res.sunits);
+
+        let viewerHtml = `
+            <div class="lattice-toolbar">
+                <div class="lattice-controls" id="lat-ctrl"></div>
+                <span class="hint" id="lat-sub"></span>
+            </div>
+            <div class="lattice-stage">
+                <svg id="lat-svg" viewBox="0 0 760 380" role="img" aria-label="Logarithmic Minkowski lattice plot"></svg>
+                <div class="lattice-readout" id="lat-readout">Hover or click a lattice point to inspect its coordinates.</div>
+            </div>
+        `;
+
+        let tableHtml = '';
+        if (rowGens.length) {
+            tableHtml = `
+                <h3 class="sub">Logarithmic Embedding Matrix</h3>
+                <div tabindex="0" role="region" aria-labelledby="log-cap" class="table-wrapper">
+                    <table>
+                        <caption id="log-cap">Log_S coordinates: n_v log|σ_v(u)| at archimedean places and -v_p(u) log N(p) at S</caption>
+                        <thead>
+                            <tr>
+                                <th>Generator</th>
+                                ${colLabels.map((c) => `<th>${tex(c)}</th>`).join('')}
+                                <th>Row Sum</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rowGens.map((g, ri) => {
+                                const vec = res.fullUnitLogs[ri];
+                                const sum = vec.reduce((a, b) => a + b, 0);
+                                return `<tr>
+                                    <th>${tex(g.symbolTex)}</th>
+                                    ${vec.map((x) => `<td class="mono-num">${fmtNum(x, 6)}</td>`).join('')}
+                                    <td class="mono-num">${fmtNum(sum, 2)}</td>
+                                </tr>`;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        container.innerHTML = viewerHtml + tableHtml;
+        drawLatticeSVG(res);
+    }
+
+    function drawLatticeSVG(res) {
+        const svg = $('lat-svg');
+        const ctrl = $('lat-ctrl');
+        const sub = $('lat-sub');
+        const readout = $('lat-readout');
+        const rank = res.rankS;
+        const W = 760, H = 380, cx = W / 2, cy = H / 2;
+
+        const ns = 'http://www.w3.org/2000/svg';
+        const el = (tag, attrs = {}, parent = svg) => {
+            const node = document.createElementNS(ns, tag);
+            for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+            parent.appendChild(node);
+            return node;
+        };
+
+        if (rank === 0) {
+            sub.innerHTML = mix(`Rank $0$: torsion unit circle $\\mu(K)$ ($w = ${res.torsion.w}$)`);
+            svg.innerHTML = '';
+            const R = 120;
+            el('line', { x1: cx - R - 30, y1: cy, x2: cx + R + 30, y2: cy, stroke: 'var(--line)', 'stroke-width': 1 });
+            el('line', { x1: cx, y1: cy - R - 30, x2: cx, y2: cy + R + 30, stroke: 'var(--line)', 'stroke-width': 1 });
+            el('circle', { cx, cy, r: R, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' });
+            for (let k = 0; k < res.torsion.w; k++) {
+                const ang = (2 * Math.PI * k) / res.torsion.w;
+                const px = cx + R * Math.cos(ang), py = cy - R * Math.sin(ang);
+                const pt = el('circle', { cx: px, cy: py, r: 6, fill: k === 1 ? 'var(--warn)' : 'var(--accent)', cursor: 'pointer' });
+                pt.addEventListener('click', () => {
+                    readout.innerHTML = mix(`Root of unity $\\zeta^{${k}}$: angle $${fmtNum((360 * k) / res.torsion.w, 4)}^\\circ$ on $S^1$`);
+                });
+            }
+            return;
+        }
+
+        if (rank === 1) {
+            const v = res.fullUnitLogs[0];
+            sub.innerHTML = mix('Rank $1$: trace-zero line in $\\mathbb{R}^2$');
+            svg.innerHTML = '';
+            const step = Math.hypot(v[0], v[1]);
+            const scale = Math.min(90, 260 / Math.max(step, 0.2));
+            el('line', { x1: 40, y1: cy, x2: W - 40, y2: cy, stroke: 'var(--line)', 'stroke-width': 1 });
+            el('line', { x1: cx, y1: 30, x2: cx, y2: H - 30, stroke: 'var(--line)', 'stroke-width': 1 });
+            // Trace-zero diagonal x + y = 0 -> screen slope -1 or direction (v[0], -v[1])
+            const dx = v[0] * scale, dy = -v[1] * scale;
+            const normD = Math.hypot(dx, dy);
+            const ux = dx / normD, uy = dy / normD;
+            el('line', { x1: cx - ux * 320, y1: cy - uy * 320, x2: cx + ux * 320, y2: cy + uy * 320, stroke: 'var(--accent-soft)', 'stroke-width': 5 });
+            // Fundamental interval [0, v]
+            el('line', { x1: cx, y1: cy, x2: cx + dx, y2: cy + dy, stroke: 'var(--warn)', 'stroke-width': 3 });
+            for (let k = -4; k <= 4; k++) {
+                const px = cx + k * dx, py = cy + k * dy;
+                if (px < 20 || px > W - 20 || py < 20 || py > H - 20) continue;
+                const pt = el('circle', { cx: px, cy: py, r: k === 1 ? 7 : 5, fill: k === 0 ? 'var(--good)' : k === 1 ? 'var(--warn)' : 'var(--accent)', cursor: 'pointer' });
+                const gName = res.units.length ? '\\varepsilon_1' : '\\eta_1';
+                pt.addEventListener('click', () => {
+                    readout.innerHTML = mix(`$${gName}^{${k}}$: $\\operatorname{Log}_S = (${fmtNum(k * v[0], 5)},\\ ${fmtNum(k * v[1], 5)})$`);
+                });
+            }
+            return;
+        }
+
+        // Orthonormal basis of the trace-zero subspace H = { sum x_i = 0 } in R^D (D = placesInf + S)
+        const vecs = res.fullUnitLogs;
+        const D = vecs[0].length;
+        // Build orthonormal basis Q of span(vecs) via Gram-Schmidt!
+        function gramSchmidtBasis(rows) {
+            const Q = [];
+            for (const row of rows) {
+                const w = row.slice();
+                for (const q of Q) {
+                    const d = w.reduce((s, x, i) => s + x * q[i], 0);
+                    for (let i = 0; i < w.length; i++) w[i] -= d * q[i];
+                }
+                const norm = Math.hypot(...w);
+                if (norm > 1e-9) Q.push(w.map((x) => x / norm));
+            }
+            return Q;
+        }
+
+        if (rank === 2 || rank >= 4) {
+            let idxA = 0, idxB = 1;
+            const syms = res.units.concat(res.sunits).map((g) => g.symbolTex);
+            if (rank >= 4) {
+                const selA = document.createElement('select');
+                const selB = document.createElement('select');
+                syms.forEach((s, i) => {
+                    const o1 = new Option(`Gen ${i + 1}`, i); selA.add(o1);
+                    const o2 = new Option(`Gen ${i + 1}`, i); selB.add(o2);
+                });
+                selA.value = '0'; selB.value = '1';
+                ctrl.appendChild(selA); ctrl.appendChild(selB);
+                const redraw = () => {
+                    idxA = Number(selA.value); idxB = Number(selB.value);
+                    if (idxA === idxB) idxB = (idxA + 1) % rank;
+                    draw2D(idxA, idxB);
+                };
+                selA.addEventListener('change', redraw);
+                selB.addEventListener('change', redraw);
+                sub.innerHTML = mix(`Rank ${rank}: 2D sublattice slice`);
+            } else {
+                sub.innerHTML = mix('Rank $2$: orthonormal projection onto trace-zero plane $H_S$');
+            }
+
+            function draw2D(iA, iB) {
+                svg.innerHTML = '';
+                const Q = gramSchmidtBasis([vecs[iA], vecs[iB]]);
+                if (Q.length < 2) return;
+                const proj = (v) => [
+                    v.reduce((s, x, t) => s + x * Q[0][t], 0),
+                    v.reduce((s, x, t) => s + x * Q[1][t], 0),
+                ];
+                const b1 = proj(vecs[iA]), b2 = proj(vecs[iB]);
+                const maxLen = Math.max(Math.hypot(b1[0], b1[1]), Math.hypot(b2[0], b2[1]), Math.hypot(b1[0] + b2[0], b1[1] + b2[1]), 0.5);
+                const scale = 120 / maxLen;
+                const toPx = (p) => [cx + p[0] * scale, cy - p[1] * scale];
+
+                // Shaded fundamental parallelogram
+                const p00 = toPx([0, 0]), p10 = toPx(b1), p11 = toPx([b1[0] + b2[0], b1[1] + b2[1]]), p01 = toPx(b2);
+                el('polygon', {
+                    points: `${p00[0]},${p00[1]} ${p10[0]},${p10[1]} ${p11[0]},${p11[1]} ${p01[0]},${p01[1]}`,
+                    fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 1.2,
+                });
+
+                // Grid lines
+                for (let k = -4; k <= 4; k++) {
+                    const a1 = toPx([k * b1[0] - 4 * b2[0], k * b1[1] - 4 * b2[1]]);
+                    const a2 = toPx([k * b1[0] + 4 * b2[0], k * b1[1] + 4 * b2[1]]);
+                    el('line', { x1: a1[0], y1: a1[1], x2: a2[0], y2: a2[1], stroke: 'var(--line)', 'stroke-width': 0.8 });
+                    const c1 = toPx([-4 * b1[0] + k * b2[0], -4 * b1[1] + k * b2[1]]);
+                    const c2 = toPx([4 * b1[0] + k * b2[0], 4 * b1[1] + k * b2[1]]);
+                    el('line', { x1: c1[0], y1: c1[1], x2: c2[0], y2: c2[1], stroke: 'var(--line)', 'stroke-width': 0.8 });
+                }
+
+                // Basis vectors
+                el('line', { x1: p00[0], y1: p00[1], x2: p10[0], y2: p10[1], stroke: 'var(--warn)', 'stroke-width': 2.6 });
+                el('line', { x1: p00[0], y1: p00[1], x2: p01[0], y2: p01[1], stroke: 'var(--good)', 'stroke-width': 2.6 });
+
+                // Lattice points
+                for (let u = -4; u <= 4; u++) {
+                    for (let v = -4; v <= 4; v++) {
+                        const px = toPx([u * b1[0] + v * b2[0], u * b1[1] + v * b2[1]]);
+                        if (px[0] < 14 || px[0] > W - 14 || px[1] < 14 || px[1] > H - 14) continue;
+                        const isOrigin = u === 0 && v === 0;
+                        const isBasis = (u === 1 && v === 0) || (u === 0 && v === 1);
+                        const fill = isOrigin ? 'var(--ink)' : (u === 1 && v === 0) ? 'var(--warn)' : (u === 0 && v === 1) ? 'var(--good)' : 'var(--accent)';
+                        const pt = el('circle', { cx: px[0], cy: px[1], r: isBasis || isOrigin ? 6 : 4, fill, cursor: 'pointer' });
+                        pt.addEventListener('click', () => {
+                            const fullV = vecs[iA].map((x, t) => u * x + v * vecs[iB][t]);
+                            readout.innerHTML = mix(`$${syms[iA]}^{${u}} ${syms[iB]}^{${v}}$: $\\operatorname{Log}_S = (${fullV.map((x) => fmtNum(x, 4)).join(',\\ ')})$`);
+                        });
+                    }
+                }
+            }
+            draw2D(0, 1);
+            return;
+        }
+
+        // Rank 3 interactive 3D orthographic projection
+        sub.innerHTML = mix('Rank $3$: drag to rotate 3D logarithmic lattice in $H_S \\cong \\mathbb{R}^3$');
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'btn ghost';
+        resetBtn.textContent = 'Reset view';
+        resetBtn.addEventListener('click', () => { rotYaw = 0.65; rotPitch = 0.42; draw3D(); });
+        ctrl.appendChild(resetBtn);
+
+        const Q = gramSchmidtBasis(vecs);
+        const basis3 = vecs.map((v) => [
+            v.reduce((s, x, t) => s + x * Q[0][t], 0),
+            v.reduce((s, x, t) => s + x * Q[1][t], 0),
+            v.reduce((s, x, t) => s + x * Q[2][t], 0),
+        ]);
+        const maxNorm = Math.max(...basis3.map((b) => Math.hypot(...b)), 0.5);
+        const scale = 115 / maxNorm;
+
+        function rot3(p) {
+            const cy0 = Math.cos(rotYaw), sy0 = Math.sin(rotYaw);
+            const cp0 = Math.cos(rotPitch), sp0 = Math.sin(rotPitch);
+            const x1 = p[0] * cy0 - p[2] * sy0;
+            const z1 = p[0] * sy0 + p[2] * cy0;
+            const y2 = p[1] * cp0 - z1 * sp0;
+            const z2 = p[1] * sp0 + z1 * cp0;
+            return [cx + x1 * scale, cy - y2 * scale, z2];
+        }
+
+        const syms = res.units.concat(res.sunits).map((g) => g.symbolTex);
+        function draw3D() {
+            svg.innerHTML = '';
+            const pts = [];
+            for (let a = -2; a <= 2; a++) {
+                for (let b = -2; b <= 2; b++) {
+                    for (let c = -2; c <= 2; c++) {
+                        const p = [
+                            a * basis3[0][0] + b * basis3[1][0] + c * basis3[2][0],
+                            a * basis3[0][1] + b * basis3[1][1] + c * basis3[2][1],
+                            a * basis3[0][2] + b * basis3[1][2] + c * basis3[2][2],
+                        ];
+                        const [sx, sy, depth] = rot3(p);
+                        pts.push({ a, b, c, sx, sy, depth });
+                    }
+                }
+            }
+            // Parallelepiped edges
+            const corners = [[0,0,0],[1,0,0],[0,1,0],[0,0,1],[1,1,0],[1,0,1],[0,1,1],[1,1,1]].map(([a,b,c]) => rot3([
+                a * basis3[0][0] + b * basis3[1][0] + c * basis3[2][0],
+                a * basis3[0][1] + b * basis3[1][1] + c * basis3[2][1],
+                a * basis3[0][2] + b * basis3[1][2] + c * basis3[2][2],
+            ]));
+            const edges = [[0,1],[0,2],[0,3],[1,4],[1,5],[2,4],[2,6],[3,5],[3,6],[4,7],[5,7],[6,7]];
+            edges.forEach(([i, j], idx) => {
+                const col = idx === 0 ? 'var(--warn)' : idx === 1 ? 'var(--good)' : idx === 2 ? 'var(--accent)' : 'var(--line)';
+                const sw = idx < 3 ? 2.4 : 1.1;
+                el('line', { x1: corners[i][0], y1: corners[i][1], x2: corners[j][0], y2: corners[j][1], stroke: col, 'stroke-width': sw });
+            });
+
+            pts.sort((u, v) => u.depth - v.depth);
+            for (const p of pts) {
+                const isOrig = p.a === 0 && p.b === 0 && p.c === 0;
+                const fill = isOrig ? 'var(--ink)' : (p.a === 1 && p.b === 0 && p.c === 0) ? 'var(--warn)' : (p.a === 0 && p.b === 1 && p.c === 0) ? 'var(--good)' : 'var(--accent)';
+                const op = Math.max(0.25, Math.min(1, 0.62 + p.depth / (3 * maxNorm)));
+                const circ = el('circle', { cx: p.sx, cy: p.sy, r: isOrig ? 6 : 4, fill, opacity: op.toFixed(2), cursor: 'pointer' });
+                circ.addEventListener('click', () => {
+                    readout.innerHTML = mix(`$${syms[0]}^{${p.a}} ${syms[1]}^{${p.b}} ${syms[2]}^{${p.c}}$`);
+                });
+            }
+        }
+        draw3D();
+
+        let dragging = false, lx = 0, ly = 0;
+        svg.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; svg.setPointerCapture(e.pointerId); });
+        svg.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            rotYaw += (e.clientX - lx) * 0.01;
+            rotPitch += (e.clientY - ly) * 0.01;
+            lx = e.clientX; ly = e.clientY;
+            draw3D();
+        });
+        svg.addEventListener('pointerup', () => { dragging = false; });
+    }
+
+    // ── Decompose Tab ──
+    function renderDecomposePresets(res) {
+        const box = $('decomp-presets');
+        box.innerHTML = '';
+        const presets = [];
+        if (res.field.isQ) {
+            presets.push({ label: '-12', val: '-12' }, { label: '2/3', val: '2/3' }, { label: '7', val: '7' });
+        } else {
+            presets.push({ label: 'a', val: 'a' }, { label: '1 + a', val: '1 + a' }, { label: '2', val: '2' });
+            if (res.units.length) {
+                const u0 = res.units[0].tex.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)');
+                presets.push({ label: '-\\varepsilon_1^2', val: `-(${u0})^2` });
+            }
+            if (res.sunits.length) {
+                const s0 = res.sunits[0].tex.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)');
+                presets.push({ label: '\\eta_1', val: s0 });
+            }
+        }
+        presets.forEach((p) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn ghost';
+            b.innerHTML = tex(p.label);
+            b.addEventListener('click', () => {
+                $('test-elem').value = p.val;
+                runDecompose();
+            });
+            box.appendChild(b);
+        });
+    }
+
+    function renderDecomposition(dec) {
+        const out = $('decomp-out');
+        if (!dec.ok) {
+            out.innerHTML = dec.empty ? '' : `<div class="err-banner" style="margin-top:0.85rem">${esc(dec.error)}</div>`;
+            return;
+        }
+        if (!dec.isSUnit) {
+            const bad = dec.offending.map((o) => `<li>${mix(`$v_{${o.tex}}(\\alpha) = ${o.val}$ (prime above $${o.p}$ not in $S$)`)}</li>`).join('');
+            out.innerHTML = `
+                <div class="decomp-box no">
+                    <span class="pill warn">Not an S-unit</span>
+                    <p style="margin-top:0.5rem">${mix(`$\\alpha = ${dec.tex}$ has norm $N(\\alpha) = ${dec.normTex}$ and nonzero valuation outside $S$:`)}</p>
+                    <ul style="margin:0.45rem 0 0 1.25rem">${bad}</ul>
+                </div>
+            `;
+            return;
+        }
+        out.innerHTML = `
+            <div class="decomp-box ok">
+                <span class="pill ok">Verified S-unit</span>
+                <div class="decomp-formula">${tex(dec.formulaTex, true)}</div>
+                <p class="hint">${mix(`Exact product verified in $K$; norm $N(\\alpha) = ${dec.normTex}$.`)}</p>
+            </div>
+        `;
+    }
+
+    // ── Verification Tab ──
+    function renderVerificationTab(res) {
+        const v = res.verification;
+        const infRows = res.placesInf.map((p) => `
+            <tr>
+                <th>${tex(p.labelTex)}</th>
+                <td>${p.real ? 'Real' : 'Complex pair'}</td>
+                <td class="mono-num">${p.real ? fmtNum(p.re, 8) : `${fmtNum(p.re, 6)} + ${fmtNum(p.im, 6)}i`}</td>
+                <td>${p.nv}</td>
+            </tr>
+        `).join('');
+
+        let sHtml = '<p class="hint">No finite places selected ($S = \\emptyset$).</p>';
+        if (res.S.length) {
+            sHtml = `
+                <div tabindex="0" role="region" aria-labelledby="ps-cap" class="table-wrapper" style="margin-top:0.65rem">
+                    <table class="places-s-table">
+                        <caption id="ps-cap">Selected finite places in S</caption>
+                        <thead>
+                            <tr><th>Prime ideal</th><th>Over p</th><th>e</th><th>f</th><th>Norm N(p)</th></tr>
+                        </thead>
+                        <tbody>
+                            ${res.S.map((p) => `
+                                <tr>
+                                    <th>${tex(p.tex)}</th>
+                                    <td>${esc(p.p)}</td>
+                                    <td>${p.e}</td>
+                                    <td>${p.f}</td>
+                                    <td>${esc(p.norm)}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        $('inner-ver').innerHTML = `
+            <dl class="facts">
+                <dt>Minkowski bound</dt><dd>${mix(`$M_K \\approx ${fmtNum(res.field.minkowskiBound, 5)}$; factor base bound $B = ${v.fbBound}$ (${v.fbSize} primes, ${v.minkowskiCovered ? 'Minkowski bound covered' : 'heuristic bound'})`)}</dd>
+                <dt>Saturation</dt><dd>${v.unitsCertified ? mix(`Certified: checked all primes $q \\le ${v.maxIndexChecked}$ against Zimmert bound $R \\ge 0.056$.`) : mix(`Checked primes up to $q \\le ${v.maxIndexChecked}$ (Zimmert index bound $I_{\\max} = ${v.Imax}$).`)}</dd>
+                <dt>Euler product</dt><dd>${mix(`$\\operatorname{Res}_{s=1}\\zeta_K(s) \\approx ${fmtNum(v.analyticResZeta, 6)}$, giving $(h_K R_K)_{\\text{est}} \\approx ${fmtNum(v.analyticHR, 6)}$ vs computed $${fmtNum(v.computedHR, 6)}$.`)}</dd>
+            </dl>
+            <h3 class="sub">Archimedean Places</h3>
+            <div tabindex="0" role="region" aria-labelledby="pinf-cap" class="table-wrapper">
+                <table class="places-inf-table">
+                    <caption id="pinf-cap">Real and complex embeddings of K</caption>
+                    <thead>
+                        <tr><th>Place</th><th>Type</th><th>Root of primitive polynomial</th><th>Weight n_v</th></tr>
+                    </thead>
+                    <tbody>${infRows}</tbody>
+                </table>
+            </div>
+            <h3 class="sub">Finite Places S</h3>
+            ${sHtml}
+        `;
+        $('inner-ver').querySelectorAll('p.hint').forEach((el) => { el.innerHTML = mix(el.textContent); });
+    }
+
+    // Boot
+    const initial = loadHash() || { f: 'x^3 - 2', p: '', s: [] };
+    $('poly').value = initial.f;
+    $('primes-input').value = initial.p;
+    selectedSet = new Set(initial.s);
+    triggerAll(0, false);
+})();
+</script>
+<!-- golg-nav-bootstrap -->
+<script>(function(){if(window.self!==window.top)return;var p=location.pathname,m="/GeometryofLinearGroups/",i=p.indexOf(m),b=i>=0?p.substring(0,i+m.length):p.replace(/[^/]*$/,"");var s=document.createElement("script");s.src=b+"assets/js/site-nav.js";s.defer=true;document.head.appendChild(s);})();</script>
+</body>
+</html>
