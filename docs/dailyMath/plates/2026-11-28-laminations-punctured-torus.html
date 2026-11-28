@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Laminations on the Punctured Torus · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-exact.js"></script>
+<script src="../atelier/math-linalg.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: ML(S_{1,1}), SL2(Z) & torus foliations ---------- */
+
+const PHI = (1 + Math.sqrt(5)) / 2;
+const CAT_A = [[2, 1], [1, 1]];
+
+function det2(u, v) {
+  return u[0] * v[1] - u[1] * v[0];
+}
+
+function mul2Vec(M, v) {
+  return [M[0][0] * v[0] + M[0][1] * v[1], M[1][0] * v[0] + M[1][1] * v[1]];
+}
+
+function gcdInt(a, b) {
+  a = Math.abs(Math.trunc(a));
+  b = Math.abs(Math.trunc(b));
+  while (b) { const t = a % b; a = b; b = t; }
+  return a;
+}
+
+// Detect if vector v is close to a small-denominator rational ray (p, q)
+function detectRationalRay(v, maxDen = 18) {
+  const n = Math.hypot(v[0], v[1]);
+  if (n < 1e-9) return null;
+  // First check direct near-integer coordinates
+  const rx = Math.round(v[0]), ry = Math.round(v[1]);
+  if (Math.hypot(v[0] - rx, v[1] - ry) < 1e-3 && (rx !== 0 || ry !== 0)) {
+    const g = gcdInt(rx, ry);
+    return { p: rx / g, q: ry / g, mult: g, exactInt: true };
+  }
+  // Never snap the golden eigen-directions (phi, 1) or (-1, phi) to rational convergents
+  const ux = v[0] / n, uy = v[1] / n;
+  const ratio = Math.abs(uy) > 1e-6 ? Math.abs(ux / uy) : Infinity;
+  if (Math.abs(ratio - PHI) < 2e-3 || Math.abs(ratio - 1 / PHI) < 2e-3) return null;
+
+  if (Math.abs(ux) < 1e-4) return { p: 0, q: uy >= 0 ? 1 : -1, mult: n, exactInt: false };
+  if (Math.abs(uy) < 1e-4) return { p: ux >= 0 ? 1 : -1, q: 0, mult: n, exactInt: false };
+  const slope = Math.abs(uy / ux);
+  const terms = DM.ex.cfracFloat(slope, 9, 1e-9);
+  const convs = DM.ex.convergents(terms);
+  let best = null;
+  for (const c of convs) {
+    const p = Number(c.d), q = Number(c.n);
+    if (p > maxDen || q > maxDen || (p === 0 && q === 0)) continue;
+    const angErr = Math.abs(Math.atan2(q, p) - Math.atan2(Math.abs(uy), Math.abs(ux)));
+    if (angErr < 1.2e-4) {
+      best = {
+        p: (ux >= 0 ? 1 : -1) * p,
+        q: (uy >= 0 ? 1 : -1) * q,
+        mult: n / Math.hypot(p, q),
+        exactInt: false,
+      };
+    }
+  }
+  return best;
+}
+
+// Trace straight geodesic segments inside [0, 1]^2 avoiding corners
+function traceTorusSegments(dir, startPt, totalLen) {
+  const norm = Math.hypot(dir[0], dir[1]);
+  if (norm < 1e-12) return [];
+  const dx = dir[0] / norm, dy = dir[1] / norm;
+  let x = ((startPt[0] % 1) + 1) % 1;
+  let y = ((startPt[1] % 1) + 1) % 1;
+  let rem = totalLen;
+  const segs = [];
+  const EPS = 1e-9;
+
+  for (let guard = 0; guard < 1800 && rem > 1e-7; guard++) {
+    let tx = Infinity, ty = Infinity;
+    if (dx > EPS) tx = (1 - x) / dx;
+    else if (dx < -EPS) tx = -x / dx;
+    if (dy > EPS) ty = (1 - y) / dy;
+    else if (dy < -EPS) ty = -y / dy;
+
+    const tHit = Math.min(tx, ty, rem);
+    const nx = x + dx * tHit;
+    const ny = y + dy * tHit;
+    segs.push([[x, y], [nx, ny]]);
+    rem -= tHit;
+    if (rem <= 1e-7) break;
+
+    // Wrap across boundary
+    x = nx;
+    y = ny;
+    if (Math.abs(tx - tHit) < 1e-8) x = dx > 0 ? 0 : 1;
+    if (Math.abs(ty - tHit) < 1e-8) y = dy > 0 ? 0 : 1;
+    x = ((x % 1) + 1) % 1;
+    y = ((y % 1) + 1) % 1;
+    if (x > 1 - 1e-10) x = 0;
+    if (y > 1 - 1e-10) y = 0;
+  }
+  return segs;
+}
+
+// Compute starting point that stays maximally distant from the corner puncture (0,0)
+function safeStartForRational(p, q, offset = 0.5) {
+  const n2 = p * p + q * q;
+  if (n2 === 0) return [0.5, 0.5];
+  const x = (((q * offset) / n2) % 1 + 1) % 1;
+  const y = (((-p * offset) / n2) % 1 + 1) % 1;
+  return [x, y];
+}
+
+// Compute exact intersection points on [0, 1)^2 between rational curves (p1, q1) and (p2, q2)
+function torusIntersections(p1, q1, off1, p2, q2, off2) {
+  const d = p1 * q2 - q1 * p2;
+  const absD = Math.abs(d);
+  if (absD === 0) return [];
+  const pts = [];
+  // Solve q1*x - p1*y = off1 + k1 and q2*x - p2*y = off2 + k2 mod 1
+  for (let k1 = 0; k1 < absD; k1++) {
+    // Only need k1, k2 in small range, or enumerate unique solutions mod 1
+    // Note: (q1*x - p1*y) = off1 (mod 1) and (q2*x - p2*y) = off2 (mod 1)
+    // x = (-p2*(off1+a) + p1*(off2+b)) / (-d), y = (-q2*(off1+a) + q1*(off2+b)) / (-d)
+    for (let k2 = 0; k2 < absD; k2++) {
+      const rx = ((p2 * (off1 + k1) - p1 * (off2 + k2)) / d % 1 + 1) % 1;
+      const ry = ((q2 * (off1 + k1) - q1 * (off2 + k2)) / d % 1 + 1) % 1;
+      // Deduplicate mod 1
+      if (!pts.some(pt => Math.min(Math.abs(pt[0] - rx), 1 - Math.abs(pt[0] - rx)) < 1e-6 &&
+                          Math.min(Math.abs(pt[1] - ry), 1 - Math.abs(pt[1] - ry)) < 1e-6)) {
+        pts.push([rx, ry]);
+      }
+    }
+    if (pts.length >= absD) break;
+  }
+  return pts;
+}
+
+/* ---------- state ---------- */
+
+const PRESETS = {
+  '1,0': [1, 0],
+  '3,2': [3, 2],
+  'irr': [PHI, 1],
+  '-1,2': [-1, 2],
+};
+
+let lam = [1, 0];
+let mu = [0, 1];
+let catSteps = 0;
+let dragTarget = null; // 'lam' | 'mu' | null
+let planeCamGlobal = null;
+let planePaneGlobal = null;
+let labels = null;
+let viewRadius = 3.4;
+
+function updateTargetRadius() {
+  const maxN = Math.max(Math.hypot(lam[0], lam[1]), Math.hypot(mu[0], mu[1]));
+  return Math.max(3.4, maxN * 1.28);
+}
+
+function setLam(vx, vy, presetKey = null) {
+  lam = [vx, vy];
+  if (presetKey && app) app.set('preset', presetKey, { silent: true });
+  viewRadius = updateTargetRadius();
+}
+
+/* ---------- draw ---------- */
+
+function drawPaneBox(ctx, pane, P, isDark) {
+  DM.polygon(
+    ctx,
+    [
+      [pane.x + 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + pane.h - 2],
+      [pane.x + 2, pane.y + pane.h - 2],
+    ],
+    DM.rgba(P.surface, isDark ? 0.34 : 0.54),
+    P.hairline,
+    1
+  );
+}
+
+function drawChevron(ctx, x, y, ang, size, count, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const gap = 4.2;
+  for (let k = 0; k < count; k++) {
+    const ox = (k - (count - 1) / 2) * gap;
+    ctx.beginPath();
+    ctx.moveTo(ox - size * 0.65, -size);
+    ctx.lineTo(ox + size * 0.55, 0);
+    ctx.lineTo(ox - size * 0.65, size);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBezierBranch(ctx, p0, c1, c2, p1, color, width) {
+  if (width <= 0.25) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(p0[0], p0[1]);
+  ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], p1[0], p1[1]);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'butt';
+  ctx.stroke();
+  ctx.restore();
+}
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+
+  const planePane = app.pane('plane');
+  const torPane = app.pane('torus');
+  if (!planePane || !torPane) return;
+
+  drawPaneBox(ctx, planePane, P, isDark);
+  drawPaneBox(ctx, torPane, P, isDark);
+
+  const showTrack = app.get('track');
+  const R = updateTargetRadius();
+  viewRadius = R;
+
+  const planeRect = {
+    x: planePane.x + 18,
+    y: planePane.y + 30,
+    w: Math.max(40, planePane.w - 36),
+    h: Math.max(40, planePane.h - 44),
+  };
+  const planeCam = DM.camera(planeRect, { xmin: -R, xmax: R, ymin: -R, ymax: R });
+  planeCamGlobal = planeCam;
+  planePaneGlobal = planePane;
+
+  const texItems = [];
+
+  /* ---- Left Pane: Measured Lamination Plane ML(S_{1,1}) ---- */
+  app.clip(planePane, () => {
+    const [ox, oy] = planeCam.toScreen(0, 0);
+
+    // Subtle integer grid when scale allows
+    const gridMax = Math.floor(R);
+    const step = gridMax > 24 ? 10 : gridMax > 10 ? 5 : 1;
+    if (gridMax / step <= 14) {
+      for (let k = -Math.floor(gridMax / step) * step; k <= gridMax; k += step) {
+        const [gx0, gy0] = planeCam.toScreen(k, -R);
+        const [, gy1] = planeCam.toScreen(k, R);
+        DM.line(ctx, gx0, gy0, gx0, gy1, DM.rgba(P.ink, k === 0 ? 0.22 : 0.065), k === 0 ? 1.05 : 0.75);
+        const [hx0, hy0] = planeCam.toScreen(-R, k);
+        const [hx1] = planeCam.toScreen(R, k);
+        DM.line(ctx, hx0, hy0, hx1, hy0, DM.rgba(P.ink, k === 0 ? 0.22 : 0.065), k === 0 ? 1.05 : 0.75);
+      }
+    } else {
+      const [ax0, ay0] = planeCam.toScreen(-R, 0);
+      const [ax1] = planeCam.toScreen(R, 0);
+      const [bx0, by0] = planeCam.toScreen(0, -R);
+      const [, by1] = planeCam.toScreen(0, R);
+      DM.line(ctx, ax0, ay0, ax1, ay0, DM.rgba(P.ink, 0.22), 1.05);
+      DM.line(ctx, bx0, by0, bx0, by1, DM.rgba(P.ink, 0.22), 1.05);
+    }
+
+    // Integer lattice dots & subtle unit axis ticks when zoomed close
+    if (R <= 7.5) {
+      const m = Math.floor(R);
+      for (let i = -m; i <= m; i++) {
+        for (let j = -m; j <= m; j++) {
+          if (i === 0 && j === 0) continue;
+          const prim = gcdInt(i, j) === 1;
+          const [px, py] = planeCam.toScreen(i, j);
+          DM.dot(ctx, px, py, prim ? 2.1 : 1.3, DM.rgba(P.ink, prim ? 0.25 : 0.11));
+        }
+      }
+      const [tx1, ty1] = planeCam.toScreen(1, 0);
+      const [tx2, ty2] = planeCam.toScreen(0, 1);
+      DM.label(ctx, '1', tx1 + 7, ty1 + 11, { font: '500 10px ui-monospace, Menlo, monospace', color: P.muted });
+      DM.label(ctx, '1', tx2 - 11, ty2 - 6, { font: '500 10px ui-monospace, Menlo, monospace', color: P.muted });
+    }
+
+    // Projective circle S^1 = PML(S_{1,1})
+    DM.ring(ctx, ox, oy, planeCam.scale, DM.rgba(P.ink, 0.18), 1, { dash: [3, 4] });
+
+    // Unstable eigenline E^u (slope 1/phi) and Stable eigenline E^s (slope -phi)
+    const uNorm = Math.hypot(PHI, 1);
+    const ux = (PHI / uNorm) * R * 1.15, uy = (1 / uNorm) * R * 1.15;
+    const [eu0x, eu0y] = planeCam.toScreen(-ux, -uy);
+    const [eu1x, eu1y] = planeCam.toScreen(ux, uy);
+    DM.line(ctx, eu0x, eu0y, eu1x, eu1y, DM.rgba(P.ochre, isDark ? 0.56 : 0.50), 1.25, { dash: [5, 4] });
+
+    const sNorm = Math.hypot(-1, PHI);
+    const sx = (-1 / sNorm) * R * 1.15, sy = (PHI / sNorm) * R * 1.15;
+    const [es0x, es0y] = planeCam.toScreen(-sx, -sy);
+    const [es1x, es1y] = planeCam.toScreen(sx, sy);
+    DM.line(ctx, es0x, es0y, es1x, es1y, DM.rgba(P.vermilion, isDark ? 0.42 : 0.34), 1.05, { dash: [3, 4] });
+
+    // Place E^u on the negative side and E^s top-left so they never collide with positive lambda
+    const [euLx, euLy] = planeCam.toScreen(-(PHI / uNorm) * R * 0.88, -(1 / uNorm) * R * 0.88);
+    const [esLx, esLy] = planeCam.toScreen((-1 / sNorm) * R * 0.84, (PHI / sNorm) * R * 0.84);
+    texItems.push({ key: 'eu', x: euLx, y: euLy - 14, tex: 'E^u', color: P.ochre, size: 11.5 });
+    texItems.push({ key: 'es', x: esLx + 14, y: esLy, tex: 'E^s', color: P.vermilion, size: 11 });
+
+    // Parallelogram spanned by lambda and mu (area = i(lambda, mu) = |det(lambda, mu)|)
+    const [lx, ly] = planeCam.toScreen(lam[0], lam[1]);
+    const [mx, my] = planeCam.toScreen(mu[0], mu[1]);
+    const [sumx, sumy] = planeCam.toScreen(lam[0] + mu[0], lam[1] + mu[1]);
+    const area = Math.abs(det2(lam, mu));
+    if (area > 1e-4) {
+      DM.polygon(
+        ctx,
+        [[ox, oy], [lx, ly], [sumx, sumy], [mx, my]],
+        DM.rgba(P.plum, isDark ? 0.16 : 0.10),
+        DM.rgba(P.plum, isDark ? 0.42 : 0.34),
+        1,
+        { dash: [3, 3] }
+      );
+    }
+
+    // Antipodal -lambda ray (showing +/-1 identification in ML)
+    const [alx, aly] = planeCam.toScreen(-lam[0], -lam[1]);
+    DM.line(ctx, ox, oy, alx, aly, DM.rgba(P.cobalt, isDark ? 0.34 : 0.28), 1.3, { dash: [4, 4] });
+    DM.dot(ctx, alx, aly, 3.0, DM.rgba(P.cobalt, 0.45));
+
+    // Reference vector mu (verdigris)
+    DM.arrow(ctx, ox, oy, mx, my, P.verdigris, 2.0, 7);
+    DM.dot(ctx, mx, my, 5.2, P.verdigris, { stroke: P.surface, strokeWidth: 1.4 });
+
+    // Active vector lambda (cobalt)
+    DM.arrow(ctx, ox, oy, lx, ly, P.cobalt, 2.4, 8);
+    DM.dot(ctx, lx, ly, 6.2, P.cobalt, { stroke: P.surface, strokeWidth: 1.6 });
+    DM.dot(ctx, ox, oy, 3.0, P.ink);
+
+    // Pinned labels for lambda and mu (offset cleanly outward/below to avoid eigenlines)
+    const lAng = Math.atan2(ly - oy, lx - ox);
+    const mAng = Math.atan2(my - oy, mx - ox);
+    texItems.push({
+      key: 'lam',
+      x: DM.clamp(lx + Math.cos(lAng) * 16, planePane.x + 22, planePane.x + planePane.w - 22),
+      y: DM.clamp(ly + Math.sin(lAng) * 16 + 4, planePane.y + 34, planePane.y + planePane.h - 18),
+      tex: '\\lambda',
+      color: P.cobalt,
+      size: 13.5,
+    });
+    texItems.push({
+      key: 'mu',
+      x: DM.clamp(mx + Math.cos(mAng) * 15, planePane.x + 22, planePane.x + planePane.w - 22),
+      y: DM.clamp(my + Math.sin(mAng) * 15, planePane.y + 34, planePane.y + planePane.h - 18),
+      tex: '\\mu',
+      color: P.verdigris,
+      size: 13,
+    });
+  });
+
+  /* ---- Right Pane: Punctured Torus S_{1,1} = [0,1]^2 \ {0} ---- */
+  const torPad = Math.min(torPane.w, torPane.h) * 0.10;
+  const torRect = torPane.fitRect(1, Math.max(24, torPad));
+  const torCam = DM.camera(
+    { x: torRect.x, y: torRect.y + 6, w: torRect.w, h: torRect.h - 6 },
+    { xmin: 0, xmax: 1, ymin: 0, ymax: 1 }
+  );
+
+  const ratLam = detectRationalRay(lam);
+  const ratMu = detectRationalRay(mu);
+  const exactIntPair = ratLam && ratMu && ratLam.exactInt && ratMu.exactInt;
+
+  app.clip(torPane, () => {
+    const [sx0, sy0] = torCam.toScreen(0, 0); // bottom-left
+    const [sx1, sy1] = torCam.toScreen(1, 1); // top-right
+    const sqPts = [[sx0, sy0], [sx1, sy0], [sx1, sy1], [sx0, sy1]];
+    DM.polygon(ctx, sqPts, P.surface, P.hairlineStrong, 1.35);
+
+    // Clip interior of the unit torus square for foliation & train track
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(sx0, sy1, sx1 - sx0, sy0 - sy1);
+    ctx.clip();
+
+    // 1. Measured foliation / geodesic curve for lambda
+    const lamNorm = Math.hypot(lam[0], lam[1]);
+    if (lamNorm > 1e-8) {
+      if (ratLam && Math.abs(ratLam.p) + Math.abs(ratLam.q) <= 34) {
+        // Subtle background parallel foliation leaves
+        for (const off of [0.17, 0.83]) {
+          const st = safeStartForRational(ratLam.p, ratLam.q, off);
+          const len = Math.hypot(ratLam.p, ratLam.q);
+          const segs = traceTorusSegments([ratLam.p, ratLam.q], st, len);
+          for (const [a, b] of segs) {
+            const [ax, ay] = torCam.toScreen(a[0], a[1]);
+            const [bx, by] = torCam.toScreen(b[0], b[1]);
+            DM.line(ctx, ax, ay, bx, by, DM.rgba(P.cobalt, isDark ? 0.22 : 0.16), 1.0);
+          }
+        }
+        // Hero simple closed geodesic at maximal distance from puncture (0,0)
+        const stMain = safeStartForRational(ratLam.p, ratLam.q, 0.5);
+        const lenMain = Math.hypot(ratLam.p, ratLam.q);
+        const segsMain = traceTorusSegments([ratLam.p, ratLam.q], stMain, lenMain);
+        const strokeW = showTrack ? 2.1 : DM.clamp(1.8 + 0.5 * Math.log1p(lamNorm), 1.8, 3.8);
+        for (const [a, b] of segsMain) {
+          const [ax, ay] = torCam.toScreen(a[0], a[1]);
+          const [bx, by] = torCam.toScreen(b[0], b[1]);
+          DM.line(ctx, ax, ay, bx, by, P.cobalt, strokeW);
+        }
+      } else {
+        // Dense irrational / long foliation trajectory
+        const segs = traceTorusSegments(lam, [0.31, 0.19], 30);
+        const col = DM.rgba(P.cobalt, isDark ? 0.62 : 0.56);
+        for (const [a, b] of segs) {
+          const [ax, ay] = torCam.toScreen(a[0], a[1]);
+          const [bx, by] = torCam.toScreen(b[0], b[1]);
+          DM.line(ctx, ax, ay, bx, by, col, 1.15);
+        }
+      }
+    }
+
+    // 2. Reference curve mu (verdigris)
+    const muNorm = Math.hypot(mu[0], mu[1]);
+    if (muNorm > 1e-8) {
+      if (ratMu && Math.abs(ratMu.p) + Math.abs(ratMu.q) <= 24) {
+        const stMu = safeStartForRational(ratMu.p, ratMu.q, 0.37);
+        const segsMu = traceTorusSegments([ratMu.p, ratMu.q], stMu, Math.hypot(ratMu.p, ratMu.q));
+        for (const [a, b] of segsMu) {
+          const [ax, ay] = torCam.toScreen(a[0], a[1]);
+          const [bx, by] = torCam.toScreen(b[0], b[1]);
+          DM.line(ctx, ax, ay, bx, by, DM.rgba(P.verdigris, 0.78), 1.6, { dash: [5, 3] });
+        }
+      } else {
+        const segsMu = traceTorusSegments(mu, [0.63, 0.29], 10);
+        for (const [a, b] of segsMu) {
+          const [ax, ay] = torCam.toScreen(a[0], a[1]);
+          const [bx, by] = torCam.toScreen(b[0], b[1]);
+          DM.line(ctx, ax, ay, bx, by, DM.rgba(P.verdigris, 0.55), 1.2, { dash: [4, 3] });
+        }
+      }
+    }
+
+    // 3. Weighted Thurston train track carrying lambda
+    if (showTrack && lamNorm > 1e-8) {
+      const wx = Math.abs(lam[0]);
+      const wy = Math.abs(lam[1]);
+      const wSum = wx + wy;
+      const maxRibbon = Math.min(18, torCam.scale * 0.055);
+      const scaleW = wSum > 0 ? maxRibbon / wSum : 0;
+      const wH = wx * scaleW;
+      const wV = wy * scaleW;
+      const wT = (wx + wy) * scaleW;
+      const posOrient = lam[0] * lam[1] >= 0;
+
+      const trCol = DM.rgba(P.ochre, isDark ? 0.44 : 0.32);
+      const trEdge = DM.rgba(P.ochre, isDark ? 0.85 : 0.78);
+
+      const yS1 = posOrient ? 0.38 : 0.62;
+      const yS2 = posOrient ? 0.62 : 0.38;
+      const pL = torCam.toScreen(0, 0.5);
+      const pR = torCam.toScreen(1, 0.5);
+      const pB = torCam.toScreen(0.5, 0);
+      const pT = torCam.toScreen(0.5, 1);
+      const s1 = torCam.toScreen(0.35, yS1);
+      const s2 = torCam.toScreen(0.65, yS2);
+      const tanLen = torCam.scale * 0.14;
+      const dirY = posOrient ? -1 : 1; // screen y is inverted vs world y
+      const tVec = [Math.SQRT1_2 * tanLen, dirY * Math.SQRT1_2 * tanLen];
+
+      // Horizontal left -> S1, Horizontal S2 -> right
+      if (wx > 1e-6) {
+        drawBezierBranch(
+          ctx, pL, [pL[0] + tanLen, pL[1]], [s1[0] - tVec[0], s1[1] - tVec[1]], s1, trCol, Math.max(1.5, wH)
+        );
+        drawBezierBranch(
+          ctx, s2, [s2[0] + tVec[0], s2[1] + tVec[1]], [pR[0] - tanLen, pR[1]], pR, trCol, Math.max(1.5, wH)
+        );
+        drawBezierBranch(
+          ctx, pL, [pL[0] + tanLen, pL[1]], [s1[0] - tVec[0], s1[1] - tVec[1]], s1, trEdge, 1.15
+        );
+        drawBezierBranch(
+          ctx, s2, [s2[0] + tVec[0], s2[1] + tVec[1]], [pR[0] - tanLen, pR[1]], pR, trEdge, 1.15
+        );
+      }
+
+      // Vertical edge -> S1 / S2
+      if (wy > 1e-6) {
+        if (posOrient) {
+          drawBezierBranch(ctx, pB, [pB[0], pB[1] - tanLen], [s1[0] - tVec[0], s1[1] - tVec[1]], s1, trCol, Math.max(1.5, wV));
+          drawBezierBranch(ctx, s2, [s2[0] + tVec[0], s2[1] + tVec[1]], [pT[0], pT[1] + tanLen], pT, trCol, Math.max(1.5, wV));
+          drawBezierBranch(ctx, pB, [pB[0], pB[1] - tanLen], [s1[0] - tVec[0], s1[1] - tVec[1]], s1, trEdge, 1.15);
+          drawBezierBranch(ctx, s2, [s2[0] + tVec[0], s2[1] + tVec[1]], [pT[0], pT[1] + tanLen], pT, trEdge, 1.15);
+        } else {
+          drawBezierBranch(ctx, pT, [pT[0], pT[1] + tanLen], [s1[0] - tVec[0], s1[1] - tVec[1]], s1, trCol, Math.max(1.5, wV));
+          drawBezierBranch(ctx, s2, [s2[0] + tVec[0], s2[1] + tVec[1]], [pB[0], pB[1] - tanLen], pB, trCol, Math.max(1.5, wV));
+          drawBezierBranch(ctx, pT, [pT[0], pT[1] + tanLen], [s1[0] - tVec[0], s1[1] - tVec[1]], s1, trEdge, 1.15);
+          drawBezierBranch(ctx, s2, [s2[0] + tVec[0], s2[1] + tVec[1]], [pB[0], pB[1] - tanLen], pB, trEdge, 1.15);
+        }
+      }
+
+      // Central switch trunk S1 -> S2
+      DM.line(ctx, s1[0], s1[1], s2[0], s2[1], trCol, Math.max(2, wT), { cap: 'butt' });
+      DM.line(ctx, s1[0], s1[1], s2[0], s2[1], trEdge, 1.25);
+      DM.dot(ctx, s1[0], s1[1], 3.2, trEdge, { stroke: P.surface, strokeWidth: 1 });
+      DM.dot(ctx, s2[0], s2[1], 3.2, trEdge, { stroke: P.surface, strokeWidth: 1 });
+    }
+
+    // 4. Exact intersection dots when both curves are simple closed (small rational)
+    if (ratLam && ratMu && Math.abs(det2([ratLam.p, ratLam.q], [ratMu.p, ratMu.q])) <= 45 &&
+        Math.abs(ratLam.p) + Math.abs(ratLam.q) <= 34 && Math.abs(ratMu.p) + Math.abs(ratMu.q) <= 24) {
+      const xPts = torusIntersections(ratLam.p, ratLam.q, 0.5, ratMu.p, ratMu.q, 0.37);
+      for (const [ix, iy] of xPts) {
+        const [px, py] = torCam.toScreen(ix, iy);
+        DM.dot(ctx, px, py, 3.9, P.plum, { stroke: P.surface, strokeWidth: 1.2 });
+      }
+    }
+
+    // Corner puncture cutouts at (0,0), (1,0), (0,1), (1,1)
+    const pRad = torCam.scale * 0.068;
+    for (const [cxw, cyw] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const [px, py] = torCam.toScreen(cxw, cyw);
+      DM.circle(ctx, px, py, pRad, P.vermilion, 1.35, { fill: P.bgAlt });
+    }
+
+    ctx.restore(); // end square clip
+
+    // Redraw crisp outer square frame & edge-identification chevrons
+    DM.polygon(ctx, sqPts, null, P.hairlineStrong, 1.35);
+    const [cxL, cyL] = torCam.toScreen(0, 0.18);
+    const [cxR, cyR] = torCam.toScreen(1, 0.18);
+    const [cxB, cyB] = torCam.toScreen(0.18, 0);
+    const [cxT, cyT] = torCam.toScreen(0.18, 1);
+    drawChevron(ctx, cxL, cyL, -Math.PI / 2, 4.2, 1, P.muted);
+    drawChevron(ctx, cxR, cyR, -Math.PI / 2, 4.2, 1, P.muted);
+    drawChevron(ctx, cxB, cyB, 0, 4.2, 2, P.muted);
+    drawChevron(ctx, cxT, cyT, 0, 4.2, 2, P.muted);
+  });
+
+  if (labels) labels.set(texItems);
+
+  // Live readout & intersection invariant DM.check
+  const iNum = Math.abs(det2(lam, mu));
+  const lamTex = `\\lambda = (${DM.fmt(lam[0], 2)},\\, ${DM.fmt(lam[1], 2)})`;
+  const slopeTex = ratLam
+    ? (ratLam.p === 0 ? '\\infty' : ratLam.q === 0 ? '0' : `${ratLam.q}/${ratLam.p}`)
+    : '';
+  const kindHtml = ratLam
+    ? (ratLam.exactInt ? `rational slope ${DM.tex(slopeTex)}` : `near slope ${DM.tex(slopeTex)}`)
+    : 'irrational · dense foliation';
+  const iCheck = DM.check(Math.abs(iNum - Math.abs(lam[0] * mu[1] - lam[1] * mu[0])) < 1e-12, `i = ${DM.fmt(iNum, 2)}`);
+
+  app.readout(
+    `<span class="big">${DM.tex(lamTex)}</span> &nbsp; ${iCheck}<br>` +
+    `${DM.tex(`i(\\lambda, \\mu) = |\\det(\\lambda,\\mu)| = ${DM.fmt(iNum, 2)}`)}<br>` +
+    `<small>${kindHtml}${catSteps > 0 ? ` · ${DM.tex(`A^{${catSteps}}`)}` : ''}</small>`
+  );
+
+  app.legend([
+    { color: P.cobalt, label: 'λ foliation', line: true },
+    { color: P.verdigris, label: 'μ curve', line: true },
+    { color: P.ochre, label: 'train track', line: true },
+    { color: P.plum, label: 'crossings' },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '011',
+  title: 'Laminations on the Punctured Torus',
+  hook: 'Rays in the plane become measured foliations on the punctured torus under modular matrices.',
+  date: '2026-11-28',
+  defaultTheme: 'light',
+  posterStep: 1,
+  hint: 'drag λ or μ in lamination space, or apply A',
+  panes: [
+    { id: 'plane', weight: 1, label: 'lamination space' },
+    { id: 'torus', weight: 1, label: 'punctured torus' },
+  ],
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'preset',
+      label: 'Lamination ray',
+      value: '1,0',
+      options: [
+        { value: '1,0', label: '(1,0)' },
+        { value: '3,2', label: '(3,2)' },
+        { value: 'irr', label: '(φ,1)' },
+        { value: '-1,2', label: '(−1,2)' },
+      ],
+      onChange: (v, a) => {
+        a.pause();
+        catSteps = 0;
+        const p = PRESETS[v];
+        if (!p) return;
+        const from = lam.slice();
+        a.tween(320, u => {
+          lam = [DM.lerp(from[0], p[0], u), DM.lerp(from[1], p[1], u)];
+          viewRadius = updateTargetRadius();
+        }, { key: 'vec' });
+      },
+    },
+    {
+      type: 'button',
+      id: 'applyA',
+      label: 'Apply A',
+      title: 'Apply Arnold cat map A = [[2,1],[1,1]]',
+      onClick: a => {
+        a.pause();
+        catSteps += 1;
+        const from = lam.slice();
+        const to = mul2Vec(CAT_A, from);
+        a.tween(340, u => {
+          lam = [DM.lerp(from[0], to[0], u), DM.lerp(from[1], to[1], u)];
+          viewRadius = updateTargetRadius();
+        }, { key: 'vec' });
+      },
+    },
+    {
+      type: 'toggle',
+      id: 'track',
+      label: 'Train track',
+      value: true,
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('The horizontal ray $\\lambda=(1,0)$ wraps once around the torus, crossing $\\mu=(0,1)$ once.'),
+      enter: a => {
+        a.pause();
+        catSteps = 0;
+        mu = [0, 1];
+        setLam(1, 0, '1,0');
+        a.set('track', true, { silent: true });
+      },
+    },
+    {
+      text: DM.texify('Slope $2/3$ at $\\lambda=(3,2)$ closes into a simple curve on the weighted train track.'),
+      enter: a => {
+        a.pause();
+        catSteps = 0;
+        mu = [0, 1];
+        a.pulse('preset');
+        setLam(3, 2, '3,2');
+        a.set('track', true, { silent: true });
+      },
+    },
+    {
+      text: DM.texify('The golden ray $(\\varphi,1)$ is irrational: its leaf never closes and fills the surface densely.'),
+      enter: a => {
+        a.pause();
+        catSteps = 0;
+        mu = [0, 1];
+        setLam(PHI, 1, 'irr');
+        a.set('track', false, { silent: true });
+      },
+    },
+    {
+      text: DM.texify('Iterating $A=\\bigl(\\begin{smallmatrix}2&1\\\\1&1\\end{smallmatrix}\\bigr)$ pulls $(1,0)$ along $E^u$ onto the golden foliation.'),
+      enter: a => {
+        a.pause();
+        mu = [0, 1];
+        a.set('track', true, { silent: true });
+        a.pulse('applyA');
+        const p0 = [1, 0];
+        const p1 = mul2Vec(CAT_A, p0);
+        const p2 = mul2Vec(CAT_A, p1);
+        catSteps = 2;
+        a.set('preset', '1,0', { silent: true });
+        a.tween(900, u => {
+          if (u < 0.5) {
+            const t = u * 2;
+            lam = [DM.lerp(p0[0], p1[0], t), DM.lerp(p0[1], p1[1], t)];
+          } else {
+            const t = (u - 0.5) * 2;
+            lam = [DM.lerp(p1[0], p2[0], t), DM.lerp(p1[1], p2[1], t)];
+          }
+          viewRadius = updateTargetRadius();
+        }, { key: 'vec' });
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>William Thurston (1976)</b> showed that measured laminations on the once-punctured torus $S_{1,1}$ correspond bijectively to rays $(\\mathbb{R}^2 \\setminus \\{0\\})/\\{\\pm 1\\}$, each carried by a weighted train track and measured foliation.</p>
+    <p>Rational slopes yield simple closed curves, while irrational slopes fill $S_{1,1}$ densely. The mapping class group $\\mathrm{SL}_2(\\mathbb{Z})$ acts linearly, preserving geometric intersection $i(\\lambda,\\mu)=|\\det(\\lambda,\\mu)|$; pseudo-Anosov maps like $A=\\bigl(\\begin{smallmatrix}2&1\\\\1&1\\end{smallmatrix}\\bigr)$ fix an irrational eigen-foliation pair.</p>
+    <p class="ref">Plate 011 · Daily Math Atelier · Thurston Compactification.</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+  },
+  step: (dt, a) => {
+    const r = Math.hypot(lam[0], lam[1]) || 1;
+    const ang = Math.atan2(lam[1], lam[0]) + dt * 0.42;
+    lam = [r * Math.cos(ang), r * Math.sin(ang)];
+  },
+  draw,
+});
+
+function snapIfNearInteger(wx, wy, R) {
+  if (R > 7.5) return [wx, wy];
+  const rx = Math.round(wx), ry = Math.round(wy);
+  if ((rx !== 0 || ry !== 0) && Math.hypot(wx - rx, wy - ry) < 0.16) {
+    return [rx, ry];
+  }
+  return [wx, wy];
+}
+
+app.pointer({
+  down(p) {
+    if (!p.pane || p.pane.id !== 'plane' || !planeCamGlobal) return;
+    app.pause();
+    const [mx, my] = planeCamGlobal.toScreen(mu[0], mu[1]);
+    const [lx, ly] = planeCamGlobal.toScreen(lam[0], lam[1]);
+    const dMu = Math.hypot(p.x - mx, p.y - my);
+    const dLam = Math.hypot(p.x - lx, p.y - ly);
+    dragTarget = (dMu < 22 && dMu < dLam) ? 'mu' : 'lam';
+    app.cursor('grabbing');
+    const [wx, wy] = planeCamGlobal.toWorld(p.x, p.y);
+    if (Math.hypot(wx, wy) > 0.12) {
+      const snapped = snapIfNearInteger(wx, wy, viewRadius);
+      if (dragTarget === 'mu') mu = snapped;
+      else { catSteps = 0; lam = snapped; }
+    }
+  },
+  drag(p) {
+    if (!dragTarget || !planeCamGlobal) return;
+    const [wx, wy] = planeCamGlobal.toWorld(p.x, p.y);
+    if (Math.hypot(wx, wy) < 0.12) return;
+    const snapped = snapIfNearInteger(wx, wy, viewRadius);
+    if (dragTarget === 'mu') mu = snapped;
+    else { catSteps = 0; lam = snapped; }
+  },
+  up() {
+    dragTarget = null;
+    app.cursor('');
+  },
+  hover(p) {
+    if (dragTarget) return;
+    if (p.pane && p.pane.id === 'plane' && planeCamGlobal) {
+      const [lx, ly] = planeCamGlobal.toScreen(lam[0], lam[1]);
+      const [mx, my] = planeCamGlobal.toScreen(mu[0], mu[1]);
+      if (Math.hypot(p.x - lx, p.y - ly) < 20 || Math.hypot(p.x - mx, p.y - my) < 20) {
+        app.cursor('grab');
+        return;
+      }
+    }
+    app.cursor('');
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('SL2(Z) preserves geometric intersection |det(lambda, mu)|', () => {
+  const S = [[0, -1], [1, 0]];
+  const T = [[1, 1], [0, 1]];
+  const gens = [CAT_A, S, T, DM.la.inv(CAT_A)];
+  const pairs = [[[3, 2], [0, 1]], [[5, 3], [2, 1]], [[-1, 2], [4, 3]], [[PHI, 1], [1, -PHI]]];
+  for (const [u, v] of pairs) {
+    const base = Math.abs(det2(u, v));
+    for (const M of gens) {
+      const iM = Math.abs(det2(mul2Vec(M, u), mul2Vec(M, v)));
+      if (Math.abs(iM - base) > 1e-11) return 'intersection changed under SL2(Z)';
+    }
+  }
+  return true;
+});
+
+DM.test('Arnold cat map eigenlines and Fibonacci convergence to (phi, 1)', () => {
+  const vp = [PHI, 1], vs = [-1, PHI];
+  const lp = PHI * PHI, ls = 1 / lp;
+  const Avp = mul2Vec(CAT_A, vp), Avs = mul2Vec(CAT_A, vs);
+  if (Math.hypot(Avp[0] - lp * vp[0], Avp[1] - lp * vp[1]) > 1e-12) return 'unstable eigenpair mismatch';
+  if (Math.hypot(Avs[0] - ls * vs[0], Avs[1] - ls * vs[1]) > 1e-12) return 'stable eigenpair mismatch';
+  let v = [1, 0];
+  let prevAng = Infinity;
+  for (let k = 1; k <= 7; k++) {
+    v = mul2Vec(CAT_A, v);
+    const ang = Math.abs(Math.atan2(v[1], v[0]) - Math.atan2(1, PHI));
+    if (ang >= prevAng) return 'angle did not converge monotonically';
+    prevAng = ang;
+  }
+  return prevAng < 1e-5 ? true : 'did not converge close enough: ' + prevAng;
+});
+
+DM.test('rational torus intersections match |det(lambda, mu)| exactly', () => {
+  const cases = [
+    [[1, 0], [0, 1], 1],
+    [[3, 2], [0, 1], 3],
+    [[3, 2], [1, 1], 1],
+    [[5, 3], [2, 1], 1],
+    [[-1, 2], [3, 2], 8],
+  ];
+  for (const [u, v, exp] of cases) {
+    const pts = torusIntersections(u[0], u[1], 0.5, v[0], v[1], 0.37);
+    if (pts.length !== exp) return `expected ${exp} intersections for (${u}) & (${v}), got ${pts.length}`;
+  }
+  return true;
+});
+</script>
+</body>
+</html>

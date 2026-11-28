@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '011',
+      date: '2026-11-28',
+      file: '2026-11-28-laminations-punctured-torus.html',
+      title: 'Laminations on the Punctured Torus',
+      hook: 'Rays in the plane become measured foliations on the punctured torus under modular matrices.',
+      topics: ['topology', 'linear'],
+      defaultTheme: 'light',
+      form: 'panes',
+    },
+    {
       plate: '010',
       date: '2026-11-27',
       file: '2026-11-27-farey-graph-curve-complex.html',

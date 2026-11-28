@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Laminations on the Punctured Torus
-- topics: topology, linear · form: panes ($\mathcal{ML}$ slope plane | punctured torus) · theme: light · modules: `draw`, `math-exact`, `math-linalg`, `tex`
-- idea: measured laminations on the once-punctured torus are rays in $(\mathbb{R}^2 \setminus 0)/\pm 1$, and $\mathrm{SL}_2(\mathbb{Z})$ acts on them linearly.
-- gesture: drag a vector in the lamination plane to watch the weighted train track and foliation update on the torus.
-- aha: rational rays are simple closed curves, irrational rays fill the surface densely, and iterating a hyperbolic matrix $A \in \mathrm{SL}_2(\mathbb{Z})$ drives every curve onto its unstable eigen-foliation.
-- live check: geometric intersection number $i(\lambda, \mu) = |\det(\lambda, \mu)|$ (`DM.check`).
-- tour: simple curve $(1, 0)$ -> slope $2/3$ curve -> irrational ray filling the torus -> iterate the Arnold cat map $\begin{psmallmatrix}2&1\\1&1\end{psmallmatrix}$ toward its unstable lamination.
-- math: William Thurston (1976); projective measured laminations $\mathcal{PML}(S_{1,1}) \cong S^1 = \partial\mathbb{H}^2$ compactify Teichmüller space, with pseudo-Anosov maps fixing a north–south pair of quadratic irrational foliations.
-
 ## The Riley Slice & Parabolic Commutators
 - topics: hyperbolic, groups · form: WebGL2 complex parameter plane + limit set inset · theme: dark · modules: `gl`, `math-complex`, `tex`
 - idea: the Riley slice is the exterior of a fractal-bounded region in $\mathbb{C}$ where two parabolic Möbius maps $A = \begin{psmallmatrix}1&1\\0&1\end{psmallmatrix}$ and $B_\mu = \begin{psmallmatrix}1&0\\\mu&1\end{psmallmatrix}$ generate a discrete free group.
