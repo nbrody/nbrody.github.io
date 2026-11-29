@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '012',
+      date: '2026-11-29',
+      file: '2026-11-29-riley-slice.html',
+      title: 'The Riley Slice & Parabolic Commutators',
+      hook: 'Where two parabolic Möbius maps generate a discrete free group, bounded by fractal cusps.',
+      topics: ['hyperbolic', 'groups'],
+      defaultTheme: 'dark',
+      form: 'webgl2',
+    },
+    {
       plate: '011',
       date: '2026-11-28',
       file: '2026-11-28-laminations-punctured-torus.html',

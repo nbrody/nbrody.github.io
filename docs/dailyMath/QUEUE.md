@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## The Riley Slice & Parabolic Commutators
-- topics: hyperbolic, groups · form: WebGL2 complex parameter plane + limit set inset · theme: dark · modules: `gl`, `math-complex`, `tex`
-- idea: the Riley slice is the exterior of a fractal-bounded region in $\mathbb{C}$ where two parabolic Möbius maps $A = \begin{psmallmatrix}1&1\\0&1\end{psmallmatrix}$ and $B_\mu = \begin{psmallmatrix}1&0\\\mu&1\end{psmallmatrix}$ generate a discrete free group.
-- gesture: drag $\mu \in \mathbb{C}$ across the Riley boundary to watch the Kleinian limit set pinch along a cusp ray.
-- aha: every rational slope $p/q$ indexes a Keen–Series pleating ray landing at a parabolic cusp on the boundary where the corresponding word becomes accidentally parabolic.
-- live check: trace polynomial $P_{p/q}(\mu) = \pm 2$ on boundary cusps and Jørgensen's inequality $|\operatorname{tr}^2(A)-4| + |\operatorname{tr}(ABA^{-1}B^{-1})-2| \ge 1$ (`DM.check`).
-- tour: Schottky-like exterior at $|\mu| > 4$ -> slide $\mu$ toward the real cusp $\mu = -4$ -> follow a rational pleating ray -> cross inside where discreteness fails.
-- math: Robert Riley (1972) and Linda Keen–Caroline Series (1994); the Riley slice parametrizes faithful discrete representations of the two-bridge link group complement with parabolic generators.
-
 ## Gershgorin's Circle Theorem
 - topics: linear, geometry · form: panes (complex eigenvalue plane | coupling plot) · theme: light · modules: `draw`, `math-linalg`, `math-complex`, `tex`
 - idea: every eigenvalue of an $n\times n$ matrix $A$ must lie inside the union of $n$ disks centered at its diagonal entries with radii equal to the off-diagonal row sums.
@@ -77,3 +68,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: disjointness of the four Schottky half-disks and exact word-reduction non-identity (`DM.check`).
 - tour: four disjoint Schottky half-disks -> watch $A$ and $B$ bounce a point across nested intervals -> shrink until two disks kiss at a parabolic cusp -> trace the surviving Cantor limit set.
 - math: Felix Klein (1883) and Jacques Tits (1972); Klein's ping-pong table certifies freeness of Fuchsian Schottky subgroups and anchors the Tits alternative for linear groups.
+
+## The Apollonian Gasket & Lorentz Reflections
+- topics: groups, numbers · form: WebGL2 dual-circle inversion packing · theme: dark · modules: `gl`, `math-exact`, `tex`
+- idea: four mutually tangent circles with integer bends $(b_1, b_2, b_3, b_4)$ obey Descartes' quadratic form $(b_1+b_2+b_3+b_4)^2 = 2(b_1^2+b_2^2+b_3^2+b_4^2)$, whose Vieta reflections $b_i' = 2(\sum_{j\ne i} b_j) - b_i$ generate a thin Kleinian reflection group in $\mathrm{O}(3,1;\mathbb{Z})$.
+- gesture: choose an integral Descartes root tuple or tap any circle to invert across its dual tangent circle.
+- aha: every circle in the infinite fractal packing inherits an exact integer curvature because the Apollonian group preserves the Descartes Lorentz lattice.
+- live check: exact BigInt Descartes invariant $(\sum b_i)^2 = 2\sum b_i^2$ at every generation (`DM.check`).
+- tour: root quadruple $(-1, 2, 2, 3)$ -> apply first Vieta reflection $b_4' = 2(2+2-1)-3 = 3$ -> descend to depth 5 -> switch to $(-6, 11, 14, 15)$ and watch every bend stay integral.
+- math: René Descartes (1643) and Frederick Soddy (1936); the Apollonian group acts on the Descartes quadratic form of signature $(3,1)$ as an infinite-covolume thin hyperbolic reflection group.

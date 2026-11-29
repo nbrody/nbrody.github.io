@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>The Riley Slice &amp; Parabolic Commutators · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-complex.js"></script>
+<script src="../atelier/gl.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: Riley slice, Farey words & Kleinian limit set ---------- */
+
+const cx = DM.cx;
+const C0 = [0, 0];
+const C1 = [1, 0];
+
+function matMul2(M, N) {
+  return [
+    cx.add(cx.mul(M[0], N[0]), cx.mul(M[1], N[2])),
+    cx.add(cx.mul(M[0], N[1]), cx.mul(M[1], N[3])),
+    cx.add(cx.mul(M[2], N[0]), cx.mul(M[3], N[2])),
+    cx.add(cx.mul(M[2], N[1]), cx.mul(M[3], N[3])),
+  ];
+}
+
+function matTrace2(M) {
+  return cx.add(M[0], M[3]);
+}
+
+function matDet2(M) {
+  return cx.sub(cx.mul(M[0], M[3]), cx.mul(M[1], M[2]));
+}
+
+function genA() { return [C1, C1, C0, C1]; }
+function genAi() { return [C1, [-1, 0], C0, C1]; }
+function genB(mu) { return [C1, C0, mu, C1]; }
+function genBi(mu) { return [C1, C0, [-mu[0], -mu[1]], C1]; }
+
+// Keen-Series Farey word W_{p/q} of length 2q in A^{+-1}, B_mu^{+-1}
+function fareyWord(p, q) {
+  let s = '';
+  for (let i = 1; i <= 2 * q; i++) {
+    const neg = Math.floor(((i - 1) * p) / q) % 2 !== 0;
+    s += i % 2 === 1 ? (neg ? 'a' : 'A') : (neg ? 'b' : 'B');
+  }
+  return s;
+}
+
+function wordMatrix(word, mu) {
+  const A = genA(), Ai = genAi(), B = genB(mu), Bi = genBi(mu);
+  let M = [C1, C0, C0, C1];
+  for (let i = 0; i < word.length; i++) {
+    const ch = word[i];
+    M = matMul2(M, ch === 'A' ? A : ch === 'a' ? Ai : ch === 'B' ? B : Bi);
+  }
+  return M;
+}
+
+function solveTraceTarget(word, seed, target) {
+  let z = seed.slice();
+  for (let k = 0; k < 18; k++) {
+    const t = matTrace2(wordMatrix(word, z));
+    const v = [t[0] + target, t[1]];
+    if (cx.abs(v) < 1e-11) break;
+    const eps = 1e-6;
+    const t2 = matTrace2(wordMatrix(word, [z[0] + eps, z[1]]));
+    const df = [(t2[0] - t[0]) / eps, (t2[1] - t[1]) / eps];
+    if (cx.abs(df) < 1e-14) break;
+    z = cx.sub(z, cx.div(v, df));
+  }
+  return z;
+}
+
+// Adaptive first-quadrant boundary from 1/2 (0,2) to 1/1 (4,0), exact to 1e-11
+function buildFirstQuadrantBoundary(maxPts = 128) {
+  const pts = [
+    { p: 1, q: 2, z: [0, 2] },
+    { p: 1, q: 1, z: [4, 0] },
+  ];
+  while (pts.length < maxPts) {
+    let bestIdx = -1;
+    let bestD = 0.032;
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (pts[i].q + pts[i + 1].q > 42) continue;
+      const d = cx.abs(cx.sub(pts[i].z, pts[i + 1].z));
+      if (d > bestD) {
+        bestD = d;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) break;
+    const L = pts[bestIdx], R = pts[bestIdx + 1];
+    const p = L.p + R.p, q = L.q + R.q;
+    const w = fareyWord(p, q);
+    const seed = [0.5 * (L.z[0] + R.z[0]), 0.5 * (L.z[1] + R.z[1])];
+    let z = solveTraceTarget(w, seed, 2);
+    if (z[0] < -0.05 || z[1] < -0.05 || cx.abs(cx.sub(z, seed)) > 1.2) {
+      const ang = Math.PI * (1 - p / q);
+      z = [4.5 * Math.cos(ang), 4.5 * Math.sin(ang)];
+      for (let T = 12; T >= 2; T -= 2) z = solveTraceTarget(w, z, T);
+    }
+    pts.splice(bestIdx + 1, 0, { p, q, z });
+  }
+  return pts;
+}
+
+function buildPleatingRay(p, q, cuspZ) {
+  const w = fareyWord(p, q);
+  const ray = [cuspZ.slice()];
+  let z = cuspZ.slice();
+  const maxT = Math.pow(6.2, q);
+  for (let i = 1; i <= 14; i++) {
+    const u = i / 14;
+    const T = 2 + (maxT - 2) * Math.pow(u, Math.max(1.2, q * 0.9));
+    z = solveTraceTarget(w, z, T);
+    ray.push(z);
+    if (cx.abs(z) > 6.5) break;
+  }
+  return ray;
+}
+
+function pointInRileyComplement(mu, q1Pts) {
+  const ax = Math.abs(mu[0]);
+  const ay = Math.abs(mu[1]);
+  if (ax * ax + ay * ay < 1.0) return true;
+  if (ax > 4.1 || ay > 2.1) return false;
+  let inside = false;
+  for (let i = 0; i < q1Pts.length - 1; i++) {
+    const a = q1Pts[i].z, b = q1Pts[i + 1].z;
+    if ((a[1] > ay) !== (b[1] > ay)) {
+      const xCross = a[0] + ((ay - a[1]) * (b[0] - a[0])) / (b[1] - a[1]);
+      if (ax < xCross) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function nearestCusp(mu, allCusps) {
+  let best = null, bd = Infinity;
+  for (const c of allCusps) {
+    const d = Math.hypot(mu[0] - c.z[0], mu[1] - c.z[1]);
+    if (d < bd) { bd = d; best = c; }
+  }
+  return { cusp: best, dist: bd };
+}
+
+// Finite fixed points of a Mobius matrix (excluding infinity if parabolic at infinity)
+function finiteFixedPoints(M) {
+  const pts = DM.mob.fixedPoints(M, 1e-10);
+  return pts.filter(p => p !== null && Number.isFinite(p[0]) && Number.isFinite(p[1]) && cx.abs(p) < 20);
+}
+
+// Ford isometric circles of B_mu and B_mu^{-1} and nested Schottky/Ford images
+function fordCircles(mu) {
+  const r2 = cx.abs2(mu);
+  if (r2 < 1e-6) return { primary: [], nested: [] };
+  const invMu = cx.div(C1, mu);
+  const rad = 1 / Math.sqrt(r2);
+  const cPlus = { center: invMu, r: rad, kind: 'plus' };
+  const cMinus = { center: [-invMu[0], -invMu[1]], r: rad, kind: 'minus' };
+  const primary = [cPlus, cMinus];
+
+  const B = genB(mu), Bi = genBi(mu);
+  const nested = [];
+  const level2 = [];
+  for (const k of [-2, -1, 1, 2]) {
+    for (const c0 of primary) {
+      const shifted = { center: [c0.center[0] + k, c0.center[1]], r: c0.r };
+      const im1 = DM.mob.circleImage(B, shifted);
+      if (im1.kind === 'circle' && im1.r < 1.15 && im1.r > 0.006) {
+        const obj = { ...im1, kind: 'plus', depth: 2 };
+        nested.push(obj);
+        level2.push(obj);
+      }
+      const im2 = DM.mob.circleImage(Bi, shifted);
+      if (im2.kind === 'circle' && im2.r < 1.15 && im2.r > 0.006) {
+        const obj = { ...im2, kind: 'minus', depth: 2 };
+        nested.push(obj);
+        level2.push(obj);
+      }
+    }
+  }
+  for (const c2 of level2) {
+    for (const k of [-1, 1]) {
+      const shifted = { center: [c2.center[0] + k, c2.center[1]], r: c2.r };
+      const im1 = DM.mob.circleImage(B, shifted);
+      if (im1.kind === 'circle' && im1.r < 0.6 && im1.r > 0.008) {
+        nested.push({ ...im1, kind: 'plus', depth: 3 });
+      }
+      const im2 = DM.mob.circleImage(Bi, shifted);
+      if (im2.kind === 'circle' && im2.r < 0.6 && im2.r > 0.008) {
+        nested.push({ ...im2, kind: 'minus', depth: 3 });
+      }
+    }
+  }
+  return { primary, nested };
+}
+
+// Deterministic BFS of <A, B_mu> limit set points inside the fundamental strip
+function computeLimitSet(mu, activeWord, maxPts = 4200) {
+  const muR = cx.abs(mu);
+  if (muR < 0.08) return { pts: [[0, 0]], pinches: [] };
+
+  const seeds = [[0, 0]];
+  const addSeed = M => {
+    for (const p of finiteFixedPoints(M)) {
+      if (cx.abs(p) < 2.4) seeds.push(p);
+    }
+  };
+  addSeed(wordMatrix('AB', mu));
+  addSeed(wordMatrix('Ab', mu));
+  addSeed(wordMatrix('ABab', mu));
+  addSeed(wordMatrix('ABAbab', mu));
+  addSeed(wordMatrix('ABaBAb', mu));
+  const pinches = activeWord ? finiteFixedPoints(wordMatrix(activeWord, mu)) : [];
+  for (const p of pinches) {
+    if (cx.abs(p) < 2.4) seeds.push(p);
+  }
+
+  const pts = [];
+  const seen = new Set();
+  const pushPt = z => {
+    if (!Number.isFinite(z[0]) || !Number.isFinite(z[1])) return false;
+    if (Math.abs(z[1]) > 1.8) return false;
+    const ix = Math.round(z[0] * 480);
+    const iy = Math.round(z[1] * 480);
+    const key = ix + ',' + iy;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    pts.push(z);
+    return true;
+  };
+
+  let frontier = [];
+  for (const s of seeds) {
+    if (pushPt(s)) frontier.push(s);
+  }
+
+  const shifts = [-2, -1, 1, 2];
+  for (let depth = 0; depth < 7 && pts.length < maxPts && frontier.length; depth++) {
+    const next = [];
+    for (let idx = 0; idx < frontier.length && pts.length < maxPts; idx++) {
+      const z = frontier[idx];
+      for (const k of shifts) {
+        const wx = z[0] + k, wy = z[1];
+        for (const sgn of [1, -1]) {
+          const mx = sgn * mu[0], my = sgn * mu[1];
+          const dx = mx * wx - my * wy + 1;
+          const dy = mx * wy + my * wx;
+          const den = dx * dx + dy * dy;
+          if (den < 1e-14) continue;
+          const nx = (wx * dx + wy * dy) / den;
+          const ny = (wy * dx - wx * dy) / den;
+          const np = [nx, ny];
+          if (pushPt(np)) {
+            next.push(np);
+            if (pts.length >= maxPts) break;
+          }
+        }
+        if (pts.length >= maxPts) break;
+      }
+    }
+    frontier = next;
+  }
+  return { pts, pinches };
+}
+
+/* ---------- WebGL2 parameter plane shader ---------- */
+
+const FRAG = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+
+uniform vec4 u_bounds;
+uniform vec2 u_cusps[128];
+uniform int u_numCusps;
+//#DM_PALETTE
+
+float segDist(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-12), 0.0, 1.0);
+  return length(pa - ba * h);
+}
+
+void main() {
+  float x = mix(u_bounds.x, u_bounds.y, v_uv.x);
+  float y = mix(u_bounds.z, u_bounds.w, v_uv.y);
+  vec2 mu = vec2(x, y);
+  vec2 q = abs(mu);
+  float r = length(mu);
+
+  float minD = 1e6;
+  bool insideComp = false;
+  int n = u_numCusps;
+  for (int i = 0; i < 127; i++) {
+    if (i >= n - 1) break;
+    vec2 a = u_cusps[i];
+    vec2 b = u_cusps[i + 1];
+    minD = min(minD, segDist(q, a, b));
+    if ((a.y > q.y) != (b.y > q.y)) {
+      float xCross = a.x + (q.y - a.y) * (b.x - a.x) / (b.y - a.y);
+      if (q.x < xCross) insideComp = !insideComp;
+    }
+  }
+  if (r < 1.0) insideComp = true;
+
+  float px = max(fwidth(x), fwidth(y));
+  vec3 bg = dm_bg();
+  vec3 bgAlt = dm_bg_alt();
+
+  vec3 col;
+  if (!insideComp) {
+    // Exterior Riley slice R: smooth boundary potential & equipotential hairlines
+    float aura = exp(-minD * 1.45);
+    float ring4 = smoothstep(3.85, 4.15, r);
+    vec3 extGlow = mix(dm_cobalt(), dm_verdigris(), 0.35 + 0.35 * sin(atan(mu.y, mu.x) * 2.0));
+    col = mix(bg, bgAlt, mix(0.28, 0.42, u_dark) * (1.0 - 0.55 * ring4));
+    col = mix(col, extGlow, aura * mix(0.14, 0.24, u_dark));
+
+    float pot = log(1.0 + minD * 2.6) * 5.2;
+    float fw = max(fwidth(pot), 0.004);
+    float line = 1.0 - smoothstep(0.0, 1.35, abs(fract(pot - 0.5) - 0.5) / fw);
+    col = mix(col, dm_ink(), line * mix(0.04, 0.075, u_dark) * smoothstep(2.6, 0.0, minD));
+  } else {
+    // Non-discrete complement inside boundary & Jorgensen disk |mu| < 1
+    vec3 intBase = mix(bgAlt, dm_plum(), mix(0.06, 0.12, u_dark));
+    float jorg = 1.0 - smoothstep(0.985, 1.005, r);
+    vec3 jorgCol = mix(intBase, dm_vermilion(), mix(0.09, 0.14, u_dark));
+    col = mix(intBase, jorgCol, jorg);
+    col = mix(col, dm_cobalt(), exp(-minD * 4.5) * mix(0.07, 0.14, u_dark));
+  }
+
+  // Crisp boundary ridge
+  float edge = 1.0 - smoothstep(0.0, max(px * 1.6, 0.015), minD);
+  col = mix(col, mix(dm_cobalt(), dm_ink(), 0.25), edge * mix(0.55, 0.72, u_dark));
+
+  fragColor = vec4(col, 1.0);
+}`;
+
+/* ---------- state ---------- */
+
+const Q1_CUSPS = buildFirstQuadrantBoundary(128);
+const ALL_CUSPS = [];
+for (const c of Q1_CUSPS) {
+  ALL_CUSPS.push({ p: c.p, q: c.q, z: [c.z[0], c.z[1]] });
+  if (c.z[0] > 1e-6) ALL_CUSPS.push({ p: c.q - c.p, q: c.q, z: [-c.z[0], c.z[1]] });
+  if (c.z[1] > 1e-6) ALL_CUSPS.push({ p: c.p, q: c.q, z: [c.z[0], -c.z[1]] });
+  if (c.z[0] > 1e-6 && c.z[1] > 1e-6) ALL_CUSPS.push({ p: c.q - c.p, q: c.q, z: [-c.z[0], -c.z[1]] });
+}
+
+const KEY_RAYS_PQ = [
+  [0, 1], [1, 4], [1, 3], [2, 5], [1, 2], [3, 5], [2, 3], [3, 4], [1, 1],
+];
+const KEY_CUSPS = KEY_RAYS_PQ.map(([p, q]) => {
+  const z = solveTraceTarget(fareyWord(p, q), [4.5 * Math.cos(Math.PI * (1 - p / q)), 4.5 * Math.sin(Math.PI * (1 - p / q))], 2);
+  // Look up exact point in ALL_CUSPS if available
+  const hit = Q1_CUSPS.find(u => (u.p === p && u.q === q) || (q - p === u.p && u.q === q));
+  const cuspZ = hit
+    ? [p / q < 0.5 ? -hit.z[0] : hit.z[0], hit.z[1]]
+    : z;
+  return { p, q, z: cuspZ, upper: buildPleatingRay(p, q, cuspZ) };
+});
+
+const PRESETS = {
+  schottky: [-4.45, 0.55],
+  real: [-4.0, 0.0],
+  comm: [0.0, 2.0],
+  cusp13: [-1.5, Math.sqrt(7) / 2],
+};
+
+let mu = PRESETS.schottky.slice();
+let draggingMu = false;
+let orbitPhase = 0;
+let prog = null, quad = null, labels = null;
+let paramBounds = { xmin: -5.2, xmax: 5.2, ymin: -3.2, ymax: 3.2 };
+let paramCam = null, limitCam = null;
+
+function updateCameras(app) {
+  const pPane = app.pane('param');
+  const lPane = app.pane('limit');
+  if (pPane) {
+    const aspect = pPane.w / Math.max(1, pPane.h);
+    const halfH = aspect >= 1.45 ? 3.15 : 5.2 / Math.max(0.75, aspect);
+    const halfW = halfH * aspect;
+    paramBounds = { xmin: -halfW, xmax: halfW, ymin: -halfH, ymax: halfH };
+    paramCam = DM.camera(pPane, { ...paramBounds, fit: 'stretch' });
+  }
+  if (lPane) {
+    limitCam = DM.camera(lPane, { xmin: -1.18, xmax: 1.18, ymin: -0.98, ymax: 0.98 });
+  }
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const gl = app.gl;
+  const ctx = app.octx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  const pPane = app.pane('param');
+  const lPane = app.pane('limit');
+
+  if (!paramCam || !limitCam) updateCameras(app);
+
+  // 1. WebGL2 parameter plane inside left/top pane
+  if (gl && prog && quad && pPane) {
+    const bg = DM.hexToRgb(P.bg);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0, 0, Math.round(app.W * app.dpr), Math.round(app.H * app.dpr));
+    gl.clearColor(bg[0] / 255, bg[1] / 255, bg[2] / 255, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    DM.gl.viewport(gl, app, pPane);
+    prog.use(app);
+    prog.f4('u_bounds', paramBounds.xmin, paramBounds.xmax, paramBounds.ymin, paramBounds.ymax);
+    const flat = new Float32Array(128 * 2);
+    for (let i = 0; i < Q1_CUSPS.length; i++) {
+      flat[2 * i] = Q1_CUSPS[i].z[0];
+      flat[2 * i + 1] = Q1_CUSPS[i].z[1];
+    }
+    const locCusps = gl.getUniformLocation(prog.raw, 'u_cusps');
+    if (locCusps) gl.uniform2fv(locCusps, flat);
+    prog.i1('u_numCusps', Q1_CUSPS.length);
+    quad.draw();
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  // 2. Transparent 2D overlay
+  ctx.clearRect(0, 0, app.W, app.H);
+  const labelItems = [];
+
+  if (pPane && paramCam) {
+    app.clip(pPane, () => {
+      // Axes
+      const [axL, axY] = paramCam.toScreen(paramBounds.xmin, 0);
+      const [axR] = paramCam.toScreen(paramBounds.xmax, 0);
+      const [ayX, ayT] = paramCam.toScreen(0, paramBounds.ymax);
+      const [, ayB] = paramCam.toScreen(0, paramBounds.ymin);
+      DM.line(ctx, axL, axY, axR, axY, DM.rgba(P.ink, 0.22), 0.85);
+      DM.line(ctx, ayX, ayT, ayX, ayB, DM.rgba(P.ink, 0.22), 0.85);
+
+      // Jorgensen disk |mu| = 1 and Schottky strip disk |mu| = 4
+      const [ox, oy] = paramCam.toScreen(0, 0);
+      const r1 = paramCam.scale * 1.0;
+      const r4 = paramCam.scale * 4.0;
+      DM.ring(ctx, ox, oy, r1, DM.rgba(P.vermilion, isDark ? 0.65 : 0.55), 1.15, { dash: [4, 4] });
+      DM.ring(ctx, ox, oy, r4, DM.rgba(P.verdigris, isDark ? 0.42 : 0.36), 1.0, { dash: [2, 4] });
+
+      // Pleating rays & cusps
+      if (app.get('rays')) {
+        for (const r of KEY_RAYS_PQ.length ? KEY_CUSPS : []) {
+          const rayCol = DM.rgba(P.ochre, isDark ? 0.48 : 0.42);
+          const ptsUp = r.upper.map(z => paramCam.toScreen(z[0], z[1]));
+          DM.polyline(ctx, ptsUp, rayCol, 1.05);
+          if (r.q >= 2) {
+            const ptsDn = r.upper.map(z => paramCam.toScreen(z[0], -z[1]));
+            DM.polyline(ctx, ptsDn, DM.rgba(P.ochre, isDark ? 0.24 : 0.22), 0.85);
+          }
+          const [cxp, cyp] = paramCam.toScreen(r.z[0], r.z[1]);
+          DM.dot(ctx, cxp, cyp, 2.7, P.ochre, { stroke: P.surface, strokeWidth: 0.8 });
+        }
+      }
+
+      // Full 4-fold symmetric Riley boundary outline
+      const upperPts = [];
+      for (let i = Q1_CUSPS.length - 1; i >= 0; i--) {
+        upperPts.push([-Q1_CUSPS[i].z[0], Q1_CUSPS[i].z[1]]);
+      }
+      for (let i = 1; i < Q1_CUSPS.length; i++) {
+        upperPts.push([Q1_CUSPS[i].z[0], Q1_CUSPS[i].z[1]]);
+      }
+      const lowerPts = upperPts.slice().reverse().map(z => [z[0], -z[1]]);
+      const fullPoly = upperPts.concat(lowerPts).map(z => paramCam.toScreen(z[0], z[1]));
+      DM.polyline(ctx, fullPoly, P.cobalt, 1.45, { close: true });
+
+      // Draggable mu handle & collision-free cusp KaTeX pins
+      const [mx, my] = paramCam.toScreen(mu[0], mu[1]);
+      const [m4x, m4y] = paramCam.toScreen(-4, 0);
+      const [p4x, p4y] = paramCam.toScreen(4, 0);
+      const [i2x, i2y] = paramCam.toScreen(0, 2);
+      const [c13x, c13y] = paramCam.toScreen(-1.5, Math.sqrt(7) / 2);
+
+      if (Math.hypot(mx - m4x, my - m4y) > 24) {
+        labelItems.push({ key: 'm4', x: m4x - 8, y: m4y - 14, tex: '-4', color: P.ink, size: 11.5 });
+      }
+      if (Math.hypot(mx - p4x, my - p4y) > 24) {
+        labelItems.push({ key: 'p4', x: p4x + 8, y: p4y - 14, tex: '4', color: P.ink, size: 11.5 });
+      }
+      if (Math.hypot(mx - i2x, my - i2y) > 24) {
+        labelItems.push({ key: 'i2', x: i2x + 14, y: i2y - 10, tex: '2i', color: P.ochre, size: 11.5 });
+      }
+      labelItems.push({ key: 'jorg', x: ox + r1 * 0.72, y: oy + r1 * 0.72 + 10, tex: '|\\mu|=1', color: P.vermilion, size: 10.5 });
+      if (app.get('rays') && pPane.w > 420 && Math.hypot(mx - c13x, my - c13y) > 24) {
+        labelItems.push({ key: 'c13', x: c13x - 16, y: c13y - 14, tex: '1/3', color: P.ochre, size: 10.5 });
+      }
+
+      DM.circle(ctx, mx, my, 10.5, DM.rgba(P.vermilion, 0.42), 1.35, {
+        fill: DM.rgba(P.vermilion, isDark ? 0.20 : 0.14),
+      });
+      DM.dot(ctx, mx, my, 4.6, P.vermilion, { stroke: P.surface, strokeWidth: 1.3 });
+      labelItems.push({ key: 'mu', x: mx + 15, y: my - 15, tex: '\\mu', color: P.vermilion, size: 14 });
+    }, ctx);
+
+    DM.polygon(
+      ctx,
+      [[pPane.x, pPane.y], [pPane.x + pPane.w, pPane.y], [pPane.x + pPane.w, pPane.y + pPane.h], [pPane.x, pPane.y + pPane.h]],
+      null,
+      P.hairlineStrong,
+      1
+    );
+  }
+
+  // 3. Limit set & Ford isometric circles inside right/bottom pane
+  const near = nearestCusp(mu, ALL_CUSPS);
+  const nearCusp = near.dist < 0.08 ? near.cusp : null;
+  const activeWord = nearCusp ? fareyWord(nearCusp.p, nearCusp.q) : 'ABab';
+
+  if (lPane && limitCam) {
+    DM.polygon(
+      ctx,
+      [[lPane.x, lPane.y], [lPane.x + lPane.w, lPane.y], [lPane.x + lPane.w, lPane.y + lPane.h], [lPane.x, lPane.y + lPane.h]],
+      DM.rgba(P.surface, isDark ? 0.56 : 0.64),
+      P.hairlineStrong,
+      1
+    );
+
+    app.clip(lPane, () => {
+      // Real axis & translation strip walls Re(z) = +-1/2
+      const [lxL, lxY] = limitCam.toScreen(-1.2, 0);
+      const [lxR] = limitCam.toScreen(1.2, 0);
+      DM.line(ctx, lxL, lxY, lxR, lxY, DM.rgba(P.ink, 0.22), 0.9);
+
+      for (const wallX of [-0.5, 0.5]) {
+        const [wx, wyT] = limitCam.toScreen(wallX, 0.98);
+        const [, wyB] = limitCam.toScreen(wallX, -0.71);
+        DM.dashed(ctx, wx, wyT, wx, wyB, DM.rgba(P.verdigris, isDark ? 0.52 : 0.45), 1.05, [4, 4]);
+      }
+
+      // Ford isometric circles C_+ and C_- and nested images
+      if (app.get('circles')) {
+        const { primary, nested } = fordCircles(mu);
+        for (const c of nested) {
+          for (const shift of [-1, 0, 1]) {
+            const [sx, sy] = limitCam.toScreen(c.center[0] + shift, c.center[1]);
+            const sr = c.r * limitCam.scale;
+            if (sr < 1.1) continue;
+            const col = c.kind === 'plus' ? P.cobalt : P.vermilion;
+            const aStroke = c.depth === 2 ? (isDark ? 0.34 : 0.28) : (isDark ? 0.20 : 0.16);
+            const aFill = c.depth === 2 ? (isDark ? 0.05 : 0.035) : 0;
+            DM.circle(ctx, sx, sy, sr, DM.rgba(col, aStroke), c.depth === 2 ? 0.85 : 0.65, {
+              fill: aFill ? DM.rgba(col, aFill) : null,
+            });
+          }
+        }
+        for (const c of primary) {
+          for (const shift of [-1, 0, 1]) {
+            const [sx, sy] = limitCam.toScreen(c.center[0] + shift, c.center[1]);
+            const sr = c.r * limitCam.scale;
+            const alpha = shift === 0 ? 0.84 : 0.30;
+            const col = c.kind === 'plus' ? P.cobalt : P.vermilion;
+            DM.circle(ctx, sx, sy, sr, DM.rgba(col, alpha), shift === 0 ? 1.45 : 0.95, {
+              fill: shift === 0 ? DM.rgba(col, isDark ? 0.11 : 0.08) : null,
+            });
+          }
+        }
+      }
+
+      // Limit set Lambda(<A, B_mu>) tiled across period-1 strip
+      const { pts, pinches } = computeLimitSet(mu, activeWord, 4200);
+      const ptCol = DM.rgba(P.ink, isDark ? 0.86 : 0.80);
+      ctx.save();
+      ctx.fillStyle = ptCol;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        for (const shift of [-1, 0, 1]) {
+          const px = p[0] + shift;
+          if (px < -1.2 || px > 1.2) continue;
+          const [sx, sy] = limitCam.toScreen(px, p[1]);
+          ctx.fillRect(sx - 0.65, sy - 0.65, 1.3, 1.3);
+        }
+      }
+      ctx.restore();
+
+      // Pinching / parabolic fixed points
+      const [z0x, z0y] = limitCam.toScreen(0, 0);
+      DM.dot(ctx, z0x, z0y, 3.0, P.ochre, { stroke: P.surface, strokeWidth: 0.9 });
+      if (nearCusp) {
+        for (const pf of pinches) {
+          for (const shift of [-1, 0, 1]) {
+            if (Math.abs(pf[0] + shift) > 1.15) continue;
+            const [px, py] = limitCam.toScreen(pf[0] + shift, pf[1]);
+            DM.ring(ctx, px, py, 5.5, P.ochre, 1.3);
+            DM.dot(ctx, px, py, 2.5, P.ochre);
+          }
+        }
+      }
+
+      if (lPane.w > 210) {
+        const [wLx, wLy] = limitCam.toScreen(-0.5, -0.82);
+        const [wRx, wRy] = limitCam.toScreen(0.5, -0.82);
+        labelItems.push(
+          { key: 'wm', x: wLx, y: wLy, tex: '-\\tfrac{1}{2}', color: P.verdigris, size: 10.5 },
+          { key: 'wp', x: wRx, y: wRy, tex: '+\\tfrac{1}{2}', color: P.verdigris, size: 10.5 }
+        );
+      }
+    }, ctx);
+  }
+
+  if (labels) labels.set(labelItems);
+
+  // Live algebraic invariants & readout
+  const K = matMul2(matMul2(genA(), genB(mu)), matMul2(genAi(), genBi(mu)));
+  const trK = matTrace2(K);
+  const jorgVal = cx.abs2(mu); // |tr^2(A)-4| + |tr(K)-2| = 0 + |mu|^2
+  const inComp = pointInRileyComplement(mu, Q1_CUSPS);
+  const isSchottky = cx.abs(mu) > 4.0;
+
+  let badgeLabel = 'discrete free';
+  let badgeOk = !inComp;
+  if (nearCusp) {
+    badgeLabel = `cusp ${nearCusp.p}/${nearCusp.q}`;
+    badgeOk = true;
+  } else if (jorgVal < 1.0) {
+    badgeLabel = 'Jørgensen fails';
+    badgeOk = false;
+  } else if (inComp) {
+    badgeLabel = 'non-discrete';
+    badgeOk = false;
+  } else if (isSchottky) {
+    badgeLabel = 'Schottky free';
+    badgeOk = true;
+  }
+
+  const trActive = nearCusp
+    ? matTrace2(wordMatrix(fareyWord(nearCusp.p, nearCusp.q), mu))
+    : trK;
+  const activeTex = nearCusp
+    ? `P_{${nearCusp.p}/${nearCusp.q}}(\\mu) = ${DM.fmt(trActive[0], 2)}${trActive[1] >= 0 ? '+' : ''}${DM.fmt(trActive[1], 2)}i`
+    : `\\operatorname{tr}([A,B_\\mu]) = 2 + \\mu^2`;
+
+  app.readout(
+    `<span class="big">${DM.tex(`\\mu = ${DM.fmt(mu[0], 2)} ${mu[1] >= 0 ? '+' : ''} ${DM.fmt(mu[1], 2)}i`)}</span> &nbsp; ${DM.check(badgeOk, badgeLabel)}<br>` +
+    `${DM.tex(activeTex)}<br>` +
+    `<small>${DM.tex(`|\\mu|^2 = ${DM.fmt(jorgVal, 2)}`)} ${DM.check(jorgVal >= 1, 'Jørgensen ≥ 1')}</small>`
+  );
+
+  app.legend([
+    { color: P.cobalt, label: '∂R', line: true },
+    { color: P.ochre, label: 'pleating rays', line: true },
+    { color: P.vermilion, label: '|μ|=1 / C₋' },
+    { color: P.verdigris, label: '|μ|=4', line: true },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '012',
+  title: 'The Riley Slice & Parabolic Commutators',
+  hook: 'Where two parabolic Möbius maps generate a discrete free group, bounded by fractal cusps.',
+  date: '2026-11-29',
+  defaultTheme: 'dark',
+  stage: 'webgl2',
+  overlay: true,
+  posterStep: 2,
+  hint: 'drag μ across the fractal boundary or pleating rays',
+  panes: [
+    { id: 'param', weight: 1.38, label: 'parameter plane' },
+    { id: 'limit', weight: 1.0, label: 'limit set & Ford circles' },
+  ],
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'preset',
+      label: 'Parameter preset',
+      value: 'schottky',
+      options: [
+        { value: 'schottky', label: DM.tex('|\\mu|>4') },
+        { value: 'real', label: DM.tex('-4') },
+        { value: 'comm', label: DM.tex('2i') },
+        { value: 'cusp13', label: DM.tex('1/3') },
+      ],
+      onChange: (v, a) => {
+        a.pause();
+        const target = PRESETS[v];
+        if (!target) return;
+        const from = mu.slice();
+        a.tween(420, u => {
+          mu = [DM.lerp(from[0], target[0], u), DM.lerp(from[1], target[1], u)];
+        }, { key: 'mu' });
+      },
+    },
+    { type: 'toggle', id: 'rays', label: 'Pleating rays', value: true },
+    { type: 'toggle', id: 'circles', label: 'Ford circles', value: true },
+  ],
+  tour: [
+    {
+      text: DM.texify('Far outside at $|\\mu| > 4$, the Ford circles stay inside the strip and $\\Lambda$ is Cantor dust.'),
+      enter: a => {
+        a.pause();
+        a.set('preset', 'schottky', { silent: true });
+        a.set('rays', true, { silent: true });
+        a.set('circles', true, { silent: true });
+        mu = PRESETS.schottky.slice();
+      },
+    },
+    {
+      text: DM.texify('Sliding to $\\mu = -4$ pinches $AB_\\mu$ parabolic; Ford circles kiss the strip walls $\\operatorname{Re}(z) = \\pm\\tfrac{1}{2}$.'),
+      enter: a => {
+        a.pause();
+        a.set('preset', 'real', { silent: true });
+        a.set('circles', true, { silent: true });
+        const from = mu.slice();
+        a.tween(520, u => {
+          mu = [DM.lerp(from[0], PRESETS.real[0], u), DM.lerp(from[1], PRESETS.real[1], u)];
+        }, { key: 'mu' });
+      },
+    },
+    {
+      text: DM.texify('Along the $1/2$ pleating ray, $\\mu = 2i$ pinches the commutator $[A, B_\\mu]$ into a fractal necklace.'),
+      enter: a => {
+        a.pause();
+        a.set('preset', 'comm', { silent: true });
+        a.set('rays', true, { silent: true });
+        a.pulse('rays');
+        const from = mu.slice();
+        a.tween(560, u => {
+          mu = [DM.lerp(from[0], PRESETS.comm[0], u), DM.lerp(from[1], PRESETS.comm[1], u)];
+        }, { key: 'mu' });
+      },
+    },
+    {
+      text: DM.texify('Cross inside the fractal boundary or $|\\mu| < 1$: Jørgensen’s inequality fails and orbits spill across $\\mathbb{C}$.'),
+      enter: a => {
+        a.pause();
+        a.set('preset', 'cusp13', { silent: true });
+        const from = mu.slice();
+        a.tween(520, u => {
+          mu = [DM.lerp(from[0], -0.65, u), DM.lerp(from[1], 0.58, u)];
+        }, { key: 'mu' });
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>Robert Riley (1972)</b> and <b>Linda Keen–Caroline Series (1994)</b> studied the two-parabolic Kleinian groups generated by $A = \\bigl(\\begin{smallmatrix}1&1\\\\0&1\\end{smallmatrix}\\bigr)$ and $B_\\mu = \\bigl(\\begin{smallmatrix}1&0\\\\\\mu&1\\end{smallmatrix}\\bigr)$ in $\\mathrm{PSL}_2(\\mathbb{C})$.</p>
+    <p>The <b>Riley slice</b> $\\mathcal{R}$ is the exterior of a Jordan curve where $\\langle A, B_\\mu\\rangle$ is discrete, free, and uniformizes a four-punctured sphere. Every rational slope $p/q$ indexes a pleating ray where $\\operatorname{tr}(W_{p/q}(\\mu)) \\in (-\\infty, -2]$, landing at a cusp $P_{p/q}(\\mu) = -2$. Inside $|\\mu| &lt; 1$, Jørgensen’s inequality $|\\operatorname{tr}(ABA^{-1}B^{-1}) - 2| = |\\mu|^2 \\ge 1$ fails unconditionally.</p>
+    <p class="ref">Plate 012 · Daily Math Atelier · Kleinian Groups.</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+    if (a.gl) {
+      prog = DM.gl.program(a.gl, FRAG);
+      quad = DM.gl.quad(a.gl);
+    }
+    updateCameras(a);
+  },
+  step: dt => {
+    if (!draggingMu) {
+      orbitPhase += dt * 0.65;
+      const r = 2.65 + 1.35 * Math.cos(orbitPhase * 0.5);
+      mu = [r * Math.cos(orbitPhase), r * 0.58 * Math.sin(orbitPhase) + 0.35];
+    }
+  },
+  draw,
+});
+
+app.onResize(a => updateCameras(a));
+
+function setMuFromPointer(p) {
+  if (!paramCam) return;
+  const w = paramCam.toWorld(p.x, p.y);
+  mu = [
+    DM.clamp(w[0], paramBounds.xmin + 0.15, paramBounds.xmax - 0.15),
+    DM.clamp(w[1], paramBounds.ymin + 0.15, paramBounds.ymax - 0.15),
+  ];
+}
+
+app.pointer({
+  down(p) {
+    const pPane = app.pane('param');
+    if (pPane && pPane.contains(p)) {
+      app.pause();
+      draggingMu = true;
+      setMuFromPointer(p);
+      app.cursor('grabbing');
+    }
+  },
+  drag(p) {
+    if (!draggingMu) return;
+    setMuFromPointer(p);
+  },
+  up() {
+    draggingMu = false;
+    app.cursor('');
+  },
+  tap(p) {
+    const pPane = app.pane('param');
+    if (pPane && pPane.contains(p) && paramCam) {
+      app.pause();
+      const w = paramCam.toWorld(p.x, p.y);
+      const near = nearestCusp(w, ALL_CUSPS);
+      mu = near.dist < 0.25 ? near.cusp.z.slice() : w;
+    }
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('Commutator trace identity tr(A B_mu A^-1 B_mu^-1) = 2 + mu^2 and Jorgensen threshold', () => {
+  const samples = [[-4, 0], [0, 2], [-1.5, 1.3], [2.4, -0.9], [0.4, 0.5]];
+  for (const m of samples) {
+    const K = matMul2(matMul2(genA(), genB(m)), matMul2(genAi(), genBi(m)));
+    const tr = matTrace2(K);
+    const det = matDet2(K);
+    const expected = cx.add([2, 0], cx.mul(m, m));
+    if (cx.abs(cx.sub(tr, expected)) > 1e-11) return 'Trace mismatch at ' + m;
+    if (cx.abs(cx.sub(det, [1, 0])) > 1e-11) return 'Det != 1 at ' + m;
+  }
+  return true;
+});
+
+DM.test('All 128 adaptive Keen-Series boundary cusps satisfy P_{p/q}(mu) = -2', () => {
+  for (const c of Q1_CUSPS) {
+    const t = matTrace2(wordMatrix(fareyWord(c.p, c.q), c.z));
+    const err = Math.hypot(t[0] + 2, t[1]);
+    if (err > 1e-8) return `Cusp ${c.p}/${c.q} trace error ${err}`;
+  }
+  // Check classic exact closed-form cusps: -4 (0/1), 2i (1/2), (-3 + i*sqrt(7))/2 (1/3)
+  const t13 = matTrace2(wordMatrix(fareyWord(1, 3), [-1.5, Math.sqrt(7) / 2]));
+  if (Math.hypot(t13[0] + 2, t13[1]) > 1e-11) return 'Exact 1/3 cusp failed';
+  return true;
+});
+
+DM.test('Four-fold trace symmetry and Ford isometric circle tangency at mu = -4 and mu = 2i', () => {
+  const m = [1.3, 0.85];
+  const t25 = matTrace2(wordMatrix(fareyWord(2, 5), m));
+  const t35neg = matTrace2(wordMatrix(fareyWord(3, 5), [-m[0], -m[1]]));
+  if (cx.abs(cx.sub(t25, t35neg)) > 1e-10) return 'Broken mu -> -mu Farey symmetry';
+  const t25conj = matTrace2(wordMatrix(fareyWord(2, 5), [m[0], -m[1]]));
+  if (cx.abs(cx.sub(t25conj, cx.conj(t25))) > 1e-10) return 'Broken mu -> conj(mu) symmetry';
+
+  const fReal = fordCircles([-4, 0]).primary;
+  const maxX = Math.max(...fReal.map(c => Math.abs(c.center[0]) + c.r));
+  if (Math.abs(maxX - 0.5) > 1e-12) return 'Ford circles at mu=-4 not tangent to Re(z)=+-1/2';
+
+  const fComm = fordCircles([0, 2]).primary;
+  const maxHalfWidth = Math.max(...fComm.map(c => Math.abs(c.center[0]) + c.r));
+  if (Math.abs(maxHalfWidth - 0.5) > 1e-12) return 'Ford circles at mu=2i not tangent to Re(z)=+-1/2';
+  return true;
+});
+</script>
+</body>
+</html>
