@@ -132,6 +132,30 @@ test('Real quadratic fields including large CF Q(sqrt(94)) and Cl != 1 Q(sqrt(10
     assert.equal(dec94.k, 1);
     assert.deepEqual(dec94.m, [2]);
 
+    // d ≡ 1 (mod 4): O_K is not Z[√d]. These used to throw "quadratic CF norm != +-1".
+    const q13 = E.analyze('x^2 - 13', []);
+    assert.equal(q13.classNumber, '1');
+    assert.equal(q13.verification.unitsCertified, true);
+    approx(q13.RK, Math.log((3 + Math.sqrt(13)) / 2), 1e-10, 'Q(sqrt(13)) RK');
+    const dec13 = E.decomposeElement('x^2 - 13', [], '(3 + a)/2');
+    assert.equal(dec13.isSUnit, true);
+    assert.equal(dec13.verified, true);
+    assert.equal(Math.abs(dec13.m[0]), 1);
+
+    const q17 = E.analyze('x^2 - 17', []);
+    assert.equal(q17.classNumber, '1');
+    approx(q17.RK, Math.log(4 + Math.sqrt(17)), 1e-10, 'Q(sqrt(17)) RK');
+
+    const q61 = E.analyze('x^2 - 61', []);
+    assert.equal(q61.classNumber, '1');
+    assert.equal(q61.verification.unitsCertified, true);
+    approx(q61.RK, Math.log((39 + 5 * Math.sqrt(61)) / 2), 1e-9, 'Q(sqrt(61)) RK');
+
+    // Same field as Q(sqrt(13)), presented on the power basis of (1+√13)/2.
+    const q13b = E.analyze('x^2 - x - 3', []);
+    approx(q13b.RK, q13.RK, 1e-10, 'Q(sqrt(13)) via x^2-x-3');
+    assert.equal(q13b.classNumber, '1');
+
     // Q(sqrt(10)): h_K = 2, norm(3 + sqrt(10)) = -1, p_2 is non-principal of order 2
     const q10p = E.primesForField('x^2 - 10', '2');
     const q10 = E.analyze('x^2 - 10', [q10p.fibres[0].primes[0].key]);
