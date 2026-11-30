@@ -1,0 +1,1205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Gershgorin's Circle Theorem · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/plot.js"></script>
+<script src="../atelier/math-complex.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: complex Hessenberg-QR & Gershgorin bounds ---------- */
+
+const cx = DM.cx;
+const N_DIM = 4;
+const EPS_MAX = 1.5;
+const TRACE_SAMPLES = 75;
+
+function cloneCMat(M) {
+  return M.map(row => row.map(z => [z[0], z[1]]));
+}
+
+// Build A(eps) = diag(centers) + eps * E (where E has zero diagonal)
+function buildMatrix(centers, E, eps) {
+  const n = centers.length;
+  const A = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const row = new Array(n);
+    for (let j = 0; j < n; j++) {
+      row[j] = i === j
+        ? [centers[i][0], centers[i][1]]
+        : [eps * E[i][j][0], eps * E[i][j][1]];
+    }
+    A[i] = row;
+  }
+  return A;
+}
+
+function rowRadii(E) {
+  return E.map((row, i) => {
+    let s = 0;
+    for (let j = 0; j < row.length; j++) {
+      if (i !== j) s += Math.hypot(row[j][0], row[j][1]);
+    }
+    return s;
+  });
+}
+
+function colRadii(E) {
+  const n = E.length;
+  const out = new Array(n).fill(0);
+  for (let j = 0; j < n; j++) {
+    let s = 0;
+    for (let i = 0; i < n; i++) {
+      if (i !== j) s += Math.hypot(E[i][j][0], E[i][j][1]);
+    }
+    out[j] = s;
+  }
+  return out;
+}
+
+// Exact determinant of n x n complex matrix via partial-pivoted Gaussian elimination
+function complexDet(M) {
+  const n = M.length;
+  const A = cloneCMat(M);
+  let det = [1, 0];
+  for (let col = 0; col < n; col++) {
+    let piv = col;
+    let best = cx.abs(A[col][col]);
+    for (let r = col + 1; r < n; r++) {
+      const v = cx.abs(A[r][col]);
+      if (v > best) { best = v; piv = r; }
+    }
+    if (best < 1e-15) return [0, 0];
+    if (piv !== col) {
+      const tmp = A[col]; A[col] = A[piv]; A[piv] = tmp;
+      det = [-det[0], -det[1]];
+    }
+    const diag = A[col][col];
+    det = cx.mul(det, diag);
+    for (let r = col + 1; r < n; r++) {
+      const f = cx.div(A[r][col], diag);
+      if (f[0] === 0 && f[1] === 0) continue;
+      for (let c = col + 1; c < n; c++) {
+        A[r][c] = cx.sub(A[r][c], cx.mul(f, A[col][c]));
+      }
+    }
+  }
+  return det;
+}
+
+// Unitary Householder reduction to upper Hessenberg form
+function toHessenberg(M) {
+  const n = M.length;
+  const H = cloneCMat(M);
+  for (let k = 0; k < n - 2; k++) {
+    const len = n - k - 1;
+    let norm2 = 0;
+    const v = new Array(len);
+    for (let i = 0; i < len; i++) {
+      const z = H[k + 1 + i][k];
+      v[i] = [z[0], z[1]];
+      norm2 += z[0] * z[0] + z[1] * z[1];
+    }
+    const norm = Math.sqrt(norm2);
+    if (norm < 1e-15) continue;
+    const x0 = v[0];
+    const x0Abs = Math.hypot(x0[0], x0[1]);
+    const phase = x0Abs > 1e-15 ? [x0[0] / x0Abs, x0[1] / x0Abs] : [1, 0];
+    v[0] = [x0[0] + norm * phase[0], x0[1] + norm * phase[1]];
+    let vNorm2 = 0;
+    for (let i = 0; i < len; i++) vNorm2 += v[i][0] * v[i][0] + v[i][1] * v[i][1];
+    if (vNorm2 < 1e-30) continue;
+    const beta = 2 / vNorm2;
+
+    // Left apply: H[k+1:n, k:n] -= beta * v * (v^* H[k+1:n, k:n])
+    for (let j = k; j < n; j++) {
+      let dotRe = 0, dotIm = 0;
+      for (let i = 0; i < len; i++) {
+        const vr = v[i][0], vi = v[i][1];
+        const hr = H[k + 1 + i][j][0], hi = H[k + 1 + i][j][1];
+        dotRe += vr * hr + vi * hi;
+        dotIm += vr * hi - vi * hr;
+      }
+      for (let i = 0; i < len; i++) {
+        const vr = v[i][0], vi = v[i][1];
+        H[k + 1 + i][j][0] -= beta * (vr * dotRe - vi * dotIm);
+        H[k + 1 + i][j][1] -= beta * (vr * dotIm + vi * dotRe);
+      }
+    }
+
+    // Right apply: H[0:n, k+1:n] -= beta * (H[0:n, k+1:n] * v) * v^*
+    for (let i = 0; i < n; i++) {
+      let dotRe = 0, dotIm = 0;
+      for (let j = 0; j < len; j++) {
+        const hr = H[i][k + 1 + j][0], hi = H[i][k + 1 + j][1];
+        const vr = v[j][0], vi = v[j][1];
+        dotRe += hr * vr - hi * vi;
+        dotIm += hr * vi + hi * vr;
+      }
+      for (let j = 0; j < len; j++) {
+        const vr = v[j][0], vi = v[j][1];
+        H[i][k + 1 + j][0] -= beta * (dotRe * vr + dotIm * vi);
+        H[i][k + 1 + j][1] -= beta * (dotIm * vr - dotRe * vi);
+      }
+    }
+    for (let i = k + 2; i < n; i++) H[i][k] = [0, 0];
+  }
+  return H;
+}
+
+// Eigenvalues of any complex n x n matrix via Hessenberg + shifted complex Givens QR
+function eigenvaluesComplex(M) {
+  const n = M.length;
+  if (n === 0) return [];
+  if (n === 1) return [[M[0][0][0], M[0][0][1]]];
+  const H = toHessenberg(M);
+  const eigs = [];
+  let m = n - 1;
+  let iter = 0;
+
+  while (m > 0) {
+    // Check for subdiagonal deflation
+    let l = m;
+    while (l > 0) {
+      const sub = cx.abs(H[l][l - 1]);
+      const scl = cx.abs(H[l - 1][l - 1]) + cx.abs(H[l][l]);
+      if (sub <= 1e-13 * (scl + 1e-15)) {
+        H[l][l - 1] = [0, 0];
+        break;
+      }
+      l--;
+    }
+
+    if (l === m) {
+      eigs.push([H[m][m][0], H[m][m][1]]);
+      m--;
+      iter = 0;
+      continue;
+    }
+
+    // Solve 2x2 block directly if isolated 2x2 at bottom
+    if (l === m - 1 && iter > 35) {
+      const a = H[m - 1][m - 1], b = H[m - 1][m], c = H[m][m - 1], d = H[m][m];
+      const tr = cx.add(a, d);
+      const halfTr = cx.scale(tr, 0.5);
+      const diff = cx.scale(cx.sub(a, d), 0.5);
+      const disc = cx.sqrt(cx.add(cx.mul(diff, diff), cx.mul(b, c)));
+      eigs.push(cx.add(halfTr, disc));
+      eigs.push(cx.sub(halfTr, disc));
+      m -= 2;
+      iter = 0;
+      continue;
+    }
+
+    iter++;
+    // Wilkinson shift from trailing 2x2 block
+    let mu;
+    if (iter % 11 === 0) {
+      const mag = cx.abs(H[m][m - 1]) + 0.1;
+      mu = cx.add(H[m][m], [mag * 0.75, mag * 0.43]);
+    } else {
+      const a = H[m - 1][m - 1], b = H[m - 1][m], c = H[m][m - 1], d = H[m][m];
+      const delta = cx.scale(cx.sub(a, d), 0.5);
+      const disc = cx.sqrt(cx.add(cx.mul(delta, delta), cx.mul(b, c)));
+      const s1 = cx.add(delta, disc);
+      const s2 = cx.sub(delta, disc);
+      const denom = cx.abs(s1) >= cx.abs(s2) ? s1 : s2;
+      if (cx.abs(denom) < 1e-15) mu = [d[0], d[1]];
+      else mu = cx.sub(d, cx.div(cx.mul(b, c), denom));
+    }
+
+    for (let i = l; i <= m; i++) H[i][i] = cx.sub(H[i][i], mu);
+
+    const givens = [];
+    for (let k = l; k < m; k++) {
+      const x = H[k][k];
+      const y = H[k + 1][k];
+      const r = Math.hypot(x[0], x[1], y[0], y[1]);
+      if (r < 1e-30) {
+        givens.push(null);
+        continue;
+      }
+      // G = [[conj(x)/r, conj(y)/r], [-y/r, x/r]]
+      const cRe = x[0] / r, cIm = -x[1] / r;
+      const sRe = y[0] / r, sIm = -y[1] / r;
+      givens.push({ cRe, cIm, sRe, sIm, x, y, r });
+
+      for (let j = k; j <= m; j++) {
+        const u = H[k][j], v = H[k + 1][j];
+        // row k   = conj(x)/r * u + conj(y)/r * v
+        // row k+1 = -y/r * u + x/r * v
+        const nuRe = (cRe * u[0] - cIm * u[1]) + (sRe * v[0] - sIm * v[1]);
+        const nuIm = (cRe * u[1] + cIm * u[0]) + (sRe * v[1] + sIm * v[0]);
+        const nvRe = (-y[0] * u[0] + y[1] * u[1] + x[0] * v[0] - x[1] * v[1]) / r;
+        const nvIm = (-y[0] * u[1] - y[1] * u[0] + x[0] * v[1] + x[1] * v[0]) / r;
+        H[k][j] = [nuRe, nuIm];
+        H[k + 1][j] = [nvRe, nvIm];
+      }
+      H[k + 1][k] = [0, 0];
+    }
+
+    // Apply G^* from the right: G^* = [[x/r, -conj(y)/r], [y/r, conj(x)/r]]
+    for (let idx = 0; idx < givens.length; idx++) {
+      const g = givens[idx];
+      if (!g) continue;
+      const k = l + idx;
+      const { x, y, r } = g;
+      const rowMax = Math.min(m, k + 2);
+      for (let i = l; i <= rowMax; i++) {
+        const u = H[i][k], v = H[i][k + 1];
+        const nuRe = (u[0] * x[0] - u[1] * x[1] + v[0] * y[0] - v[1] * y[1]) / r;
+        const nuIm = (u[0] * x[1] + u[1] * x[0] + v[0] * y[1] + v[1] * y[0]) / r;
+        // -u * conj(y)/r + v * conj(x)/r
+        const nvRe = (-u[0] * y[0] - u[1] * y[1] + v[0] * x[0] + v[1] * x[1]) / r;
+        const nvIm = (u[0] * y[1] - u[1] * y[0] + v[1] * x[0] - v[0] * x[1]) / r;
+        H[i][k] = [nuRe, nuIm];
+        H[i][k + 1] = [nvRe, nvIm];
+      }
+    }
+
+    for (let i = l; i <= m; i++) H[i][i] = cx.add(H[i][i], mu);
+
+    if (iter > 90) {
+      // Fallback deflation guard
+      eigs.push([H[m][m][0], H[m][m][1]]);
+      m--;
+      iter = 0;
+    }
+  }
+  if (m === 0) eigs.push([H[0][0][0], H[0][0][1]]);
+  return eigs;
+}
+
+// Match eigenvalue set `next` to `prev` by minimum total squared distance (4! = 24 permutations)
+const PERMS_4 = [
+  [0,1,2,3],[0,1,3,2],[0,2,1,3],[0,2,3,1],[0,3,1,2],[0,3,2,1],
+  [1,0,2,3],[1,0,3,2],[1,2,0,3],[1,2,3,0],[1,3,0,2],[1,3,2,0],
+  [2,0,1,3],[2,0,3,1],[2,1,0,3],[2,1,3,0],[2,3,0,1],[2,3,1,0],
+  [3,0,1,2],[3,0,2,1],[3,1,0,2],[3,1,2,0],[3,2,0,1],[3,2,1,0],
+];
+
+function matchEigs(prev, next) {
+  let bestPerm = PERMS_4[0], bestCost = Infinity;
+  for (const p of PERMS_4) {
+    let c = 0;
+    for (let k = 0; k < 4; k++) {
+      const dx = next[p[k]][0] - prev[k][0];
+      const dy = next[p[k]][1] - prev[k][1];
+      c += dx * dx + dy * dy;
+    }
+    if (c < bestCost) { bestCost = c; bestPerm = p; }
+  }
+  return bestPerm.map(i => next[i]);
+}
+
+// Connected components of n disks { center, r }
+function diskComponents(centers, radii) {
+  const n = centers.length;
+  const seen = new Array(n).fill(false);
+  const comps = [];
+  for (let i = 0; i < n; i++) {
+    if (seen[i]) continue;
+    const queue = [i];
+    seen[i] = true;
+    const members = [];
+    while (queue.length) {
+      const u = queue.shift();
+      members.push(u);
+      for (let v = 0; v < n; v++) {
+        if (seen[v]) continue;
+        const d = Math.hypot(centers[u][0] - centers[v][0], centers[u][1] - centers[v][1]);
+        if (d <= radii[u] + radii[v] + 1e-8) {
+          seen[v] = true;
+          queue.push(v);
+        }
+      }
+    }
+    comps.push(members);
+  }
+  return comps;
+}
+
+// Critical eps thresholds where two disks first touch
+function mergeThresholds(centers, baseRadii) {
+  const n = centers.length;
+  const raw = [];
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const rSum = baseRadii[i] + baseRadii[j];
+      if (rSum <= 1e-12) continue;
+      const d = Math.hypot(centers[i][0] - centers[j][0], centers[i][1] - centers[j][1]);
+      const eCrit = d / rSum;
+      if (eCrit > 1e-5 && eCrit < EPS_MAX - 1e-3) raw.push(eCrit);
+    }
+  }
+  raw.sort((a, b) => a - b);
+  // Deduplicate simultaneous merges and keep only thresholds that actually reduce component count
+  const merges = [];
+  let prevCount = n;
+  for (const eCrit of raw) {
+    const rTest = baseRadii.map(r => (eCrit + 1e-5) * r);
+    const cnt = diskComponents(centers, rTest).length;
+    if (cnt < prevCount) {
+      merges.push({ eps: eCrit, count: cnt });
+      prevCount = cnt;
+    }
+  }
+  return merges;
+}
+
+// Normalized Gershgorin ratio rho_k = min_i |lambda_k - a_ii| / (eps * R_i)
+function gershgorinRatio(lam, centers, radii) {
+  let best = Infinity;
+  for (let i = 0; i < centers.length; i++) {
+    const d = Math.hypot(lam[0] - centers[i][0], lam[1] - centers[i][1]);
+    if (radii[i] <= 1e-12) {
+      if (d <= 1e-9) return 0;
+    } else {
+      const r = d / radii[i];
+      if (r < best) best = r;
+    }
+  }
+  return best === Infinity ? 0 : best;
+}
+
+function checkGershgorin(eigs, centers, radii) {
+  const ratios = eigs.map(lam => gershgorinRatio(lam, centers, radii));
+  const maxRatio = Math.max(...ratios);
+  const comps = diskComponents(centers, radii);
+  let islandsOk = true;
+  for (const comp of comps) {
+    let count = 0;
+    for (const lam of eigs) {
+      const inComp = comp.some(i => Math.hypot(lam[0] - centers[i][0], lam[1] - centers[i][1]) <= radii[i] + 1e-7);
+      if (inComp) count++;
+    }
+    if (count !== comp.length) islandsOk = false;
+  }
+  const sizes = comps.map(c => c.length).sort((a, b) => b - a);
+  return { ratios, maxRatio, contained: maxRatio <= 1 + 1e-7, comps, islandsOk, sizes };
+}
+
+/* ---------- curated 4x4 matrices ---------- */
+
+function makeBoundaryMatrix() {
+  // Choose 4 distinct phases & positive weights so row sums R_i satisfy a_ii = -R_i * e^{i phi_i}.
+  // At eps = 1, A(1) * [1,1,1,1]^T = 0, so lambda = 0 lies on the boundary of ALL 4 disks!
+  const phases = [0.28, 1.82, 3.45, 5.05];
+  const W = [
+    [0,    0.42, 0.34, 0.44], // R1 = 1.20
+    [0.52, 0,    0.48, 0.45], // R2 = 1.45
+    [0.36, 0.40, 0,    0.34], // R3 = 1.10
+    [0.44, 0.42, 0.49, 0   ], // R4 = 1.35
+  ];
+  const centers = [];
+  const E = Array.from({ length: 4 }, () => Array.from({ length: 4 }, () => [0, 0]));
+  for (let i = 0; i < 4; i++) {
+    const dir = [Math.cos(phases[i]), Math.sin(phases[i])];
+    let rSum = 0;
+    for (let j = 0; j < 4; j++) {
+      if (i === j) continue;
+      rSum += W[i][j];
+      E[i][j] = [W[i][j] * dir[0], W[i][j] * dir[1]];
+    }
+    centers.push([-rSum * dir[0], -rSum * dir[1]]);
+  }
+  return { centers, E, bound: 3.6 };
+}
+
+const BOUNDARY = makeBoundaryMatrix();
+
+const PRESETS = {
+  clusters: {
+    label: 'Clusters',
+    centers: [
+      [-1.75,  1.15],
+      [-1.25, -0.95],
+      [-0.10,  0.10],
+      [ 2.25,  0.20],
+    ],
+    E: [
+      [[0, 0],        [0.45,  0.25], [0.55, -0.22], [0.16,  0.08]],
+      [[0.40, -0.28], [0, 0],        [0.58,  0.26], [0.15, -0.09]],
+      [[0.48,  0.30], [0.52, -0.20], [0, 0],        [0.22,  0.14]],
+      [[0.12, -0.08], [0.14,  0.10], [0.42, -0.20], [0, 0]],
+    ],
+    bound: 4.1,
+  },
+  boundary: {
+    label: 'Boundary',
+    centers: BOUNDARY.centers,
+    E: BOUNDARY.E,
+    bound: BOUNDARY.bound,
+  },
+  diamond: {
+    label: 'Symmetric',
+    centers: [
+      [ 1.55,  0.0],
+      [ 0.0,   1.55],
+      [-1.55,  0.0],
+      [ 0.0,  -1.55],
+    ],
+    E: [
+      [[0, 0],       [0.52, 0.22],  [0.20, -0.12], [-0.36, 0.18]],
+      [[-0.36, 0.18],[0, 0],        [0.52,  0.22], [0.20, -0.12]],
+      [[0.20,-0.12], [-0.36, 0.18], [0, 0],        [0.52,  0.22]],
+      [[0.52, 0.22], [0.20, -0.12], [-0.36, 0.18], [0, 0]],
+    ],
+    bound: 3.6,
+  },
+  asymmetric: {
+    label: 'Row vs Col',
+    centers: [
+      [-1.55,  0.85],
+      [ 1.35,  1.05],
+      [-1.10, -1.15],
+      [ 1.45, -0.95],
+    ],
+    E: [
+      // Row 0 huge, Col 0 tiny; Row 1 tiny, Col 1 huge
+      [[0, 0],       [1.05, 0.35], [0.52, -0.25], [0.46, 0.22]],
+      [[0.08,-0.04], [0, 0],       [0.10,  0.05], [0.06,-0.05]],
+      [[0.06, 0.05], [0.95,-0.30], [0, 0],        [0.42,-0.18]],
+      [[0.05,-0.04], [0.85, 0.25], [0.16,  0.10], [0, 0]],
+    ],
+    bound: 4.1,
+  },
+};
+
+/* ---------- state & trajectory cache ---------- */
+
+let activePreset = 'clusters';
+let centers = PRESETS.clusters.centers.map(c => c.slice());
+let E = PRESETS.clusters.E;
+let viewBound = PRESETS.clusters.bound;
+let traceCache = null;
+
+let planeCamGlobal = null;
+let planePaneGlobal = null;
+let plotBoxGlobal = null;
+let dragMode = null; // { kind: 'center', idx } | { kind: 'eps' }
+let labels = null;
+let playDir = 1;
+
+function invalidateCache() {
+  traceCache = null;
+}
+
+function getTrace() {
+  if (traceCache) return traceCache;
+  const rBase = rowRadii(E);
+  const cBase = colRadii(E);
+  const epsList = [];
+  const branches = [[], [], [], []];
+  const rowRatios = [[], [], [], []];
+  const colRatios = [[], [], [], []];
+  let prev = centers.map(c => [c[0], c[1]]);
+
+  for (let s = 0; s <= TRACE_SAMPLES; s++) {
+    const e = (EPS_MAX * s) / TRACE_SAMPLES;
+    epsList.push(e);
+    const eigs = s === 0
+      ? centers.map(c => [c[0], c[1]])
+      : matchEigs(prev, eigenvaluesComplex(buildMatrix(centers, E, e)));
+    prev = eigs;
+    const rr = rBase.map(r => e * r);
+    const cr = cBase.map(r => e * r);
+    for (let k = 0; k < 4; k++) {
+      branches[k].push(eigs[k]);
+      rowRatios[k].push([e, s === 0 ? 0 : gershgorinRatio(eigs[k], centers, rr)]);
+      colRatios[k].push([e, s === 0 ? 0 : gershgorinRatio(eigs[k], centers, cr)]);
+    }
+  }
+  const merges = mergeThresholds(centers, rBase);
+  traceCache = { rBase, cBase, epsList, branches, rowRatios, colRatios, merges };
+  return traceCache;
+}
+
+function loadPreset(key, resetCenters = true) {
+  activePreset = key;
+  const p = PRESETS[key];
+  E = p.E;
+  if (resetCenters) centers = p.centers.map(c => c.slice());
+  viewBound = p.bound;
+  invalidateCache();
+}
+
+/* ---------- draw ---------- */
+
+function drawPaneBox(ctx, pane, P, isDark) {
+  DM.polygon(
+    ctx,
+    [
+      [pane.x + 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + pane.h - 2],
+      [pane.x + 2, pane.y + pane.h - 2],
+    ],
+    DM.rgba(P.surface, isDark ? 0.34 : 0.54),
+    P.hairline,
+    1
+  );
+}
+
+function drawDiamond(ctx, x, y, r, fill, stroke, strokeWidth = 1.4) {
+  DM.polygon(
+    ctx,
+    [[x, y - r], [x + r, y], [x, y + r], [x - r, y]],
+    fill,
+    stroke,
+    strokeWidth
+  );
+}
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+
+  const planePane = app.pane('plane');
+  const plotPane = app.pane('coupling');
+  if (!planePane || !plotPane) return;
+
+  drawPaneBox(ctx, planePane, P, isDark);
+  drawPaneBox(ctx, plotPane, P, isDark);
+
+  const eps = app.get('eps');
+  const showCols = app.get('cols');
+  const trace = getTrace();
+  const diskColors = [P.cobalt, P.vermilion, P.verdigris, P.ochre];
+
+  const rRow = trace.rBase.map(r => eps * r);
+  const rCol = trace.cBase.map(r => eps * r);
+  const A = buildMatrix(centers, E, eps);
+  const eigs = eps <= 1e-6 ? centers.map(c => [c[0], c[1]]) : eigenvaluesComplex(A);
+
+  // Match current eigenvalues to nearest trace point for smooth branch coloring
+  const tIdx = Math.min(TRACE_SAMPLES, Math.round((eps / EPS_MAX) * TRACE_SAMPLES));
+  const refEigs = trace.branches.map(b => b[tIdx]);
+  const orderedEigs = matchEigs(refEigs, eigs);
+
+  const rowEval = checkGershgorin(orderedEigs, centers, rRow);
+  const colEval = checkGershgorin(orderedEigs, centers, rCol);
+
+  // Dynamic bound expansion if user dragged a center far
+  let maxExtent = viewBound;
+  for (let i = 0; i < 4; i++) {
+    maxExtent = Math.max(maxExtent, Math.abs(centers[i][0]) + trace.rBase[i] * EPS_MAX + 0.35);
+    maxExtent = Math.max(maxExtent, Math.abs(centers[i][1]) + trace.rBase[i] * EPS_MAX + 0.35);
+  }
+  const B = maxExtent;
+
+  const planeRect = {
+    x: planePane.x + 14,
+    y: planePane.y + 28,
+    w: Math.max(40, planePane.w - 28),
+    h: Math.max(40, planePane.h - 40),
+  };
+  const cam = DM.camera(planeRect, { xmin: -B, xmax: B, ymin: -B, ymax: B });
+  planeCamGlobal = cam;
+  planePaneGlobal = planePane;
+
+  const texItems = [];
+
+  /* ---- Left Pane: Complex Eigenvalue Plane C ---- */
+  app.clip(planePane, () => {
+    const [ox, oy] = cam.toScreen(0, 0);
+    const gridMax = Math.floor(B);
+    const step = gridMax > 6 ? 2 : 1;
+
+    for (let k = -Math.floor(gridMax / step) * step; k <= gridMax; k += step) {
+      const [gx0, gy0] = cam.toScreen(k, -B);
+      const [, gy1] = cam.toScreen(k, B);
+      DM.line(ctx, gx0, gy0, gx0, gy1, DM.rgba(P.ink, k === 0 ? 0.24 : 0.065), k === 0 ? 1.1 : 0.75);
+      const [hx0, hy0] = cam.toScreen(-B, k);
+      const [hx1] = cam.toScreen(B, k);
+      DM.line(ctx, hx0, hy0, hx1, hy0, DM.rgba(P.ink, k === 0 ? 0.24 : 0.065), k === 0 ? 1.1 : 0.75);
+    }
+
+    // Quiet axis tick numbers
+    ctx.save();
+    ctx.font = '500 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = P.muted;
+    for (let k = -Math.floor(gridMax / step) * step; k <= gridMax; k += step) {
+      if (k === 0) continue;
+      if (Math.abs(k) > B - 0.35) continue;
+      const [tx, ty] = cam.toScreen(k, 0);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(DM.fmt(k, 0), tx, ty + 5);
+      const [ix, iy] = cam.toScreen(0, k);
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(DM.fmt(k, 0) + 'i', ix - 6, iy);
+    }
+    ctx.restore();
+
+    // Subtle origin marker (especially meaningful in boundary preset)
+    DM.ring(ctx, ox, oy, 4.5, DM.rgba(P.ink, 0.22), 1);
+
+    // 1. Gershgorin row disk fills (draw fills first so overlapping disks stay transparent)
+    for (let i = 0; i < 4; i++) {
+      const [cxp, cyp] = cam.toScreen(centers[i][0], centers[i][1]);
+      const rp = rRow[i] * cam.scale;
+      if (rp > 0.5) {
+        DM.circle(ctx, cxp, cyp, rp, null, 0, {
+          fill: DM.rgba(diskColors[i], isDark ? 0.13 : 0.095),
+        });
+      }
+    }
+
+    // 2. Gershgorin row disk outlines & radius segments
+    for (let i = 0; i < 4; i++) {
+      const [cxp, cyp] = cam.toScreen(centers[i][0], centers[i][1]);
+      const rp = rRow[i] * cam.scale;
+      const col = diskColors[i];
+      if (rp > 0.5) {
+        DM.ring(ctx, cxp, cyp, rp, DM.rgba(col, isDark ? 0.85 : 0.78), 1.55);
+        // Point radius spoke toward nearest eigenvalue inside disk (or fixed clean angle)
+        const ang = (i === 0 ? 0.65 : i === 1 ? -0.75 : i === 2 ? 2.35 : -2.35);
+        const rx = cxp + rp * Math.cos(ang);
+        const ry = cyp + rp * Math.sin(ang);
+        DM.dashed(ctx, cxp, cyp, rx, ry, DM.rgba(col, 0.52), 1.0, [3, 3]);
+      }
+    }
+
+    // 3. Optional Column disks D_j^col (dashed circles)
+    if (showCols) {
+      for (let j = 0; j < 4; j++) {
+        const [cxp, cyp] = cam.toScreen(centers[j][0], centers[j][1]);
+        const cp = rCol[j] * cam.scale;
+        if (cp > 0.5) {
+          DM.circle(ctx, cxp, cyp, cp, DM.rgba(diskColors[j], isDark ? 0.88 : 0.82), 1.55, {
+            dash: [5, 4],
+            fill: DM.rgba(diskColors[j], isDark ? 0.05 : 0.03),
+          });
+        }
+      }
+    }
+
+    // 4. Eigenvalue trajectories across eps in [0, 1.5]
+    for (let k = 0; k < 4; k++) {
+      const branch = trace.branches[k];
+      const futurePts = [];
+      const pastPts = [];
+      for (let s = 0; s <= TRACE_SAMPLES; s++) {
+        const pt = cam.toScreen(branch[s][0], branch[s][1]);
+        const eVal = trace.epsList[s];
+        if (eVal <= eps + 1e-6) pastPts.push(pt);
+        if (eVal >= eps - 1e-6) futurePts.push(pt);
+      }
+      if (futurePts.length >= 2) {
+        DM.polyline(ctx, futurePts, DM.rgba(P.plum, isDark ? 0.25 : 0.20), 1.05, { dash: [2, 3] });
+      }
+      if (pastPts.length >= 2) {
+        pastPts[pastPts.length - 1] = cam.toScreen(orderedEigs[k][0], orderedEigs[k][1]);
+        DM.polyline(ctx, pastPts, DM.rgba(P.plum, isDark ? 0.72 : 0.62), 1.75);
+      }
+    }
+
+    // 5. Draggable diagonal centers a_ii
+    const centerScreen = [];
+    for (let i = 0; i < 4; i++) {
+      const [cxp, cyp] = cam.toScreen(centers[i][0], centers[i][1]);
+      centerScreen.push([cxp, cyp]);
+      const col = diskColors[i];
+      DM.circle(ctx, cxp, cyp, 6.6, col, 1.4, { fill: P.surface });
+      DM.dot(ctx, cxp, cyp, 3.0, col);
+    }
+
+    // 6. Current eigenvalues lambda_k (crisp plum diamonds)
+    const eigScreen = [];
+    for (let k = 0; k < 4; k++) {
+      const [ex, ey] = cam.toScreen(orderedEigs[k][0], orderedEigs[k][1]);
+      eigScreen.push([ex, ey]);
+      drawDiamond(ctx, ex, ey, 6.2, P.plum, P.surface, 1.5);
+    }
+
+    // Place KaTeX labels safely inside pane without collisions
+    for (let i = 0; i < 4; i++) {
+      const [cxp, cyp] = centerScreen[i];
+      const oxOff = centers[i][0] >= 0 ? 13 : -13;
+      const oyOff = centers[i][1] >= 0 ? -13 : 14;
+      const lx = DM.clamp(cxp + oxOff, planePane.x + 20, planePane.x + planePane.w - 20);
+      const ly = DM.clamp(cyp + oyOff, planePane.y + 30, planePane.y + planePane.h - 14);
+      texItems.push({
+        key: `a${i}`,
+        x: lx,
+        y: ly,
+        tex: `a_{${i + 1}}`,
+        color: diskColors[i],
+        size: 11.5,
+      });
+    }
+    for (let k = 0; k < 4; k++) {
+      const [ex, ey] = eigScreen[k];
+      // Skip lambda label when nearly coincident with its center or another eigenvalue
+      const nearCenter = centerScreen.some(([cxp, cyp]) => Math.hypot(ex - cxp, ey - cyp) < 16);
+      const nearPrevEig = eigScreen.slice(0, k).some(([px, py]) => Math.hypot(ex - px, ey - py) < 18);
+      if (!nearCenter && !nearPrevEig) {
+        const lx = DM.clamp(ex + 13, planePane.x + 20, planePane.x + planePane.w - 20);
+        const ly = DM.clamp(ey + 12, planePane.y + 30, planePane.y + planePane.h - 14);
+        texItems.push({
+          key: `lam${k}`,
+          x: lx,
+          y: ly,
+          tex: `\\lambda_{${k + 1}}`,
+          color: P.plum,
+          size: 11.5,
+        });
+      }
+    }
+
+    // Axis corner labels
+    texItems.push({
+      key: 're',
+      x: planePane.x + planePane.w - 12,
+      y: DM.clamp(oy - 10, planePane.y + 34, planePane.y + planePane.h - 20),
+      tex: '\\operatorname{Re}',
+      color: P.muted,
+      size: 10.5,
+      align: 'right',
+    });
+    texItems.push({
+      key: 'im',
+      x: DM.clamp(ox + 10, planePane.x + 28, planePane.x + planePane.w - 28),
+      y: planePane.y + 34,
+      tex: '\\operatorname{Im}',
+      color: P.muted,
+      size: 10.5,
+      align: 'left',
+    });
+  });
+
+  /* ---- Right Pane: Normalized Containment Ratio vs Coupling eps ---- */
+  app.clip(plotPane, () => {
+    const plotRect = {
+      x: plotPane.x + 10,
+      y: plotPane.y + 28,
+      w: Math.max(80, plotPane.w - 20),
+      h: Math.max(80, plotPane.h - 42),
+    };
+
+    const yMax = 1.18;
+    const pad = { top: 24, right: 24, bottom: 28, left: 40 };
+    const px = plotRect.x + pad.left;
+    const py = plotRect.y + pad.top;
+    const pw = Math.max(20, plotRect.w - pad.left - pad.right);
+    const ph = Math.max(20, plotRect.h - pad.top - pad.bottom);
+    const sx = x => px + (x / EPS_MAX) * pw;
+    const sy = y => py + ph - (y / yMax) * ph;
+    plotBoxGlobal = { px, py, pw, ph, sx, sy };
+
+    // Forbidden region above rho = 1
+    const yOne = sy(1.0);
+    ctx.save();
+    ctx.fillStyle = DM.rgba(P.vermilion, isDark ? 0.09 : 0.055);
+    ctx.fillRect(px, py, pw, Math.max(0, yOne - py));
+
+    // Island-regime vertical bands along [0, 1.5]
+    const edges = [0, ...trace.merges.map(m => m.eps), EPS_MAX];
+    for (let b = 0; b < edges.length - 1; b++) {
+      const x0 = sx(edges[b]);
+      const x1 = sx(edges[b + 1]);
+      if (b % 2 === 1) {
+        ctx.fillStyle = DM.rgba(P.ink, isDark ? 0.035 : 0.025);
+        ctx.fillRect(x0, yOne, x1 - x0, py + ph - yOne);
+      }
+      // Subtle island count label at top of band (below rho=1 line or above plot)
+      if (x1 - x0 > 24) {
+        const midE = 0.5 * (edges[b] + edges[b + 1]);
+        const cnt = diskComponents(centers, trace.rBase.map(r => midE * r)).length;
+        ctx.font = '500 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillStyle = P.muted;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(String(cnt), 0.5 * (x0 + x1), py - 4);
+      }
+    }
+    ctx.restore();
+
+    // Base editorial plot with series
+    const series = [];
+    for (let k = 0; k < 4; k++) {
+      if (showCols) {
+        series.push({
+          data: trace.rowRatios[k],
+          color: DM.rgba(P.plum, isDark ? 0.38 : 0.32),
+          width: 1.15,
+          dash: [3, 3],
+        });
+        series.push({
+          data: trace.colRatios[k],
+          color: DM.rgba(P.cobalt, isDark ? 0.84 : 0.78),
+          width: 1.55,
+        });
+      } else {
+        series.push({
+          data: trace.rowRatios[k],
+          color: DM.rgba(P.plum, isDark ? 0.85 : 0.78),
+          width: 1.65,
+        });
+      }
+    }
+
+    DM.plot(ctx, plotRect, {
+      pad,
+      xlim: [0, EPS_MAX],
+      ylim: [0, yMax],
+      xticks: [0, 0.5, 1.0, 1.5],
+      yticks: [0, 0.5, 1.0],
+      refs: [
+        { y: 1.0, color: DM.rgba(P.vermilion, isDark ? 0.75 : 0.65), width: 1.35, dash: [5, 4] },
+        ...trace.merges.map(m => ({ x: m.eps, color: DM.rgba(P.ink, 0.22), width: 1, dash: [2, 3] })),
+      ],
+      series,
+    });
+
+    // Vertical interactive cursor at current eps
+    const cxCur = sx(eps);
+    DM.line(ctx, cxCur, py, cxCur, py + ph, DM.rgba(P.ink, 0.48), 1.25);
+
+    // Live eigenvalue ratio dots at current eps
+    const activeRatios = showCols ? colEval.ratios : rowEval.ratios;
+    const dotCol = showCols ? P.cobalt : P.plum;
+    for (let k = 0; k < 4; k++) {
+      const rv = eps <= 1e-6 ? 0 : activeRatios[k];
+      const ry = sy(DM.clamp(rv, 0, yMax));
+      drawDiamond(ctx, cxCur, ry, 4.6, dotCol, P.surface, 1.2);
+    }
+
+    texItems.push({
+      key: 'boundTex',
+      x: px + 6,
+      y: yOne - 9,
+      tex: '\\rho = 1',
+      color: P.vermilion,
+      size: 10.5,
+      align: 'left',
+    });
+    texItems.push({
+      key: 'epsAx',
+      x: px + pw + 8,
+      y: py + ph,
+      tex: '\\varepsilon',
+      color: P.muted,
+      size: 11,
+      align: 'left',
+    });
+  });
+
+  if (labels) labels.set(texItems);
+
+  // Live readout & Gershgorin invariant checks
+  const activeEval = showCols ? colEval : rowEval;
+  const bothContained = rowEval.contained && colEval.contained;
+  const maxR = eps <= 1e-6 ? 0 : activeEval.maxRatio;
+  const cCheck = DM.check(bothContained, showCols ? 'row ∩ col ≤ 1' : 'in union');
+  const iCheck = DM.check(activeEval.islandsOk, `${activeEval.comps.length} ${activeEval.comps.length === 1 ? 'island' : 'islands'}`);
+  const partStr = activeEval.sizes.join(' + ');
+
+  app.readout(
+    `<span class="big">${DM.tex(`\\varepsilon = ${DM.fmt(eps, 2)}`)}</span> &nbsp; ${cCheck}<br>` +
+    `${DM.tex(`\\max_k \\min_i \\frac{|\\lambda_k - a_{ii}|}{\\varepsilon R_i} = ${DM.fmt(maxR, 3)} \\le 1`)}<br>` +
+    `<small>partition [${partStr}] · ${iCheck}</small>`
+  );
+
+  app.legend([
+    { color: P.cobalt, label: `${DM.tex('a_i')} centers` },
+    { color: P.plum, label: `${DM.tex('\\lambda_k')} eigenvalues` },
+    { color: P.vermilion, label: `${DM.tex('\\rho = 1')} bound`, line: true },
+  ]);
+}
+
+function randomizeMatrix() {
+  const baseAngles = [0.6, 2.1, 3.8, 5.4];
+  centers = baseAngles.map(a => {
+    const th = a + (Math.random() - 0.5) * 0.55;
+    const rad = 1.15 + Math.random() * 1.15;
+    return [rad * Math.cos(th), rad * Math.sin(th)];
+  });
+  E = Array.from({ length: 4 }, (_, i) =>
+    Array.from({ length: 4 }, (__, j) =>
+      i === j ? [0, 0] : [(Math.random() - 0.5) * 1.1, (Math.random() - 0.5) * 1.1]
+    )
+  );
+  viewBound = 4.1;
+  invalidateCache();
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '013',
+  title: "Gershgorin's Circle Theorem",
+  hook: 'Eigenvalues of a matrix must stay inside disks centered on its diagonal entries.',
+  date: '2026-11-30',
+  defaultTheme: 'light',
+  posterStep: 0,
+  hint: DM.texify('drag any center $a_i$ or scrub $\\varepsilon$'),
+  panes: [
+    { id: 'plane', weight: 1.25, label: 'complex plane' },
+    { id: 'coupling', weight: 1.0, label: 'containment ratio' },
+  ],
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'preset',
+      label: 'Matrix',
+      value: 'clusters',
+      options: [
+        { value: 'clusters', label: 'Clusters' },
+        { value: 'boundary', label: 'Boundary' },
+        { value: 'diamond', label: 'Symmetric' },
+        { value: 'asymmetric', label: 'Row/Col' },
+      ],
+      onChange: (v, a) => {
+        a.pause();
+        loadPreset(v, true);
+      },
+    },
+    {
+      type: 'slider',
+      id: 'eps',
+      label: DM.tex('\\varepsilon'),
+      min: 0,
+      max: EPS_MAX,
+      step: 0.01,
+      value: 0.48,
+      format: v => DM.fmt(v, 2),
+    },
+    {
+      type: 'toggle',
+      id: 'cols',
+      label: 'Column disks',
+      value: false,
+    },
+    {
+      type: 'button',
+      id: 'shuffle',
+      icon: 'shuffle',
+      title: 'Randomize 4×4 matrix',
+      onClick: a => {
+        a.pause();
+        randomizeMatrix();
+      },
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Four disjoint disks centered at $a_{ii}$, each trapping one eigenvalue $\\lambda_k$ inside radius $\\varepsilon R_i$.'),
+      enter: a => {
+        a.pause();
+        loadPreset('clusters', true);
+        a.set('preset', 'clusters', { silent: true });
+        a.set('cols', false, { silent: true });
+        a.set('eps', 0.48, { silent: true });
+      },
+    },
+    {
+      text: DM.texify('At $\\varepsilon = 0$, off-diagonal coupling vanishes and every disk collapses to $a_{ii} = \\lambda_i$.'),
+      enter: a => {
+        a.pause();
+        loadPreset('clusters', true);
+        a.set('preset', 'clusters', { silent: true });
+        a.set('cols', false, { silent: true });
+        a.pulse('eps');
+        const from = a.get('eps');
+        a.tween(550, u => a.set('eps', DM.lerp(from, 0, u), { silent: true }), { key: 'eps' });
+      },
+    },
+    {
+      text: DM.texify('Growing $\\varepsilon$ merges three disks into a $3$-eigenvalue island while the outlier traps one.'),
+      enter: a => {
+        a.pause();
+        loadPreset('clusters', true);
+        a.set('preset', 'clusters', { silent: true });
+        a.set('cols', false, { silent: true });
+        a.pulse('eps');
+        const from = a.get('eps');
+        a.tween(650, u => a.set('eps', DM.lerp(from, 0.96, u), { silent: true }), { key: 'eps' });
+      },
+    },
+    {
+      text: DM.texify('In the boundary matrix at $\\varepsilon = 1$, all four disks kiss at $0$, attaining $\\rho = 1$.'),
+      enter: a => {
+        a.pause();
+        loadPreset('boundary', true);
+        a.set('preset', 'boundary', { silent: true });
+        a.set('cols', false, { silent: true });
+        a.pulse('preset');
+        a.set('eps', 1.0, { silent: true });
+      },
+    },
+    {
+      text: DM.texify('Since $A$ and $A^T$ share eigenvalues, column disks trap $\\sigma(A)$ in the narrower intersection.'),
+      enter: a => {
+        a.pause();
+        loadPreset('asymmetric', true);
+        a.set('preset', 'asymmetric', { silent: true });
+        a.set('cols', true, { silent: true });
+        a.pulse('cols');
+        a.set('eps', 0.85, { silent: true });
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>Semyon Aranovich Gershgorin (1931)</b> proved that every eigenvalue $\\lambda$ of an $n\\times n$ complex matrix $A$ lies in at least one closed disk $D_i = \\{z \\in \\mathbb{C} : |z - a_{ii}| \\le R_i\\}$, where $R_i = \\sum_{j \\ne i} |a_{ij}|$. Choosing an eigenvector entry $|v_i| = \\max_j |v_j| > 0$ in $(\\lambda - a_{ii})v_i = \\sum_{j \\ne i} a_{ij}v_j$ immediately gives $|\\lambda - a_{ii}| \\le R_i$.</p>
+    <p>By continuity of eigenvalues under $D + \\varepsilon E$, any connected component of $k$ disks disjoint from the other $n-k$ disks contains precisely $k$ eigenvalues with multiplicity. Applying the theorem to $A^T$ traps $\\sigma(A)$ inside column disks as well.</p>
+    <p class="ref">Plate 013 · Daily Math Atelier · Gershgorin (1931).</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+  },
+  step: (dt, a) => {
+    let e = a.get('eps') + playDir * dt * 0.34;
+    if (e >= EPS_MAX) { e = EPS_MAX; playDir = -1; }
+    else if (e <= 0) { e = 0; playDir = 1; }
+    a.set('eps', e, { silent: true });
+  },
+  draw,
+});
+
+app.pointer({
+  down(p) {
+    if (!p.pane) return;
+    if (p.pane.id === 'plane' && planeCamGlobal) {
+      let best = -1, bd = 26;
+      for (let i = 0; i < 4; i++) {
+        const [sx, sy] = planeCamGlobal.toScreen(centers[i][0], centers[i][1]);
+        const d = Math.hypot(p.x - sx, p.y - sy);
+        if (d < bd) { bd = d; best = i; }
+      }
+      if (best >= 0) {
+        app.pause();
+        dragMode = { kind: 'center', idx: best };
+        app.cursor('grabbing');
+      }
+    } else if (p.pane.id === 'coupling' && plotBoxGlobal) {
+      if (p.x >= plotBoxGlobal.px - 8 && p.x <= plotBoxGlobal.px + plotBoxGlobal.pw + 8) {
+        app.pause();
+        dragMode = { kind: 'eps' };
+        const e = DM.clamp(((p.x - plotBoxGlobal.px) / plotBoxGlobal.pw) * EPS_MAX, 0, EPS_MAX);
+        app.set('eps', Math.round(e * 100) / 100, { silent: true });
+        app.cursor('ew-resize');
+      }
+    }
+  },
+  drag(p) {
+    if (!dragMode) return;
+    if (dragMode.kind === 'center' && planeCamGlobal) {
+      const [wx, wy] = planeCamGlobal.toWorld(p.x, p.y);
+      const lim = 3.2;
+      centers[dragMode.idx] = [DM.clamp(wx, -lim, lim), DM.clamp(wy, -lim, lim)];
+      invalidateCache();
+    } else if (dragMode.kind === 'eps' && plotBoxGlobal) {
+      const e = DM.clamp(((p.x - plotBoxGlobal.px) / plotBoxGlobal.pw) * EPS_MAX, 0, EPS_MAX);
+      app.set('eps', Math.round(e * 100) / 100, { silent: true });
+    }
+  },
+  up() {
+    dragMode = null;
+    app.cursor('');
+  },
+  hover(p) {
+    if (dragMode) return;
+    if (p.pane && p.pane.id === 'plane' && planeCamGlobal) {
+      for (let i = 0; i < 4; i++) {
+        const [sx, sy] = planeCamGlobal.toScreen(centers[i][0], centers[i][1]);
+        if (Math.hypot(p.x - sx, p.y - sy) < 22) {
+          app.cursor('grab');
+          return;
+        }
+      }
+    } else if (p.pane && p.pane.id === 'coupling' && plotBoxGlobal) {
+      if (p.x >= plotBoxGlobal.px && p.x <= plotBoxGlobal.px + plotBoxGlobal.pw &&
+          p.y >= plotBoxGlobal.py && p.y <= plotBoxGlobal.py + plotBoxGlobal.ph) {
+        app.cursor('ew-resize');
+        return;
+      }
+    }
+    app.cursor('');
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('complex Hessenberg-QR computes exact eigenvalues matching trace, det & characteristic roots', () => {
+  for (const key of Object.keys(PRESETS)) {
+    const p = PRESETS[key];
+    for (const eps of [0.25, 0.85, 1.35]) {
+      const A = buildMatrix(p.centers, p.E, eps);
+      const eigs = eigenvaluesComplex(A);
+      if (eigs.length !== 4) return `expected 4 eigenvalues for ${key}`;
+
+      // Trace check
+      let trRe = 0, trIm = 0, sumRe = 0, sumIm = 0;
+      for (let i = 0; i < 4; i++) {
+        trRe += A[i][i][0]; trIm += A[i][i][1];
+        sumRe += eigs[i][0]; sumIm += eigs[i][1];
+      }
+      if (Math.hypot(trRe - sumRe, trIm - sumIm) > 1e-10) return `trace mismatch on ${key}@${eps}`;
+
+      // Determinant check
+      const detA = complexDet(A);
+      let prod = [1, 0];
+      for (const lam of eigs) prod = cx.mul(prod, lam);
+      if (cx.abs(cx.sub(detA, prod)) > 1e-9) return `det mismatch on ${key}@${eps}`;
+
+      // Characteristic polynomial residual det(A - lam I) = 0
+      for (const lam of eigs) {
+        const S = cloneCMat(A);
+        for (let i = 0; i < 4; i++) S[i][i] = cx.sub(S[i][i], lam);
+        if (cx.abs(complexDet(S)) > 1e-8) return `characteristic root residual too large on ${key}@${eps}`;
+      }
+    }
+  }
+  return true;
+});
+
+DM.test('Gershgorin containment and connected-component multiplicity hold across all presets', () => {
+  for (const key of Object.keys(PRESETS)) {
+    const p = PRESETS[key];
+    const rB = rowRadii(p.E);
+    const cB = colRadii(p.E);
+    for (const eps of [0, 0.35, 0.78, 1.0, 1.45]) {
+      const A = buildMatrix(p.centers, p.E, eps);
+      const eigs = eps === 0 ? p.centers : eigenvaluesComplex(A);
+      const rowRes = checkGershgorin(eigs, p.centers, rB.map(r => eps * r));
+      const colRes = checkGershgorin(eigs, p.centers, cB.map(r => eps * r));
+      if (!rowRes.contained || !rowRes.islandsOk) return `row check failed on ${key}@${eps}`;
+      if (!colRes.contained || !colRes.islandsOk) return `col check failed on ${key}@${eps}`;
+    }
+  }
+  return true;
+});
+
+DM.test('boundary preset attains exact Gershgorin bound rho = 1 at eps = 1', () => {
+  const p = PRESETS.boundary;
+  const A = buildMatrix(p.centers, p.E, 1.0);
+  const eigs = eigenvaluesComplex(A);
+  const r1 = rowRadii(p.E);
+  const ratios = eigs.map(lam => gershgorinRatio(lam, p.centers, r1));
+  const minDistToZero = Math.min(...eigs.map(lam => cx.abs(lam)));
+  if (minDistToZero > 1e-11) return 'expected exact zero eigenvalue at eps=1, got ' + minDistToZero;
+  const maxRatio = Math.max(...ratios);
+  return Math.abs(maxRatio - 1) < 1e-10 ? true : 'expected sharp ratio 1, got ' + maxRatio;
+});
+</script>
+</body>
+</html>

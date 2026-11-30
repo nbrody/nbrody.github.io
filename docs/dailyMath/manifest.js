@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '013',
+      date: '2026-11-30',
+      file: '2026-11-30-gershgorin-circles.html',
+      title: "Gershgorin's Circle Theorem",
+      hook: 'Eigenvalues of a matrix must stay inside disks centered on its diagonal entries.',
+      topics: ['linear', 'geometry'],
+      defaultTheme: 'light',
+      form: 'panes',
+    },
+    {
       plate: '012',
       date: '2026-11-29',
       file: '2026-11-29-riley-slice.html',

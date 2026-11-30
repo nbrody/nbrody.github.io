@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Gershgorin's Circle Theorem
-- topics: linear, geometry · form: panes (complex eigenvalue plane | coupling plot) · theme: light · modules: `draw`, `math-linalg`, `math-complex`, `tex`
-- idea: every eigenvalue of an $n\times n$ matrix $A$ must lie inside the union of $n$ disks centered at its diagonal entries with radii equal to the off-diagonal row sums.
-- gesture: drag the off-diagonal coupling scale $\varepsilon \in [0, 1.5]$.
-- aha: as $\varepsilon \to 0$, each Gershgorin disk shrinks smoothly onto its diagonal entry; when a disk isolates itself from the others, it captures exactly one eigenvalue by continuity.
-- live check: $\forall \lambda \in \sigma(A),\ \min_i |\lambda - a_{ii}| / R_i \le 1$ (`DM.check`).
-- tour: decoupled diagonal matrix ($\varepsilon = 0$) -> grow off-diagonal coupling -> watch disconnected islands trap one eigenvalue each -> merge disks so eigenvalues cross components.
-- math: Semyon Aranovich Gershgorin (1931); if a union of $k$ Gershgorin disks is disjoint from the remaining $n - k$ disks, continuity of eigenvalues implies it contains precisely $k$ eigenvalues counted with multiplicity.
-
 ## Fox p-Coloring & Knot Determinant
 - topics: topology, combinatorics · form: 2D interactive knot diagram · theme: dark · modules: `draw`, `math-linalg`, `math-exact`, `tex`
 - idea: assigning colors in $\mathbb{Z}/p\mathbb{Z}$ to arcs of a knot diagram so that $2a \equiv b + c \pmod p$ at every crossing yields a topological invariant whose nontriviality is controlled by $\det(K)$.
@@ -77,3 +68,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: exact BigInt Descartes invariant $(\sum b_i)^2 = 2\sum b_i^2$ at every generation (`DM.check`).
 - tour: root quadruple $(-1, 2, 2, 3)$ -> apply first Vieta reflection $b_4' = 2(2+2-1)-3 = 3$ -> descend to depth 5 -> switch to $(-6, 11, 14, 15)$ and watch every bend stay integral.
 - math: René Descartes (1643) and Frederick Soddy (1936); the Apollonian group acts on the Descartes quadratic form of signature $(3,1)$ as an infinite-covolume thin hyperbolic reflection group.
+
+## The Bass–Serre Tree of $\mathrm{PSL}_2(\mathbb{Z})$
+- topics: groups, hyperbolic · form: 2D Poincaré disk & dual $(2,3)$-tree · theme: light · modules: `draw`, `math-exact`, `math-complex`, `tex`
+- idea: $\mathrm{PSL}_2(\mathbb{Z}) \cong C_2 * C_3$ acts without inversions on an infinite $(2,3)$-bipartite Bass–Serre tree dual to the modular triangulation of $\mathbb{H}^2$.
+- gesture: tap vertices or edges of the $(2,3)$-tree to apply $S$ (order $2$) and $ST$ (order $3$) and watch the unique reduced word build an exact $\mathrm{SL}_2(\mathbb{Z})$ matrix.
+- aha: because $\mathrm{PSL}_2(\mathbb{Z})$ acts freely on the edges of its Bass–Serre tree, every nontrivial word in $C_2 * C_3$ walks a unique non-backtracking path and can never return to the base edge.
+- live check: exact BigInt $\det(M) = 1$, $S^2 = -I$, and $(ST)^3 = -I$ (`DM.check`).
+- tour: base edge linking order-2 vertex $i$ and order-3 vertex $\rho$ -> rotate by $S$ and $ST$ -> walk a non-backtracking path in the $(2,3)$-tree -> read off the corresponding hyperbolic isometry in $\mathbb{D}$.
+- math: Hyman Bass and Jean-Pierre Serre (1977); the amalgamated free product $C_2 * C_3$ acts on its bipartite $(2,3)$-tree with quotient a single edge, giving an algebraic proof of the modular group structure.
