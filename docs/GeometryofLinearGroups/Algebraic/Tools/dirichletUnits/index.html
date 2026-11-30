@@ -1631,13 +1631,11 @@
             presets.push({ label: '-12', val: '-12' }, { label: '2/3', val: '2/3' }, { label: '7', val: '7' });
         } else {
             presets.push({ label: 'a', val: 'a' }, { label: '1 + a', val: '1 + a' }, { label: '2', val: '2' });
-            if (res.units.length) {
-                const u0 = res.units[0].tex.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)');
-                presets.push({ label: '-\\varepsilon_1^2', val: `-(${u0})^2` });
+            if (res.units.length && res.units[0].expr) {
+                presets.push({ label: '-\\varepsilon_1^2', val: `-(${res.units[0].expr})^2` });
             }
-            if (res.sunits.length) {
-                const s0 = res.sunits[0].tex.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)');
-                presets.push({ label: '\\eta_1', val: s0 });
+            if (res.sunits.length && res.sunits[0].expr) {
+                presets.push({ label: '\\eta_1', val: res.sunits[0].expr });
             }
         }
         presets.forEach((p) => {
