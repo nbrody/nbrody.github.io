@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '014',
+      date: '2026-12-01',
+      file: '2026-12-01-fox-p-coloring.html',
+      title: 'Fox p-Coloring & Knot Determinant',
+      hook: 'Assign colors mod p to knot arcs so crossings balance, revealing the knot determinant.',
+      topics: ['topology', 'combinatorics'],
+      defaultTheme: 'dark',
+      form: '2d',
+    },
+    {
       plate: '013',
       date: '2026-11-30',
       file: '2026-11-30-gershgorin-circles.html',

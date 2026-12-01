@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Fox p-Coloring &amp; Knot Determinant · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-exact.js"></script>
+<script src="../atelier/math-linalg.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: knot curves, crossings, Fox matrix & F_p solver ---------- */
+
+const PRIMES = [3, 5, 7, 11];
+
+function circDist(a, b) {
+  const d = Math.abs(a - b);
+  return Math.min(d, 1 - d);
+}
+
+function smoothBump(t, center, width) {
+  const d = circDist(t, center) / width;
+  if (d >= 1) return 0;
+  const u = 1 - d * d;
+  return u * u * u;
+}
+
+function catmullRomClosed(pts, samples = 840) {
+  const n = pts.length;
+  const out = new Array(samples);
+  for (let s = 0; s < samples; s++) {
+    const u = (s / samples) * n;
+    const i = Math.floor(u) % n;
+    const t = u - Math.floor(u);
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const p3 = pts[(i + 2) % n];
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const x = 0.5 * (
+      2 * p1[0] +
+      (-p0[0] + p2[0]) * t +
+      (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 +
+      (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3
+    );
+    const y = 0.5 * (
+      2 * p1[1] +
+      (-p0[1] + p2[1]) * t +
+      (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 +
+      (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3
+    );
+    const z = 0.5 * (
+      2 * p1[2] +
+      (-p0[2] + p2[2]) * t +
+      (2 * p0[2] - 5 * p1[2] + 4 * p2[2] - p3[2]) * t2 +
+      (-p0[2] + 3 * p1[2] - 3 * p2[2] + p3[2]) * t3
+    );
+    out[s] = [x, y, z, s / samples];
+  }
+  return out;
+}
+
+// Rational 2-bridge plat [2, -2] -> 4_1 (4 crossings, det = 5)
+const PTS_4_1 = [
+  [-1.55,  1.25,  0.0],
+  [-1.05,  1.72,  0.0],
+  [-0.55,  1.25,  0.0],
+  [ 0.00,  0.90,  1.0],
+  [ 0.52,  0.55,  0.0],
+  [ 0.00,  0.20, -1.0],
+  [-0.50, -0.15,  0.0],
+  [-1.02, -0.50,  1.0],
+  [-1.52, -0.85,  0.0],
+  [-1.02, -1.20, -1.0],
+  [-0.50, -1.55,  0.0],
+  [ 0.05, -1.92,  0.0],
+  [ 0.58, -1.50,  0.0],
+  [ 0.58, -0.15,  0.0],
+  [ 0.00,  0.20,  1.0],
+  [-0.52,  0.55,  0.0],
+  [ 0.00,  0.90, -1.0],
+  [ 0.55,  1.25,  0.0],
+  [ 1.08,  1.72,  0.0],
+  [ 1.62,  1.25,  0.0],
+  [ 1.68, -0.80,  0.0], // idx 20: R2 poke strand
+  [ 1.15, -2.05,  0.0],
+  [ 0.00, -2.38,  0.0],
+  [-1.25, -2.05,  0.0],
+  [-1.60, -1.55,  0.0],
+  [-1.02, -1.20,  1.0],
+  [-0.52, -0.85,  0.0],
+  [-1.02, -0.50, -1.0],
+  [-1.55, -0.05,  0.0],
+  [-1.62,  0.65,  0.0],
+];
+
+// Rational 2-bridge plat [4, -2] -> 6_1 Stevedore (6 crossings, det = 9)
+const PTS_6_1 = [
+  [-1.58,  1.55,  0.0],
+  [-1.05,  2.02,  0.0],
+  [-0.52,  1.55,  0.0],
+  [ 0.02,  1.28,  1.0],
+  [ 0.54,  1.01,  0.0],
+  [ 0.02,  0.74, -1.0],
+  [-0.50,  0.47,  0.0],
+  [ 0.02,  0.20,  1.0],
+  [ 0.54, -0.07,  0.0],
+  [ 0.02, -0.34, -1.0],
+  [-0.50, -0.61,  0.0],
+  [-1.02, -0.90,  1.0],
+  [-1.52, -1.19,  0.0],
+  [-1.02, -1.48, -1.0],
+  [-0.50, -1.77,  0.0],
+  [ 0.04, -2.10,  0.0],
+  [ 0.58, -1.72,  0.0],
+  [ 0.58, -0.61,  0.0],
+  [ 0.02, -0.34,  1.0],
+  [-0.50, -0.07,  0.0],
+  [ 0.02,  0.20, -1.0],
+  [ 0.54,  0.47,  0.0],
+  [ 0.02,  0.74,  1.0],
+  [-0.50,  1.01,  0.0],
+  [ 0.02,  1.28, -1.0],
+  [ 0.55,  1.55,  0.0],
+  [ 1.10,  2.02,  0.0],
+  [ 1.64,  1.55,  0.0],
+  [ 1.72, -0.90,  0.0], // idx 28: R2 poke strand
+  [ 1.15, -2.25,  0.0],
+  [ 0.00, -2.58,  0.0],
+  [-1.25, -2.25,  0.0],
+  [-1.58, -1.77,  0.0],
+  [-1.02, -1.48,  1.0],
+  [-0.52, -1.19,  0.0],
+  [-1.02, -0.90, -1.0],
+  [-1.55, -0.50,  0.0],
+  [-1.62,  0.65,  0.0],
+];
+
+const KNOTS = {
+  '3_1': {
+    id: '3_1',
+    tex: '3_1',
+    name: 'Trefoil',
+    expectedDet: 3n,
+    baseCrossings: 3,
+    bounds: { xmin: -3.3, xmax: 3.3, ymin: -3.45, ymax: 3.15 },
+    sample(r2) {
+      const N = 840;
+      const out = new Array(N);
+      for (let i = 0; i < N; i++) {
+        const t = i / N;
+        const th = 2 * Math.PI * t;
+        const b = r2 * smoothBump(t, 0.5, 0.085);
+        out[i] = [
+          Math.sin(th) + 2 * Math.sin(2 * th),
+          Math.cos(th) - 2 * Math.cos(2 * th) + 2.55 * b,
+          -Math.sin(3 * th) + 2.1 * b,
+          t,
+        ];
+      }
+      return out;
+    },
+  },
+  '4_1': {
+    id: '4_1',
+    tex: '4_1',
+    name: 'Figure-Eight',
+    expectedDet: 5n,
+    baseCrossings: 4,
+    bounds: { xmin: -2.15, xmax: 2.2, ymin: -2.75, ymax: 2.15 },
+    sample(r2) {
+      const pts = PTS_4_1.map((p, idx) =>
+        idx === 20 ? [p[0] - 1.55 * r2, p[1], p[2] + 2.0 * r2] : p
+      );
+      return catmullRomClosed(pts, 840);
+    },
+  },
+  '5_1': {
+    id: '5_1',
+    tex: '5_1',
+    name: 'Cinquefoil',
+    expectedDet: 5n,
+    baseCrossings: 5,
+    bounds: { xmin: -3.1, xmax: 3.1, ymin: -3.1, ymax: 3.1 },
+    sample(r2) {
+      const N = 840;
+      const out = new Array(N);
+      for (let i = 0; i < N; i++) {
+        const t = i / N;
+        const th = 2 * Math.PI * t;
+        const bx = r2 * smoothBump(t, 0.0, 0.043);
+        const bz = r2 * smoothBump(t, 0.0, 0.045);
+        const r = 1.9 + 0.85 * Math.cos(5 * th);
+        out[i] = [
+          r * Math.cos(2 * th) - 2.2 * bx,
+          r * Math.sin(2 * th),
+          Math.sin(5 * th) + 3.1 * bz,
+          t,
+        ];
+      }
+      return out;
+    },
+  },
+  '6_1': {
+    id: '6_1',
+    tex: '6_1',
+    name: 'Stevedore',
+    expectedDet: 9n,
+    baseCrossings: 6,
+    bounds: { xmin: -2.2, xmax: 2.25, ymin: -2.95, ymax: 2.45 },
+    sample(r2) {
+      const pts = PTS_6_1.map((p, idx) =>
+        idx === 28 ? [p[0] - 1.55 * r2, p[1], p[2] + 2.0 * r2] : p
+      );
+      return catmullRomClosed(pts, 840);
+    },
+  },
+};
+
+function findCrossings(poly) {
+  const N = poly.length;
+  const crossings = [];
+  for (let i = 0; i < N; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % N];
+    const dx1 = b[0] - a[0];
+    const dy1 = b[1] - a[1];
+    for (let j = i + 3; j < N; j++) {
+      if (i === 0 && j >= N - 2) continue;
+      const c = poly[j];
+      const d = poly[(j + 1) % N];
+      const dx2 = d[0] - c[0];
+      const dy2 = d[1] - c[1];
+      const det = dx1 * dy2 - dy1 * dx2;
+      if (Math.abs(det) < 1e-10) continue;
+      const rx = c[0] - a[0];
+      const ry = c[1] - a[1];
+      const u = (rx * dy2 - ry * dx2) / det;
+      const v = (rx * dy1 - ry * dx1) / det;
+      if (u >= 0 && u < 1 && v >= 0 && v < 1) {
+        const x = a[0] + u * dx1;
+        const y = a[1] + u * dy1;
+        const z1 = a[2] + u * (b[2] - a[2]);
+        const z2 = c[2] + v * (d[2] - c[2]);
+        const t1 = (i + u) / N;
+        const t2 = (j + v) / N;
+        crossings.push({
+          x,
+          y,
+          overT: z1 >= z2 ? t1 : t2,
+          underT: z1 >= z2 ? t2 : t1,
+          dz: Math.abs(z1 - z2),
+        });
+      }
+    }
+  }
+  return crossings;
+}
+
+function bigIntDet(M) {
+  const n = M.length;
+  if (n === 0) return 1n;
+  const A = M.map(r => r.map(x => BigInt(x)));
+  let sign = 1n;
+  let prev = 1n;
+  for (let k = 0; k < n - 1; k++) {
+    if (A[k][k] === 0n) {
+      let sw = -1;
+      for (let i = k + 1; i < n; i++) {
+        if (A[i][k] !== 0n) { sw = i; break; }
+      }
+      if (sw === -1) return 0n;
+      [A[k], A[sw]] = [A[sw], A[k]];
+      sign = -sign;
+    }
+    for (let i = k + 1; i < n; i++) {
+      for (let j = k + 1; j < n; j++) {
+        A[i][j] = (A[i][j] * A[k][k] - A[i][k] * A[k][j]) / prev;
+      }
+    }
+    prev = A[k][k];
+  }
+  const d = sign * A[n - 1][n - 1];
+  return d < 0n ? -d : d;
+}
+
+function buildArcs(poly, crossings) {
+  const N = poly.length;
+  const n = crossings.length;
+  if (n === 0) {
+    return { arcs: [{ pts: poly, startT: 0, endT: 1, midT: 0.5 }], underPos: [] };
+  }
+  const unders = crossings.map((c, idx) => ({ t: c.underT, idx })).sort((a, b) => a.t - b.t);
+  const underPos = new Array(n);
+  unders.forEach((u, pos) => { underPos[u.idx] = pos; });
+
+  const arcs = [];
+  for (let k = 0; k < n; k++) {
+    const u0 = unders[k];
+    const u1 = unders[(k + 1) % n];
+    const c0 = crossings[u0.idx];
+    const c1 = crossings[u1.idx];
+    const pts = [[c0.x, c0.y, 0, u0.t]];
+
+    let i0 = Math.floor(u0.t * N) + 1;
+    let i1 = Math.floor(u1.t * N);
+    if (u1.t < u0.t) i1 += N;
+    for (let s = i0; s <= i1; s++) {
+      pts.push(poly[s % N]);
+    }
+    pts.push([c1.x, c1.y, 0, u1.t]);
+
+    const span = u1.t >= u0.t ? u1.t - u0.t : 1 - u0.t + u1.t;
+    const midT = (u0.t + 0.5 * span) % 1;
+    arcs.push({
+      id: k,
+      pts,
+      startT: u0.t,
+      endT: u1.t,
+      midT,
+      span,
+      startCross: u0.idx,
+      endCross: u1.idx,
+    });
+  }
+  return { arcs, underPos };
+}
+
+function arcIndexAtT(arcs, t) {
+  for (let k = 0; k < arcs.length; k++) {
+    const a = arcs[k].startT;
+    const b = arcs[k].endT;
+    if (a < b ? (t >= a && t < b) : (t >= a || t < b)) return k;
+  }
+  return 0;
+}
+
+function modP(x, p) {
+  const r = x % p;
+  return r < 0 ? r + p : r;
+}
+
+function invModP(a, p) {
+  let x = modP(a, p);
+  for (let y = 1; y < p; y++) {
+    if ((x * y) % p === 1) return y;
+  }
+  return 1;
+}
+
+// Compute exact RREF and nullspace basis of integer matrix M over F_p
+function nullspaceModP(M, p) {
+  const m = M.length;
+  const n = m ? M[0].length : 0;
+  const A = M.map(row => row.map(v => modP(v, p)));
+  const pivCols = [];
+  let r = 0;
+  for (let c = 0; c < n && r < m; c++) {
+    let piv = -1;
+    for (let i = r; i < m; i++) {
+      if (A[i][c] !== 0) { piv = i; break; }
+    }
+    if (piv === -1) continue;
+    [A[r], A[piv]] = [A[piv], A[r]];
+    const inv = invModP(A[r][c], p);
+    for (let j = c; j < n; j++) A[r][j] = (A[r][j] * inv) % p;
+    for (let i = 0; i < m; i++) {
+      if (i === r || A[i][c] === 0) continue;
+      const f = A[i][c];
+      for (let j = c; j < n; j++) A[i][j] = modP(A[i][j] - f * A[r][j], p);
+    }
+    pivCols.push(c);
+    r++;
+  }
+  const pivSet = new Set(pivCols);
+  const freeCols = [];
+  for (let c = 0; c < n; c++) if (!pivSet.has(c)) freeCols.push(c);
+
+  const basis = freeCols.map(fc => {
+    const vec = new Array(n).fill(0);
+    vec[fc] = 1;
+    for (let idx = 0; idx < pivCols.length; idx++) {
+      const pc = pivCols[idx];
+      vec[pc] = modP(-A[idx][fc], p);
+    }
+    return vec;
+  });
+
+  // Extract a non-constant basis vector if nullity >= 2
+  const isConst = v => v.every(x => x === v[0]);
+  let nontrivialVec = null;
+  for (const v of basis) {
+    if (!isConst(v)) { nontrivialVec = v.slice(); break; }
+  }
+  if (!nontrivialVec && basis.length >= 2) {
+    nontrivialVec = basis[0].map((v, i) => modP(v - basis[1][i], p));
+  }
+  // Normalize nontrivial vector so arc 0 is 0 (for clean visual reading)
+  if (nontrivialVec) {
+    const shift = nontrivialVec[0];
+    nontrivialVec = nontrivialVec.map(v => modP(v - shift, p));
+  }
+
+  return { rank: r, nullity: n - r, basis, nontrivialVec };
+}
+
+function buildFoxSystem(knotId, r2, p) {
+  const K = KNOTS[knotId];
+  const poly = K.sample(r2);
+  const crossings = findCrossings(poly);
+  const { arcs, underPos } = buildArcs(poly, crossings);
+  const n = crossings.length;
+  const M = Array.from({ length: n }, () => new Array(n).fill(0));
+  const eqns = [];
+
+  for (let k = 0; k < n; k++) {
+    const c = crossings[k];
+    const overArc = arcIndexAtT(arcs, c.overT);
+    const pos = underPos[k];
+    const underIn = (pos - 1 + n) % n;
+    const underOut = pos;
+    M[k][overArc] += 2;
+    M[k][underIn] -= 1;
+    M[k][underOut] -= 1;
+    eqns.push({ k, overArc, underIn, underOut, x: c.x, y: c.y, dz: c.dz });
+  }
+
+  const minor = n > 1 ? M.slice(1).map(row => row.slice(1)) : [];
+  const det = n > 0 ? bigIntDet(minor) : 1n;
+  const ns = nullspaceModP(M, p);
+
+  return { knot: K, poly, crossings, arcs, M, eqns, det, ns, n };
+}
+
+function canonicalColoring(sys, p, variant = 0) {
+  const n = sys.n;
+  if (sys.ns.nontrivialVec) {
+    const scale = 1 + (variant % (p - 1));
+    const shift = Math.floor(variant / (p - 1)) % p;
+    return sys.ns.nontrivialVec.map(v => modP(v * scale + shift, p));
+  }
+  const c = variant % p;
+  return new Array(n).fill(c);
+}
+
+function crossingResiduals(sys, colors, p) {
+  return sys.eqns.map(e => {
+    const val = 2 * colors[e.overArc] - colors[e.underIn] - colors[e.underOut];
+    return modP(val, p);
+  });
+}
+
+/* ---------- geometry trimming & palette helpers ---------- */
+
+function trimArcEndpoints(pts, toScreen, gapPx) {
+  const screen = pts.map(pt => toScreen(pt[0], pt[1]));
+  const m = screen.length;
+  if (m < 3) return screen;
+
+  // Trim gapPx from start
+  let acc = 0;
+  let iStart = 0;
+  let pStart = screen[0];
+  for (let i = 0; i < m - 1; i++) {
+    const dx = screen[i + 1][0] - screen[i][0];
+    const dy = screen[i + 1][1] - screen[i][1];
+    const seg = Math.hypot(dx, dy);
+    if (acc + seg >= gapPx) {
+      const f = seg > 1e-6 ? (gapPx - acc) / seg : 0;
+      pStart = [screen[i][0] + f * dx, screen[i][1] + f * dy];
+      iStart = i + 1;
+      break;
+    }
+    acc += seg;
+  }
+
+  // Trim gapPx from end
+  acc = 0;
+  let iEnd = m - 1;
+  let pEnd = screen[m - 1];
+  for (let i = m - 1; i > 0; i--) {
+    const dx = screen[i - 1][0] - screen[i][0];
+    const dy = screen[i - 1][1] - screen[i][1];
+    const seg = Math.hypot(dx, dy);
+    if (acc + seg >= gapPx) {
+      const f = seg > 1e-6 ? (gapPx - acc) / seg : 0;
+      pEnd = [screen[i][0] + f * dx, screen[i][1] + f * dy];
+      iEnd = i - 1;
+      break;
+    }
+    acc += seg;
+  }
+
+  if (iStart > iEnd) {
+    return [screen[Math.floor(m / 2)]];
+  }
+  const out = [pStart];
+  for (let i = iStart; i <= iEnd; i++) out.push(screen[i]);
+  out.push(pEnd);
+  return out;
+}
+
+function residueColor(c, p, P, theme) {
+  const base6 = [P.cobalt, P.ochre, P.vermilion, P.verdigris, P.plum, P.slate];
+  if (p <= 6 && c < base6.length) return base6[c];
+  if (c < 5) return base6[c];
+  const rgb = DM.ramp((c + 0.15) / p, 'phase', theme);
+  return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+}
+
+function placeArcCoin(arc, toScreen, crossingsScreen, placedCoins) {
+  const m = arc.pts.length;
+  const lo = Math.max(1, Math.floor(m * 0.14));
+  const hi = Math.min(m - 2, Math.ceil(m * 0.86));
+  let bestPt = toScreen(arc.pts[Math.floor(m / 2)][0], arc.pts[Math.floor(m / 2)][1]);
+  let bestScore = -Infinity;
+
+  for (let i = lo; i <= hi; i += 2) {
+    const sp = toScreen(arc.pts[i][0], arc.pts[i][1]);
+    let minCross = Infinity;
+    for (const c of crossingsScreen) {
+      const d = Math.hypot(sp[0] - c[0], sp[1] - c[1]);
+      if (d < minCross) minCross = d;
+    }
+    let minCoin = Infinity;
+    for (const oc of placedCoins) {
+      const d = Math.hypot(sp[0] - oc[0], sp[1] - oc[1]);
+      if (d < minCoin) minCoin = d;
+    }
+    const score = Math.min(minCross * 1.15, minCoin);
+    if (score > bestScore) {
+      bestScore = score;
+      bestPt = sp;
+    }
+  }
+  return bestPt;
+}
+
+/* ---------- state ---------- */
+
+let rMoveT = 0;
+let arcColors = [];
+let lastKnotId = null;
+let lastP = null;
+let lastCrossingCount = -1;
+let lastArcIntervals = [];
+let solveCount = 0;
+
+let hoverArc = -1;
+let hoverCross = -1;
+let selectedArc = -1;
+let hitCache = { arcs: [], coins: [], crossings: [], matrixRows: [] };
+
+const texLabels = null;
+let labelsApi = null;
+
+function syncColorState(sys, p) {
+  const kId = sys.knot.id;
+  if (kId !== lastKnotId || p !== lastP) {
+    solveCount = 0;
+    arcColors = canonicalColoring(sys, p, 0);
+    lastKnotId = kId;
+    lastP = p;
+    lastCrossingCount = sys.n;
+    lastArcIntervals = sys.arcs.map(a => ({ startT: a.startT, endT: a.endT, midT: a.midT }));
+    hoverArc = -1;
+    hoverCross = -1;
+    selectedArc = -1;
+    return;
+  }
+
+  if (sys.n !== lastCrossingCount) {
+    // Remap colors smoothly across Reidemeister II birth/death using parent arc intervals
+    const oldColors = arcColors.slice();
+    const oldArcs = lastArcIntervals;
+    const findOldIdx = t => {
+      for (let i = 0; i < oldArcs.length; i++) {
+        const a = oldArcs[i].startT, b = oldArcs[i].endT;
+        if (a < b ? (t >= a && t < b) : (t >= a || t < b)) return i;
+      }
+      return 0;
+    };
+
+    const parents = sys.arcs.map(arc => findOldIdx(arc.midT));
+    const nextColors = parents.map(idx => oldColors[idx] ?? 0);
+
+    if (sys.n === oldColors.length + 2) {
+      // An R2 poke splits one under-arc into 3 consecutive pieces sharing the same parent.
+      // The middle sub-arc is uniquely the piece whose neighbors share its parent.
+      const n = sys.n;
+      for (let k = 0; k < n; k++) {
+        const prev = (k - 1 + n) % n;
+        const next = (k + 1) % n;
+        if (parents[k] === parents[prev] && parents[k] === parents[next]) {
+          const eqStart = sys.eqns[sys.arcs[k].startCross];
+          if (eqStart) {
+            const a = nextColors[eqStart.overArc];
+            const b = nextColors[prev];
+            nextColors[k] = modP(2 * a - b, p);
+          }
+          break;
+        }
+      }
+    }
+
+    arcColors = nextColors;
+    lastCrossingCount = sys.n;
+    lastArcIntervals = sys.arcs.map(a => ({ startT: a.startT, endT: a.endT, midT: a.midT }));
+    hoverArc = -1;
+    hoverCross = -1;
+    selectedArc = -1;
+  }
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const dark = app.theme === 'dark';
+  const knotId = app.get('knot');
+  const p = PRIMES[Math.round(app.get('pIdx'))];
+
+  DM.clear(app);
+
+  const sys = buildFoxSystem(knotId, rMoveT, p);
+  syncColorState(sys, p);
+
+  const residuals = crossingResiduals(sys, arcColors, p);
+  const brokenCount = residuals.filter(r => r !== 0).length;
+  const allOk = brokenCount === 0;
+  const isNontrivial = new Set(arcColors).size > 1;
+  const divides = sys.det % BigInt(p) === 0n;
+  const numCols = Math.pow(p, sys.ns.nullity);
+
+  // Layout: wide desktop splits diagram (left) + coloring matrix (right); mobile gives full stage to knot
+  const safe = app.safeRect();
+  const showMatrix = app.W >= 820 && safe.w >= 640;
+  const matW = showMatrix ? Math.min(340, Math.max(255, safe.w * 0.34)) : 0;
+  const diagBox = showMatrix
+    ? { x: safe.x, y: safe.y, w: safe.w - matW - 24, h: safe.h }
+    : safe;
+
+  const pad = app.W <= 680 ? 18 : 26;
+  const b = sys.knot.bounds;
+  const cam = DM.camera(
+    { x: diagBox.x + pad, y: diagBox.y + pad, w: Math.max(80, diagBox.w - 2 * pad), h: Math.max(80, diagBox.h - 2 * pad) },
+    b
+  );
+
+  const tubeW = app.W <= 680 ? 5.6 : 7.0;
+  const gapPx = app.W <= 680 ? 12 : 15;
+  const crossingsScreen = sys.crossings.map(c => cam.toScreen(c.x, c.y));
+
+  // Highlighted arcs if hovering a crossing
+  const focusCross = hoverCross;
+  const focusArcs = new Set();
+  if (focusCross >= 0 && sys.eqns[focusCross]) {
+    const eq = sys.eqns[focusCross];
+    focusArcs.add(eq.overArc);
+    focusArcs.add(eq.underIn);
+    focusArcs.add(eq.underOut);
+  }
+  if (hoverArc >= 0) focusArcs.add(hoverArc);
+
+  const labelItems = [];
+  const placedCoins = [];
+  const trimmedScreens = [];
+
+  // Draw knot arcs with exact undercrossing gaps
+  for (let k = 0; k < sys.arcs.length; k++) {
+    const arc = sys.arcs[k];
+    const col = residueColor(arcColors[k], p, P, app.theme);
+    const pts = trimArcEndpoints(arc.pts, cam.toScreen, gapPx);
+    trimmedScreens.push(pts);
+
+    const isFocused = focusArcs.size === 0 || focusArcs.has(k);
+    const isStrong = hoverArc === k || selectedArc === k || (focusCross >= 0 && focusArcs.has(k));
+    const alpha = isFocused ? 1 : 0.34;
+
+    // Outer casing for clean bridge separation
+    DM.polyline(ctx, pts, DM.rgba(P.bg, 0.94), tubeW + 5.5);
+
+    // Subtle ink outline in light mode or luminous glow in dark mode
+    if (dark) {
+      DM.polyline(ctx, pts, DM.rgba(col, alpha), isStrong ? tubeW + 1.6 : tubeW, {
+        glow: isStrong ? 14 : 6,
+      });
+    } else {
+      DM.polyline(ctx, pts, DM.rgba(P.ink, 0.22 * alpha), tubeW + 1.8);
+      DM.polyline(ctx, pts, DM.rgba(col, alpha), isStrong ? tubeW + 1.0 : tubeW);
+    }
+
+    // Specular highlight spine on focused arc
+    if (isStrong) {
+      DM.polyline(ctx, pts, DM.rgba('#ffffff', dark ? 0.32 : 0.28), 1.6);
+    }
+  }
+
+  // Draw crossing status rings & subtle residual indicators
+  const crossingHits = [];
+  for (let k = 0; k < sys.eqns.length; k++) {
+    const eq = sys.eqns[k];
+    const [cx, cy] = crossingsScreen[k];
+    const ok = residuals[k] === 0;
+    const isHov = k === hoverCross;
+    crossingHits.push({ x: cx, y: cy, idx: k });
+
+    if (!ok) {
+      DM.ring(ctx, cx, cy, isHov ? 18 : 15, P.bad, isHov ? 2.4 : 1.8, {
+        dash: [4, 3],
+        glow: dark ? 8 : 0,
+      });
+      labelItems.push({
+        key: 'xerr-' + k,
+        x: cx + 15,
+        y: cy - 15,
+        tex: `\\not\\equiv 0`,
+        color: P.bad,
+        size: 11.5,
+      });
+    } else if (isHov) {
+      DM.ring(ctx, cx, cy, 17, P.ok, 2.0, { glow: dark ? 8 : 0 });
+    } else {
+      DM.ring(ctx, cx, cy, 13, DM.rgba(P.ok, dark ? 0.34 : 0.36), 1.15);
+    }
+  }
+
+  // Place & draw arc color coins (with KaTeX residue number inside)
+  const coinHits = [];
+  for (let k = 0; k < sys.arcs.length; k++) {
+    const arc = sys.arcs[k];
+    const col = residueColor(arcColors[k], p, P, app.theme);
+    const [px, py] = placeArcCoin(arc, cam.toScreen, crossingsScreen, placedCoins);
+    placedCoins.push([px, py]);
+    coinHits.push({ x: px, y: py, idx: k });
+
+    const isHov = k === hoverArc || k === selectedArc;
+    const r = isHov ? 13.5 : 11.5;
+    DM.circle(ctx, px, py, r, col, isHov ? 2.4 : 1.8, {
+      fill: P.surface,
+      glow: isHov && dark ? 10 : 0,
+    });
+
+    labelItems.push({
+      key: 'arc-' + k,
+      x: px,
+      y: py,
+      tex: String(arcColors[k]),
+      color: col,
+      size: isHov ? 13.5 : 12.5,
+    });
+  }
+
+  hitCache = {
+    arcs: trimmedScreens,
+    coins: coinHits,
+    crossings: crossingHits,
+    matrixRows: [],
+  };
+
+  // Draw right-side Fox Coloring Matrix panel on desktop
+  if (showMatrix) {
+    const mx = safe.x + diagBox.w + 18;
+    const my = safe.y + 8;
+    const mw = matW;
+
+    // Delicate vertical hairline divider
+    DM.line(ctx, mx - 12, safe.y + 12, mx - 12, safe.y + safe.h - 12, P.hairline, 1);
+
+    // Panel title via KaTeX
+    labelItems.push({
+      key: 'mat-head',
+      x: mx + mw * 0.5,
+      y: my + 12,
+      tex: `M \\in \\mathbb{Z}^{${sys.n}\\times ${sys.n}},\\; 2a - b - c \\equiv 0\\;(\\mathrm{mod}\\;${p})`,
+      color: P.ink2,
+      size: 12.5,
+    });
+
+    // Matrix grid
+    const n = sys.n;
+    const cell = Math.min(31, Math.floor((mw - 68) / Math.max(3, n)));
+    const gridW = n * cell;
+    const gridX = mx + (mw - gridW - 44) * 0.5 + 8;
+    const gridY = my + 54;
+
+    // Bracket lines around M
+    const bh = n * cell + 8;
+    const bx0 = gridX - 5;
+    const bx1 = gridX + gridW + 5;
+    const by0 = gridY - 4;
+    const by1 = gridY + bh - 4;
+    const cap = 6;
+    DM.polyline(ctx, [[bx0 + cap, by0], [bx0, by0], [bx0, by1], [bx0 + cap, by1]], P.hairlineStrong, 1.3);
+    DM.polyline(ctx, [[bx1 - cap, by0], [bx1, by0], [bx1, by1], [bx1 - cap, by1]], P.hairlineStrong, 1.3);
+
+    // Column header swatches (arc color dots)
+    for (let j = 0; j < n; j++) {
+      const cx = gridX + (j + 0.5) * cell;
+      const col = residueColor(arcColors[j], p, P, app.theme);
+      DM.dot(ctx, cx, gridY - 14, j === hoverArc ? 5.2 : 3.8, col);
+    }
+
+    // Matrix rows
+    for (let i = 0; i < n; i++) {
+      const ry = gridY + (i + 0.5) * cell;
+      const isRowHov = i === hoverCross;
+      hitCache.matrixRows.push({ x: gridX - 8, y: gridY + i * cell, w: gridW + 54, h: cell, idx: i });
+
+      if (isRowHov) {
+        ctx.save();
+        ctx.fillStyle = DM.rgba(P.cobalt, dark ? 0.14 : 0.09);
+        ctx.fillRect(gridX - 3, gridY + i * cell + 1, gridW + 6, cell - 2);
+        ctx.restore();
+      }
+
+      for (let j = 0; j < n; j++) {
+        const val = sys.M[i][j];
+        const cx = gridX + (j + 0.5) * cell;
+        if (val === 0) {
+          DM.dot(ctx, cx, ry, 1.3, P.muted);
+        } else {
+          const arcCol = residueColor(arcColors[j], p, P, app.theme);
+          const textCol = val > 0 ? arcCol : P.ink2;
+          DM.label(ctx, val > 0 ? '+' + val : String(val), cx, ry + 0.5, {
+            color: textCol,
+            font: `${val > 0 ? 700 : 500} 12px ui-monospace, SF Mono, Menlo, monospace`,
+          });
+        }
+      }
+
+      // Row residual mod p
+      const res = residuals[i];
+      const resOk = res === 0;
+      DM.label(ctx, resOk ? '0' : String(res), gridX + gridW + 24, ry + 0.5, {
+        color: resOk ? P.ok : P.bad,
+        font: '600 12px ui-monospace, SF Mono, Menlo, monospace',
+      });
+    }
+
+    // Column "mod p" label above residuals
+    DM.label(ctx, `mod ${p}`, gridX + gridW + 24, gridY - 14, {
+      color: P.muted,
+      font: '500 10.5px ui-monospace, SF Mono, Menlo, monospace',
+    });
+
+    // Live crossing equation or determinant invariant summary below matrix
+    const sumY = gridY + n * cell + 28;
+    const firstBroken = residuals.findIndex(r => r !== 0);
+    let eqIdx = hoverCross >= 0 ? hoverCross : (firstBroken >= 0 ? firstBroken : 0);
+    if (hoverCross < 0 && firstBroken < 0 && sys.n > sys.knot.baseCrossings) {
+      let shortestArc = 0;
+      for (let k = 1; k < sys.arcs.length; k++) {
+        if (sys.arcs[k].span < sys.arcs[shortestArc].span) shortestArc = k;
+      }
+      eqIdx = sys.arcs[shortestArc].startCross;
+    }
+    const eq = sys.eqns[eqIdx];
+    if (eq) {
+      const a = arcColors[eq.overArc];
+      const bVal = arcColors[eq.underIn];
+      const cVal = arcColors[eq.underOut];
+      const rVal = residuals[eqIdx];
+      labelItems.push({
+        key: 'mat-eqn',
+        x: mx + mw * 0.5,
+        y: sumY,
+        tex: `X_{${eqIdx + 1}}:\\; 2(${a}) - ${bVal} - ${cVal} \\equiv ${rVal}\\;(\\mathrm{mod}\\;${p})`,
+        color: rVal === 0 ? P.ink : P.bad,
+        size: 13,
+      });
+    }
+
+    labelItems.push({
+      key: 'mat-det',
+      x: mx + mw * 0.5,
+      y: sumY + 30,
+      tex: `|\\det(M')| = ${String(sys.det)},\\quad \\dim_{\\mathbb{F}_{${p}}}\\ker(M) = ${sys.ns.nullity}`,
+      color: P.ink2,
+      size: 12.5,
+    });
+
+    // Residue key strip (0 .. p-1)
+    const stripY = sumY + 66;
+    const step = Math.min(28, (mw - 24) / p);
+    const sx0 = mx + mw * 0.5 - ((p - 1) * step) * 0.5;
+    for (let c = 0; c < p; c++) {
+      const cx = sx0 + c * step;
+      const col = residueColor(c, p, P, app.theme);
+      DM.dot(ctx, cx, stripY, 6.5, col);
+      labelItems.push({
+        key: 'pal-' + c,
+        x: cx,
+        y: stripY + 18,
+        tex: String(c),
+        color: P.ink2,
+        size: 11,
+      });
+    }
+  }
+
+  labelsApi.set(labelItems);
+
+  // Live readout + DM.check verification
+  const divSym = divides ? '\\mid' : '\\nmid';
+  const statusLabel = allOk
+    ? (isNontrivial ? 'nontrivial' : 'trivial only')
+    : `${brokenCount} broken`;
+  app.readout(
+    `<span class="big">${DM.tex(sys.knot.tex)} · ${DM.tex(`\\det = ${String(sys.det)}`)}</span><br>` +
+    `${DM.tex(`p = ${p} ${divSym} ${String(sys.det)}`)}` +
+    `<span style="opacity:.38;margin:0 5px">|</span>` +
+    `${DM.tex(`|\\mathrm{Col}_{${p}}| = ${numCols}`)} ` +
+    `${DM.check(allOk, statusLabel)}`
+  );
+
+  // Legend
+  app.legend([
+    { color: P.ok, label: 'balanced crossing' },
+    { color: P.bad, label: 'unbalanced' },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '014',
+  title: 'Fox p-Coloring & Knot Determinant',
+  hook: 'Assign colors mod p to knot arcs so crossings balance, revealing the knot determinant.',
+  date: '2026-12-01',
+  defaultTheme: 'dark',
+  hint: 'tap an arc to cycle color',
+  controls: [
+    {
+      type: 'segmented',
+      id: 'knot',
+      label: 'Knot',
+      value: '3_1',
+      options: [
+        { value: '3_1', label: DM.tex('3_1') },
+        { value: '4_1', label: DM.tex('4_1') },
+        { value: '5_1', label: DM.tex('5_1') },
+        { value: '6_1', label: DM.tex('6_1') },
+      ],
+    },
+    {
+      type: 'slider',
+      id: 'pIdx',
+      label: DM.tex('p'),
+      min: 0,
+      max: 3,
+      step: 1,
+      value: 0,
+      format: v => DM.tex(String(PRIMES[Math.round(v)])),
+    },
+    {
+      type: 'toggle',
+      id: 'r2',
+      label: 'R-move',
+      value: false,
+      onChange: (val, a) => {
+        const from = rMoveT;
+        const to = val ? 1 : 0;
+        a.tween(480, u => { rMoveT = DM.lerp(from, to, u); }, { key: 'r2' });
+      },
+    },
+    {
+      type: 'button',
+      id: 'solve',
+      label: 'Solve',
+      primary: true,
+      onClick: a => {
+        const p = PRIMES[Math.round(a.get('pIdx'))];
+        const sys = buildFoxSystem(a.get('knot'), rMoveT, p);
+        solveCount++;
+        arcColors = canonicalColoring(sys, p, solveCount);
+      },
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Trefoil $3_1$ ($\\det = 3$): colors $0, 1, 2$ satisfy $2a \\equiv b + c \\pmod{3}$ at every crossing.'),
+      enter: a => {
+        rMoveT = 0;
+        a.set('r2', false, { silent: true });
+        a.set('knot', '3_1', { silent: true });
+        a.set('pIdx', 0, { silent: true });
+        lastKnotId = null;
+      },
+    },
+    {
+      text: DM.texify('Try $p = 5$: since $5 \\nmid 3$, only monochrome colorings satisfy every crossing mod $5$.'),
+      enter: a => {
+        rMoveT = 0;
+        a.set('r2', false, { silent: true });
+        a.set('knot', '3_1', { silent: true });
+        a.set('pIdx', 1, { silent: true });
+        lastKnotId = null;
+        a.pulse('pIdx');
+      },
+    },
+    {
+      text: DM.texify('Figure-eight $4_1$ has $\\det = 5$, unlocking nontrivial $5$-colorings across its four arcs.'),
+      enter: a => {
+        rMoveT = 0;
+        a.set('r2', false, { silent: true });
+        a.set('knot', '4_1', { silent: true });
+        a.set('pIdx', 1, { silent: true });
+        lastKnotId = null;
+        a.pulse('knot');
+      },
+    },
+    {
+      text: DM.texify('A Reidemeister II poke forces middle color $2a - b \\pmod{5}$, keeping $\\det = 5$ invariant.'),
+      enter: a => {
+        a.set('knot', '4_1', { silent: true });
+        a.set('pIdx', 1, { silent: true });
+        if (lastKnotId !== '4_1' || lastP !== 5) {
+          rMoveT = 0;
+          lastKnotId = null;
+        }
+        a.set('r2', true);
+        a.pulse('r2');
+      },
+    },
+  ],
+  math: DM.texify(
+    `<p><b>Ralph Fox (1961)</b> defined a $p$-coloring of a knot diagram $D$ by assigning residues in $\\mathbb{Z}/p\\mathbb{Z}$ to its arcs so that $2a \\equiv b + c \\pmod{p}$ at every crossing, where $a$ is the over-arc and $b, c$ are the under-arcs.</p>` +
+    `<p>Each crossing contributes one row to the $n \\times n$ coloring matrix $M$. Deleting any row and column gives a minor $M'$ with $|\\det(M')| = \\det(K) = |\\Delta_K(-1)|$. Nontrivial colorings exist over $\\mathbb{F}_p$ iff $p \\mid \\det(K)$, counting homomorphisms $\\pi_1(S^3 \\setminus K) \\to D_{2p}$ invariant under Reidemeister moves.</p>`
+  ),
+  setup: a => {
+    labelsApi = DM.texLabels(a);
+  },
+  draw,
+});
+
+function hitTestPoint(p) {
+  for (const r of hitCache.matrixRows) {
+    if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) {
+      return { kind: 'cross', idx: r.idx };
+    }
+  }
+  for (const c of hitCache.crossings) {
+    if (Math.hypot(p.x - c.x, p.y - c.y) <= 18) {
+      return { kind: 'cross', idx: c.idx };
+    }
+  }
+  for (const cn of hitCache.coins) {
+    if (Math.hypot(p.x - cn.x, p.y - cn.y) <= 20) {
+      return { kind: 'arc', idx: cn.idx };
+    }
+  }
+  let bestArc = -1;
+  let bestD = 20;
+  hitCache.arcs.forEach((pts, idx) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const ax = pts[i][0], ay = pts[i][1];
+      const bx = pts[i + 1][0], by = pts[i + 1][1];
+      const dx = bx - ax, dy = by - ay;
+      const len2 = dx * dx + dy * dy;
+      const u = len2 > 1e-6 ? DM.clamp(((p.x - ax) * dx + (p.y - ay) * dy) / len2, 0, 1) : 0;
+      const d = Math.hypot(p.x - (ax + u * dx), p.y - (ay + u * dy));
+      if (d < bestD) { bestD = d; bestArc = idx; }
+    }
+  });
+  if (bestArc >= 0) return { kind: 'arc', idx: bestArc };
+  return null;
+}
+
+app.pointer({
+  hover: p => {
+    const h = hitTestPoint(p);
+    const nextArc = h && h.kind === 'arc' ? h.idx : -1;
+    const nextCross = h && h.kind === 'cross' ? h.idx : -1;
+    if (nextArc !== hoverArc || nextCross !== hoverCross) {
+      hoverArc = nextArc;
+      hoverCross = nextCross;
+      app.cursor(h ? 'pointer' : '');
+      app.redraw();
+    }
+  },
+  leave: () => {
+    if (hoverArc !== -1 || hoverCross !== -1) {
+      hoverArc = -1;
+      hoverCross = -1;
+      app.cursor('');
+      app.redraw();
+    }
+  },
+  tap: p => {
+    const h = hitTestPoint(p);
+    if (h && h.kind === 'arc') {
+      const prime = PRIMES[Math.round(app.get('pIdx'))];
+      if (h.idx >= 0 && h.idx < arcColors.length) {
+        arcColors[h.idx] = (arcColors[h.idx] + 1) % prime;
+        selectedArc = h.idx;
+      }
+    } else if (h && h.kind === 'cross') {
+      hoverCross = hoverCross === h.idx ? -1 : h.idx;
+    } else {
+      selectedArc = -1;
+    }
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('exact knot determinants match 3, 5, 5, 9 before and after Reidemeister II', () => {
+  const expected = [
+    ['3_1', 3n, 3],
+    ['4_1', 5n, 4],
+    ['5_1', 5n, 5],
+    ['6_1', 9n, 6],
+  ];
+  for (const [id, detVal, baseN] of expected) {
+    const s0 = buildFoxSystem(id, 0, 3);
+    if (s0.n !== baseN) return `${id} crossing count ${s0.n} != ${baseN}`;
+    if (s0.det !== detVal) return `${id} det ${s0.det} != ${detVal}`;
+    const s1 = buildFoxSystem(id, 1, 3);
+    if (s1.n !== baseN + 2) return `${id}+R2 crossing count ${s1.n} != ${baseN + 2}`;
+    if (s1.det !== detVal) return `${id}+R2 det ${s1.det} != ${detVal}`;
+  }
+  return true;
+});
+
+DM.test('F_p nullity is R2-invariant and nontrivial iff p divides det(K)', () => {
+  for (const id of ['3_1', '4_1', '5_1', '6_1']) {
+    for (const p of PRIMES) {
+      const s0 = buildFoxSystem(id, 0, p);
+      const s1 = buildFoxSystem(id, 1, p);
+      if (s0.ns.nullity !== s1.ns.nullity) {
+        return `nullity changed under R2 for ${id} mod ${p}: ${s0.ns.nullity} vs ${s1.ns.nullity}`;
+      }
+      const divides = s0.det % BigInt(p) === 0n;
+      const hasNontrivial = s0.ns.nullity >= 2;
+      if (divides !== hasNontrivial) {
+        return `divisibility mismatch for ${id} mod ${p}: divides=${divides}, nullity=${s0.ns.nullity}`;
+      }
+      const col = canonicalColoring(s0, p, 0);
+      if (crossingResiduals(s0, col, p).some(r => r !== 0)) {
+        return `canonical coloring invalid for ${id} mod ${p}`;
+      }
+    }
+  }
+  return true;
+});
+</script>
+</body>
+</html>
