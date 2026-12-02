@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Markov Triples &amp; the Cohn Tree · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-exact.js"></script>
+<script src="../atelier/math-complex.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: Markov triples, Cohn SL2(Z) tree & S_{1,1} ---------- */
+
+const mat2 = DM.ex.mat2;
+const cx = DM.cx;
+
+// Root commutator generators of [PSL2(Z), PSL2(Z)] pairing the ideal square Q = {1, i, -1, -i}
+const GEN_A = mat2.of(2n, 1n, 1n, 1n);     // pairs (-1, 0) -> (1, inf); tr = 3
+const GEN_B = mat2.of(2n, -1n, -1n, 1n);   // pairs (0, 1) -> (-1, inf); tr = 3
+const GEN_AB = mat2.mul(GEN_A, GEN_B);     // [[3, -1], [1, 0]]; tr = 3, [A,B] = [[-1,-6],[0,-1]]
+
+const GEN_A_INV = mat2.inv(GEN_A);
+const GEN_B_INV = mat2.inv(GEN_B);
+
+function matTrace(M) {
+  return M[0] + M[3];
+}
+
+function matCommutator(A, B) {
+  return mat2.mul(mat2.mul(A, B), mat2.mul(mat2.inv(A), mat2.inv(B)));
+}
+
+function isMarkovExact(x, y, z) {
+  return x * x + y * y + z * z === 3n * x * y * z;
+}
+
+function makeNode(id, depth, parentId, branchKind, M1, M2, isFib, isPell) {
+  const M3 = mat2.mul(M1, M2);
+  const x = matTrace(M1) / 3n;
+  const y = matTrace(M2) / 3n;
+  const z = matTrace(M3) / 3n;
+  return {
+    id,
+    depth,
+    parentId,
+    branchKind,
+    triple: [x, y, z],
+    mats: [M1, M2, M3],
+    isFib,
+    isPell,
+    children: [],
+  };
+}
+
+function buildCohnTree(maxDepth, expandedSet) {
+  const root = makeNode('root', 0, null, 'root', GEN_A, GEN_B, true, true);
+  const byId = new Map([[root.id, root]]);
+
+  function expand(node) {
+    const canExpand = node.depth < maxDepth || (expandedSet && expandedSet.has(node.id) && node.depth < 7);
+    if (!canExpand) return;
+    const [M1, M2, M3] = node.mats;
+    if (node.depth === 0) {
+      // (1,1,1) -> unique branch (1,1,2)
+      const c = makeNode('0', 1, node.id, 'trunk', M1, M3, true, true);
+      node.children.push(c);
+      byId.set(c.id, c);
+      expand(c);
+      return;
+    }
+    if (node.depth === 1) {
+      // (1,1,2) -> unique branch (1,2,5)
+      const c = makeNode('00', 2, node.id, 'trunk', M1, M3, true, true);
+      node.children.push(c);
+      byId.set(c.id, c);
+      expand(c);
+      return;
+    }
+    // From (1,2,5) onward, x < y < z so left (keep x) and right (keep y) are distinct
+    const cL = makeNode(
+      node.id + 'L',
+      node.depth + 1,
+      node.id,
+      'L',
+      M1,
+      M3,
+      node.isFib,
+      false
+    );
+    const cR = makeNode(
+      node.id + 'R',
+      node.depth + 1,
+      node.id,
+      'R',
+      M2,
+      M3,
+      false,
+      node.id === '00' || (node.isPell && node.mats[1][0] + node.mats[1][3] === 6n)
+    );
+    // Notice on Pell spine: (1,2,5) -> R gives (2,5,29) where M1 has tr/3 = 2;
+    // from (2,5,29) onward, keeping M1 (tr/3 = 2) is the L-child: (2,29,169), (2,169,985)...
+    cR.isPell = (node.id === '00');
+    cL.isPell = (node.isPell && node.id !== '00' && node.triple[0] === 2n);
+
+    node.children.push(cL, cR);
+    byId.set(cL.id, cL);
+    byId.set(cR.id, cR);
+    expand(cL);
+    expand(cR);
+  }
+
+  expand(root);
+  return { root, byId };
+}
+
+function toMobiusC(M) {
+  return [
+    [Number(M[0]), 0],
+    [Number(M[1]), 0],
+    [Number(M[2]), 0],
+    [Number(M[3]), 0],
+  ];
+}
+
+// Convert real SL2(Z) matrix M acting on H^2 into Poincare disk D coordinates via Cayley transform
+function matToDiskMobius(M) {
+  // C = [[1, -i], [1, i]] maps H -> D; C^-1 = [[i, i], [-1, 1]] / (2i) -> use mob directly via C * M * C^-1
+  const a = Number(M[0]), b = Number(M[1]), c = Number(M[2]), d = Number(M[3]);
+  // Directly compute C * M * C_inv where C = [[1, -i], [1, i]] and C_inv ~ [[i, i], [-1, 1]]
+  // (a - id + ic + b) etc., normalized automatically by DM.mob.of
+  const C = [[1, 0], [0, -1], [1, 0], [0, 1]];
+  const Cinv = [[0, 1], [0, 1], [-1, 0], [1, 0]];
+  return DM.mob.mul(C, DM.mob.mul(toMobiusC([a, b, c, d]), Cinv));
+}
+
+const DISK_A = matToDiskMobius(GEN_A);
+const DISK_A_INV = matToDiskMobius(GEN_A_INV);
+const DISK_B = matToDiskMobius(GEN_B);
+const DISK_B_INV = matToDiskMobius(GEN_B_INV);
+
+// Fold any point w in Poincare disk D into the ideal square fundamental domain Q = {1, i, -1, -i}
+// using the 4 orthogonal boundary circles centered at (+-1, +-1) with radius 1.
+function foldToSquare(w0) {
+  let w = [w0[0], w0[1]];
+  let word = '';
+  const EPS = 1e-11;
+  for (let step = 0; step < 80; step++) {
+    const x = w[0], y = w[1];
+    // H(A): beyond (i, -1), center (-1, 1)
+    if ((x + 1) * (x + 1) + (y - 1) * (y - 1) < 1 - EPS) {
+      w = DM.mob.apply(DISK_A, w);
+      word += 'A';
+      continue;
+    }
+    // H(A^-1): beyond (-i, 1), center (1, -1)
+    if ((x - 1) * (x - 1) + (y + 1) * (y + 1) < 1 - EPS) {
+      w = DM.mob.apply(DISK_A_INV, w);
+      word += 'a';
+      continue;
+    }
+    // H(B): beyond (-1, -i), center (-1, -1)
+    if ((x + 1) * (x + 1) + (y + 1) * (y + 1) < 1 - EPS) {
+      w = DM.mob.apply(DISK_B, w);
+      word += 'B';
+      continue;
+    }
+    // H(B^-1): beyond (1, i), center (1, 1)
+    if ((x - 1) * (x - 1) + (y - 1) * (y - 1) < 1 - EPS) {
+      w = DM.mob.apply(DISK_B_INV, w);
+      word += 'b';
+      continue;
+    }
+    break;
+  }
+  return { w, word };
+}
+
+// Compute exact attracting/repelling fixed points on R and unit-speed geodesic z(s), s in [0, 1]
+function axisInfo(M) {
+  const a = Number(M[0]), b = Number(M[1]), c = Number(M[2]), d = Number(M[3]);
+  const tr = a + d;
+  const disc = Math.sqrt(Math.max(0, tr * tr - 4));
+  const zp = (a - d + disc) / (2 * c);
+  const zm = (a - d - disc) / (2 * c);
+  const ell = 2 * Math.acosh(Math.abs(tr) / 2);
+  const sgn = c >= 0 ? 1 : -1;
+
+  function pointAt(s) {
+    // u(s) = sgn * i * exp(ell * s)
+    const r = Math.exp(ell * s);
+    const u = [0, sgn * r];
+    // z = (zp * u + zm) / (u + 1)
+    const num = cx.add(cx.scale(u, zp), [zm, 0]);
+    const den = cx.add(u, [1, 0]);
+    const z = cx.div(num, den);
+    return DM.hyp.toDisk(z);
+  }
+
+  return {
+    zp,
+    zm,
+    wp: DM.hyp.toDisk([zp, 0]),
+    wm: DM.hyp.toDisk([zm, 0]),
+    ell,
+    pointAt,
+  };
+}
+
+// Sample 1 full closed period along axis of M, folded cleanly into Q with exact boundary splits
+function foldedGeodesicSegments(M, maxSamples = 420) {
+  const info = axisInfo(M);
+  const nSamples = Math.min(maxSamples, Math.max(96, Math.round(info.ell * 28)));
+  const raw = [];
+  for (let i = 0; i <= nSamples; i++) {
+    const s = i / nSamples;
+    const w = info.pointAt(s);
+    const f = foldToSquare(w);
+    raw.push({ s, w: f.w, word: f.word });
+  }
+
+  const segs = [];
+  let cur = [raw[0].w];
+  for (let i = 0; i < raw.length - 1; i++) {
+    const p0 = raw[i];
+    const p1 = raw[i + 1];
+    if (p0.word === p1.word && cx.abs(cx.sub(p0.w, p1.w)) < 0.35) {
+      cur.push(p1.w);
+    } else {
+      // Bisect crossing parameter s in [p0.s, p1.s] so endpoints sit flush on Q boundary
+      let lo = p0.s, hi = p1.s;
+      let wLo = p0.w, wHi = p1.w;
+      for (let k = 0; k < 10; k++) {
+        const mid = 0.5 * (lo + hi);
+        const fm = foldToSquare(info.pointAt(mid));
+        if (fm.word === p0.word) { lo = mid; wLo = fm.w; }
+        else { hi = mid; wHi = fm.w; }
+      }
+      cur.push(wLo);
+      if (cur.length >= 2) segs.push(cur);
+      cur = [wHi, p1.w];
+    }
+  }
+  if (cur.length >= 2) segs.push(cur);
+  return { info, segs };
+}
+
+// Precompute <A, B> tessellation tiles of ideal square Q up to word length 3
+function buildDiskTiles(maxLen = 3) {
+  const gens = [
+    { key: 'A', inv: 'a', m: DISK_A },
+    { key: 'a', inv: 'A', m: DISK_A_INV },
+    { key: 'B', inv: 'b', m: DISK_B },
+    { key: 'b', inv: 'B', m: DISK_B_INV },
+  ];
+  const corners = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const queue = [{ word: '', lastInv: '', m: DM.mob.id(), depth: 0 }];
+  const tiles = [];
+  let head = 0;
+  while (head < queue.length) {
+    const item = queue[head++];
+    tiles.push({
+      depth: item.depth,
+      verts: corners.map(c => DM.mob.apply(item.m, c)),
+    });
+    if (item.depth < maxLen) {
+      for (const g of gens) {
+        if (g.key === item.lastInv) continue;
+        queue.push({
+          word: item.word + g.key,
+          lastInv: g.inv,
+          m: DM.mob.mul(item.m, g.m),
+          depth: item.depth + 1,
+        });
+      }
+    }
+  }
+  return tiles;
+}
+
+const DISK_TILES = buildDiskTiles(3);
+
+/* ---------- state ---------- */
+
+let expandedIds = new Set();
+let selectedId = 'root';
+let treeNodesPos = []; // [{ node, x, y, r }]
+let labels = null;
+let tracerS = 0.18;
+let lastTreeSig = '';
+let cachedGeoKey = '';
+let cachedGeo = null;
+
+function getGeo(node) {
+  const key = node.id + ':' + node.triple[2].toString();
+  if (key !== cachedGeoKey) {
+    cachedGeoKey = key;
+    cachedGeo = foldedGeodesicSegments(node.mats[2]);
+  }
+  return cachedGeo;
+}
+
+function getTreeData(depth) {
+  return buildCohnTree(depth, expandedIds);
+}
+
+function layoutTree(root, pane) {
+  const leaves = [];
+  function collectLeaves(n) {
+    if (!n.children.length) { leaves.push(n); return; }
+    for (const c of n.children) collectLeaves(c);
+  }
+  collectLeaves(root);
+
+  const uMap = new Map();
+  const leafCount = Math.max(1, leaves.length);
+  leaves.forEach((n, idx) => {
+    uMap.set(n.id, leafCount === 1 ? 0.5 : idx / (leafCount - 1));
+  });
+
+  let maxD = 0;
+  function assignU(n) {
+    if (n.depth > maxD) maxD = n.depth;
+    if (!n.children.length) return uMap.get(n.id);
+    const sum = n.children.reduce((acc, c) => acc + assignU(c), 0);
+    const u = sum / n.children.length;
+    uMap.set(n.id, u);
+    return u;
+  }
+  assignU(root);
+
+  const padX = Math.max(24, Math.min(44, pane.w * 0.08));
+  const padTop = 46;
+  const padBot = 36;
+  const spanW = Math.max(40, pane.w - 2 * padX);
+  const spanH = Math.max(60, pane.h - padTop - padBot);
+  const denomD = Math.max(1, maxD);
+
+  const minLeafGap = leafCount > 1 ? spanW / (leafCount - 1) : spanW;
+  const baseR = DM.clamp(Math.min(minLeafGap * 0.36, spanH / (denomD * 2.8), 18), 9.5, 18);
+
+  const positions = [];
+  function place(n) {
+    const u = uMap.get(n.id);
+    const x = pane.x + padX + u * spanW;
+    const y = pane.y + padTop + (n.depth / denomD) * spanH;
+    const r = n.depth <= 2 ? Math.min(18, baseR + 2) : baseR;
+    positions.push({ node: n, x, y, r });
+    for (const c of n.children) place(c);
+  }
+  place(root);
+  return positions;
+}
+
+function getAncestrySet(byId, id) {
+  const s = new Set();
+  let cur = byId.get(id);
+  while (cur) {
+    s.add(cur.id);
+    cur = cur.parentId ? byId.get(cur.parentId) : null;
+  }
+  return s;
+}
+
+function pickSpineTarget(byId, spine) {
+  let best = null;
+  for (const n of byId.values()) {
+    if (spine === 'fib' && n.isFib) {
+      if (!best || n.depth > best.depth) best = n;
+    } else if (spine === 'pell' && n.isPell) {
+      if (!best || n.depth > best.depth) best = n;
+    }
+  }
+  return best ? best.id : 'root';
+}
+
+/* ---------- draw ---------- */
+
+function drawPaneBox(ctx, pane, P, isDark) {
+  DM.polygon(
+    ctx,
+    [
+      [pane.x + 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + pane.h - 2],
+      [pane.x + 2, pane.y + pane.h - 2],
+    ],
+    DM.rgba(P.surface, isDark ? 0.34 : 0.54),
+    P.hairline,
+    1
+  );
+}
+
+function drawDiskGeodesic(ctx, cam, z1, z2, color, width, opts = {}) {
+  const g = DM.hyp.diskGeodesic(z1, z2);
+  if (g.kind === 'line') {
+    const [x1, y1] = cam.toScreen(g.p1[0], g.p1[1]);
+    const [x2, y2] = cam.toScreen(g.p2[0], g.p2[1]);
+    DM.line(ctx, x1, y1, x2, y2, color, width, opts);
+    return;
+  }
+  // Sample circular arc smoothly in screen coordinates (screen y is inverted vs world y)
+  const steps = opts.steps || 26;
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const a = g.a1 + (g.a2 - g.a1) * t;
+    const wx = g.cx + g.r * Math.cos(a);
+    const wy = g.cy + g.r * Math.sin(a);
+    pts.push(cam.toScreen(wx, wy));
+  }
+  DM.polyline(ctx, pts, color, width, opts);
+}
+
+function drawChevronAt(ctx, p0, p1, color, size = 4.6) {
+  const ang = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
+  const mx = 0.5 * (p0[0] + p1[0]), my = 0.5 * (p0[1] + p1[1]);
+  ctx.save();
+  ctx.translate(mx, my);
+  ctx.rotate(ang);
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.75, -size * 0.65);
+  ctx.lineTo(size * 0.65, 0);
+  ctx.lineTo(-size * 0.75, size * 0.65);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.65;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.restore();
+}
+
+function formatNodeNum(z) {
+  const s = z.toString();
+  if (s.length <= 5) return s;
+  if (s.length <= 7) return (Number(z) / 1000).toFixed(0) + 'k';
+  return s.slice(0, 3) + '…';
+}
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+
+  const treePane = app.pane('tree');
+  const torPane = app.pane('torus');
+  if (!treePane || !torPane) return;
+
+  drawPaneBox(ctx, treePane, P, isDark);
+  drawPaneBox(ctx, torPane, P, isDark);
+
+  const depth = Math.round(app.get('depth'));
+  const spine = app.get('spine');
+  const showTiling = app.get('tiling');
+
+  const { root, byId } = getTreeData(depth);
+  if (!byId.has(selectedId)) selectedId = 'root';
+  const selNode = byId.get(selectedId);
+  const ancestry = getAncestrySet(byId, selectedId);
+
+  const posList = layoutTree(root, treePane);
+  treeNodesPos = posList;
+  const posMap = new Map(posList.map(p => [p.node.id, p]));
+
+  const texItems = [];
+
+  /* ---- Left Pane: Markov-Cohn Binary Tree ---- */
+  app.clip(treePane, () => {
+    // Draw edges first
+    for (const item of posList) {
+      const n = item.node;
+      for (const ch of n.children) {
+        const chPos = posMap.get(ch.id);
+        if (!chPos) continue;
+        const onActive = ancestry.has(n.id) && ancestry.has(ch.id);
+        const onFib = ch.isFib && (spine === 'fib' || spine === 'all');
+        const onPell = ch.isPell && (spine === 'pell' || spine === 'all');
+
+        let col = P.hairlineStrong;
+        let w = 1.25;
+        if (onActive) {
+          col = P.cobalt;
+          w = 2.5;
+        } else if (spine === 'fib' && ch.isFib) {
+          col = P.ochre;
+          w = 2.3;
+        } else if (spine === 'pell' && ch.isPell) {
+          col = P.verdigris;
+          w = 2.3;
+        } else if (onFib) {
+          col = DM.rgba(P.ochre, isDark ? 0.65 : 0.58);
+          w = 1.65;
+        } else if (onPell) {
+          col = DM.rgba(P.verdigris, isDark ? 0.65 : 0.58);
+          w = 1.65;
+        }
+
+        const midY = 0.5 * (item.y + chPos.y);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(item.x, item.y);
+        ctx.bezierCurveTo(item.x, midY, chPos.x, midY, chPos.x, chPos.y);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = w;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Draw nodes
+    for (const item of posList) {
+      const n = item.node;
+      const isSel = n.id === selectedId;
+      const onPath = ancestry.has(n.id);
+      const isFibNode = n.isFib && spine === 'fib';
+      const isPellNode = n.isPell && spine === 'pell';
+
+      let fill = P.surface;
+      let stroke = P.hairlineStrong;
+      let textCol = P.ink;
+      let sw = 1.25;
+
+      if (isSel) {
+        fill = P.vermilion;
+        stroke = P.surface;
+        textCol = isDark ? P.bg : '#fbf8f2';
+        sw = 2.0;
+      } else if (onPath) {
+        fill = DM.mix(P.surface, P.cobalt, isDark ? 0.28 : 0.14);
+        fill = `rgb(${fill[0]},${fill[1]},${fill[2]})`;
+        stroke = P.cobalt;
+        textCol = P.cobalt;
+        sw = 1.6;
+      } else if (isFibNode) {
+        stroke = P.ochre;
+        textCol = P.ochre;
+        sw = 1.6;
+      } else if (isPellNode) {
+        stroke = P.verdigris;
+        textCol = P.verdigris;
+        sw = 1.6;
+      }
+
+      if (isSel) {
+        DM.ring(ctx, item.x, item.y, item.r + 4.5, DM.rgba(P.vermilion, 0.35), 1.5);
+      }
+
+      DM.circle(ctx, item.x, item.y, item.r, stroke, sw, {
+        fill,
+        glow: isSel && isDark ? 10 : 0,
+      });
+
+      const txt = formatNodeNum(n.triple[2]);
+      const fSize = txt.length >= 4 ? 9.5 : txt.length >= 3 ? 10.5 : 11.5;
+      DM.label(ctx, txt, item.x, item.y + 0.5, {
+        font: `${isSel ? 700 : 600} ${fSize}px ui-monospace, Menlo, monospace`,
+        color: textCol,
+      });
+    }
+
+    // Show full triple label cleanly in the open top-right corner of the tree pane
+    if (selNode) {
+      const [tx, ty, tz] = selNode.triple;
+      texItems.push({
+        key: 'selTriple',
+        x: treePane.x + treePane.w - 14,
+        y: treePane.y + 17,
+        align: 'right',
+        tex: `(${tx},\\, ${ty},\\, ${tz})`,
+        color: P.vermilion,
+        size: 12,
+      });
+    }
+  });
+
+  /* ---- Right Pane: Modular Punctured Torus S_{1,1} in Poincare Disk D ---- */
+  const matrixFooterH = Math.max(46, Math.min(58, torPane.h * 0.22));
+  const diskArea = {
+    x: torPane.x + 10,
+    y: torPane.y + 26,
+    w: Math.max(40, torPane.w - 20),
+    h: Math.max(40, torPane.h - 26 - matrixFooterH),
+  };
+  const diskRadius = Math.max(28, Math.min(diskArea.w, diskArea.h) * 0.46);
+  const diskCx = diskArea.x + diskArea.w * 0.5;
+  const diskCy = diskArea.y + diskArea.h * 0.5;
+  const diskCam = DM.camera(
+    { x: diskCx - diskRadius, y: diskCy - diskRadius, w: 2 * diskRadius, h: 2 * diskRadius },
+    { xmin: -1, xmax: 1, ymin: -1, ymax: 1 }
+  );
+
+  const geo = getGeo(selNode);
+
+  app.clip(torPane, () => {
+    // Disk ground & boundary circle
+    DM.circle(ctx, diskCx, diskCy, diskRadius, P.hairlineStrong, 1.35, {
+      fill: isDark ? DM.rgba(P.bg, 0.72) : DM.rgba(P.bgAlt, 0.45),
+    });
+
+    // Clip interior of Poincare disk D
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(diskCx, diskCy, diskRadius - 0.5, 0, Math.PI * 2);
+    ctx.clip();
+
+    // 1. Optional <A, B> tessellation of ideal squares around Q
+    if (showTiling) {
+      for (const tile of DISK_TILES) {
+        if (tile.depth === 0) continue;
+        const alpha = tile.depth === 1 ? (isDark ? 0.24 : 0.20)
+                    : tile.depth === 2 ? (isDark ? 0.14 : 0.12)
+                    : (isDark ? 0.08 : 0.07);
+        const col = DM.rgba(P.ink, alpha);
+        const v = tile.verts;
+        for (let k = 0; k < 4; k++) {
+          drawDiskGeodesic(ctx, diskCam, v[k], v[(k + 1) % 4], col, 0.85, { steps: 14 });
+        }
+      }
+    }
+
+    // 2. Central fundamental domain Q = {1, i, -1, -i} fill
+    // Build exact closed path of the 4 orthogonal quarter-circle arcs in D
+    const qVerts = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+    ctx.save();
+    ctx.beginPath();
+    const [qStartX, qStartY] = diskCam.toScreen(1, 0);
+    ctx.moveTo(qStartX, qStartY);
+    for (let k = 0; k < 4; k++) {
+      const g = DM.hyp.diskGeodesic(qVerts[k], qVerts[(k + 1) % 4]);
+      if (g.kind === 'arc') {
+        for (let i = 1; i <= 20; i++) {
+          const a = g.a1 + (g.a2 - g.a1) * (i / 20);
+          const [sx, sy] = diskCam.toScreen(g.cx + g.r * Math.cos(a), g.cy + g.r * Math.sin(a));
+          ctx.lineTo(sx, sy);
+        }
+      }
+    }
+    ctx.closePath();
+    ctx.fillStyle = DM.rgba(P.cobalt, isDark ? 0.09 : 0.055);
+    ctx.fill();
+    ctx.restore();
+
+    // Subtle Farey diagonals inside Q
+    drawDiskGeodesic(ctx, diskCam, [-1, 0], [1, 0], DM.rgba(P.ink, 0.12), 0.8, { dash: [3, 4], steps: 12 });
+    drawDiskGeodesic(ctx, diskCam, [0, -1], [0, 1], DM.rgba(P.ink, 0.12), 0.8, { dash: [3, 4], steps: 12 });
+
+    // Paired edges of Q:
+    // A pairs (i, -1) <-> (-i, 1) (cobalt)
+    // B pairs (-1, -i) <-> (1, i) (verdigris)
+    const aCol = DM.rgba(P.cobalt, isDark ? 0.78 : 0.72);
+    const bCol = DM.rgba(P.verdigris, isDark ? 0.78 : 0.72);
+    drawDiskGeodesic(ctx, diskCam, [0, 1], [-1, 0], aCol, 1.55);
+    drawDiskGeodesic(ctx, diskCam, [0, -1], [1, 0], aCol, 1.55);
+    drawDiskGeodesic(ctx, diskCam, [-1, 0], [0, -1], bCol, 1.55);
+    drawDiskGeodesic(ctx, diskCam, [1, 0], [0, 1], bCol, 1.55);
+
+    // 3. Faint full hyperbolic axis of M_3 across D (connecting repelling & attracting endpoints on dD)
+    drawDiskGeodesic(
+      ctx,
+      diskCam,
+      geo.info.wm,
+      geo.info.wp,
+      DM.rgba(P.vermilion, isDark ? 0.30 : 0.24),
+      1.15,
+      { dash: [4, 4], steps: 36 }
+    );
+
+    // 4. Folded simple closed geodesic of M_3 inside Q
+    const strokeW = DM.clamp(2.6 - 0.15 * selNode.depth, 1.5, 2.6);
+    for (const seg of geo.segs) {
+      const sPts = seg.map(([wx, wy]) => diskCam.toScreen(wx, wy));
+      DM.polyline(ctx, sPts, P.vermilion, strokeW, {
+        glow: isDark ? 6 : 0,
+      });
+      if (sPts.length >= 6) {
+        const mid = Math.floor(sPts.length / 2);
+        drawChevronAt(ctx, sPts[mid - 1], sPts[mid + 1], P.vermilion, 4.2);
+      }
+    }
+
+    // Moving hyperbolic tracer bead at parameter tracerS in [0, 1)
+    const beadW = foldToSquare(geo.info.pointAt(tracerS)).w;
+    const [bx, by] = diskCam.toScreen(beadW[0], beadW[1]);
+    DM.dot(ctx, bx, by, 4.4, P.ochre, {
+      stroke: P.surface,
+      strokeWidth: 1.4,
+      glow: isDark ? 8 : 0,
+    });
+
+    ctx.restore(); // end Poincare disk clip
+
+    // Redraw crisp disk rim + axis boundary fixed points + 4 cusp puncture vertices
+    DM.ring(ctx, diskCx, diskCy, diskRadius, P.hairlineStrong, 1.35);
+
+    for (const endW of [geo.info.wm, geo.info.wp]) {
+      const [ex, ey] = diskCam.toScreen(endW[0], endW[1]);
+      DM.dot(ctx, ex, ey, 3.2, P.vermilion, { stroke: P.surface, strokeWidth: 1.1 });
+    }
+
+    for (const [vx, vy] of qVerts) {
+      const [px, py] = diskCam.toScreen(vx, vy);
+      DM.circle(ctx, px, py, 3.6, P.vermilion, 1.35, { fill: P.bg });
+    }
+
+    // Bottom KaTeX matrix & trace readout inside right pane
+    const M3 = selNode.mats[2];
+    const [x, y, z] = selNode.triple;
+    const matTex = `M_3 = \\begin{pmatrix} ${M3[0]} & ${M3[1]} \\\\ ${M3[2]} & ${M3[3]} \\end{pmatrix},\\quad \\frac{\\operatorname{tr}(M_3)}{3} = ${z}`;
+    texItems.push({
+      key: 'mat3',
+      x: torPane.x + torPane.w * 0.5,
+      y: torPane.y + torPane.h - matrixFooterH * 0.48,
+      tex: matTex,
+      color: P.ink,
+      size: M3[0].toString().length > 4 ? 11 : 12.5,
+    });
+  });
+
+  if (labels) labels.set(texItems);
+
+  // Live readout & DM.check invariants
+  const [x, y, z] = selNode.triple;
+  const M1 = selNode.mats[0], M2 = selNode.mats[1], M3 = selNode.mats[2];
+  const markovOk = isMarkovExact(x, y, z);
+  const trOk = matTrace(M3) === 3n * z && matTrace(M1) === 3n * x && matTrace(M2) === 3n * y;
+  const commOk = matTrace(matCommutator(M1, M2)) === -2n;
+  const len = geo.info.ell;
+
+  app.readout(
+    `<span class="big">${DM.tex(`(${x},\\, ${y},\\, ${z})`)}</span> &nbsp; ${DM.check(markovOk, DM.tex('x^2+y^2+z^2=3xyz'))}<br>` +
+    `${DM.tex(`\\ell = ${DM.fmt(len, 3)}`)} &nbsp; ${DM.check(trOk && commOk, DM.tex('\\operatorname{tr}[M_1,M_2]=-2'))}`
+  );
+
+  app.legend([
+    { color: P.vermilion, label: `${DM.tex('M_3')} geodesic`, line: true },
+    { color: P.cobalt, label: `${DM.tex('A')} edge`, line: true },
+    { color: P.verdigris, label: `${DM.tex('B')} edge`, line: true },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '015',
+  title: 'Markov Triples & the Cohn Tree',
+  hook: 'Vieta jumps grow a binary tree matching integer triples to modular torus geodesics.',
+  date: '2026-12-02',
+  defaultTheme: 'light',
+  posterStep: 3,
+  hint: 'tap any tree node to inspect or branch',
+  panes: [
+    { id: 'tree', weight: 1.05, label: 'cohn tree' },
+    { id: 'torus', weight: 0.95, label: 'punctured torus' },
+  ],
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'spine',
+      label: 'Spine',
+      value: 'all',
+      options: [
+        { value: 'all', label: 'Tree' },
+        { value: 'fib', label: 'Fibonacci' },
+        { value: 'pell', label: 'Pell' },
+      ],
+      onChange: (v, a) => {
+        if (v === 'fib' || v === 'pell') {
+          const { byId } = getTreeData(Math.round(a.get('depth')));
+          selectedId = pickSpineTarget(byId, v);
+          tracerS = 0.18;
+        }
+      },
+    },
+    {
+      type: 'slider',
+      id: 'depth',
+      label: 'Depth',
+      min: 2,
+      max: 6,
+      step: 1,
+      value: 5,
+      format: v => String(Math.round(v)),
+    },
+    {
+      type: 'toggle',
+      id: 'tiling',
+      label: 'Tiling',
+      value: true,
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Root $(1,1,1)$ gives $\\mathrm{SL}_2(\\mathbb{Z})$ generators $A,B$ of trace $3$ around the punctured torus.'),
+      enter: a => {
+        a.pause();
+        expandedIds.clear();
+        selectedId = 'root';
+        tracerS = 0.18;
+        a.set('spine', 'all', { silent: true });
+        a.set('depth', 5, { silent: true });
+        a.set('tiling', true, { silent: true });
+        a.relayout();
+      },
+    },
+    {
+      text: DM.texify('Vieta jumping replaces $x$ with $3yz-x$, branching from $(1,2,5)$ to $(2,5,29)$ with trace $87$.'),
+      enter: a => {
+        a.pause();
+        a.set('spine', 'all', { silent: true });
+        a.set('depth', 5, { silent: true });
+        selectedId = '00R'; // (2,5,29)
+        tracerS = 0.18;
+        a.relayout();
+      },
+    },
+    {
+      text: DM.texify('The Fibonacci spine $(1,34,89)$ and Pell spine $(2,29,169)$ trace extreme left and right rays.'),
+      enter: a => {
+        a.pause();
+        a.pulse('spine');
+        a.set('spine', 'fib', { silent: true });
+        a.set('depth', 5, { silent: true });
+        selectedId = '00LLL'; // (1, 34, 89)
+        tracerS = 0.18;
+        a.relayout();
+      },
+    },
+    {
+      text: DM.texify('Every matrix $M_3$ folds into a simple closed geodesic on $Q$ of length $2\\operatorname{acosh}(3z/2)$.'),
+      enter: a => {
+        a.set('spine', 'pell', { silent: true });
+        a.set('depth', 5, { silent: true });
+        selectedId = '00RL'; // (2, 29, 169)
+        tracerS = 0.18;
+        a.play();
+        a.relayout();
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>Andrey Markov (1879)</b> proved that all positive integer solutions to $x^2+y^2+z^2=3xyz$ descend from $(1,1,1)$ via Vieta reflections $(x,y,z)\\mapsto(x,y,3xy-z)$, governing Lagrange's Diophantine approximation spectrum below $3$ via $\\sqrt{9-4/z^2}$.</p>
+    <p><b>Harvey Cohn (1955)</b> linked this tree to the modular punctured torus $S_{1,1}=\\mathbb{H}^2/[\\mathrm{PSL}_2(\\mathbb{Z}),\\mathrm{PSL}_2(\\mathbb{Z})]$. Using Fricke's trace identity for matrices with $\\operatorname{tr}[A,B]=-2$, each Markov triple gives a basis of simple closed geodesics in $\\mathrm{SL}_2(\\mathbb{Z})$ of length $2\\operatorname{acosh}(3z/2)$.</p>
+    <p class="ref">Plate 015 · Daily Math Atelier · Markov Spectrum &amp; Cohn Tree.</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+  },
+  step: (dt, a) => {
+    const geo = cachedGeo;
+    const speed = geo ? Math.max(0.16, 1.35 / Math.max(1.5, geo.info.ell)) : 0.35;
+    tracerS = (tracerS + dt * speed) % 1;
+  },
+  draw,
+});
+
+app.pointer({
+  tap(p) {
+    if (!p.pane || p.pane.id !== 'tree') return;
+    let best = null, bd = 26;
+    for (const item of treeNodesPos) {
+      const d = Math.hypot(p.x - item.x, p.y - item.y);
+      if (d < Math.max(bd, item.r + 8)) {
+        bd = d;
+        best = item;
+      }
+    }
+    if (best) {
+      selectedId = best.node.id;
+      if (!best.node.children.length && best.node.depth < 7) {
+        expandedIds.add(best.node.id);
+      }
+      tracerS = 0.18;
+    }
+  },
+  hover(p) {
+    if (p.pane && p.pane.id === 'tree') {
+      for (const item of treeNodesPos) {
+        if (Math.hypot(p.x - item.x, p.y - item.y) <= item.r + 6) {
+          app.cursor('pointer');
+          return;
+        }
+      }
+    }
+    app.cursor('');
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('every Cohn tree node up to depth 6 satisfies Markov equation, det=1, tr=3m, and tr([M1,M2])=-2', () => {
+  const { byId } = buildCohnTree(6, null);
+  if (byId.size < 30) return 'expected >= 30 nodes at depth 6, got ' + byId.size;
+  for (const node of byId.values()) {
+    const [x, y, z] = node.triple;
+    if (!isMarkovExact(x, y, z)) return `Markov equation failed at ${node.id}: (${x},${y},${z})`;
+    for (let i = 0; i < 3; i++) {
+      const M = node.mats[i];
+      if (mat2.det(M) !== 1n) return `det != 1 at ${node.id} M${i + 1}`;
+      if (matTrace(M) !== 3n * node.triple[i]) return `trace mismatch at ${node.id} M${i + 1}`;
+    }
+    const trC = matTrace(matCommutator(node.mats[0], node.mats[1]));
+    if (trC !== -2n) return `commutator trace ${trC} != -2 at ${node.id}`;
+  }
+  return true;
+});
+
+DM.test('Fibonacci and Pell spines match exact Markov values and Fricke trace identity', () => {
+  const { byId } = buildCohnTree(6, null);
+  const fibZ = [1n, 2n, 5n, 13n, 34n, 89n, 233n];
+  const fibIds = ['root', '0', '00', '00L', '00LL', '00LLL', '00LLLL'];
+  for (let i = 0; i < fibIds.length; i++) {
+    const n = byId.get(fibIds[i]);
+    if (!n || n.triple[2] !== fibZ[i]) return `Fibonacci mismatch at ${fibIds[i]}: ${n?.triple[2]} != ${fibZ[i]}`;
+  }
+  const pellZ = [29n, 169n, 985n, 5741n];
+  const pellIds = ['00R', '00RL', '00RLL', '00RLLL'];
+  for (let i = 0; i < pellIds.length; i++) {
+    const n = byId.get(pellIds[i]);
+    if (!n || n.triple[2] !== pellZ[i]) return `Pell mismatch at ${pellIds[i]}: ${n?.triple[2]} != ${pellZ[i]}`;
+  }
+  // Check SL2 trace identity: tr(AB) + tr(A B^-1) = tr(A) tr(B)
+  const sample = byId.get('00RL');
+  const [A, B, AB] = sample.mats;
+  const ABinv = mat2.mul(A, mat2.inv(B));
+  if (matTrace(AB) + matTrace(ABinv) !== matTrace(A) * matTrace(B)) {
+    return 'SL2 trace identity failed';
+  }
+  return true;
+});
+
+DM.test('axis endpoints z(0) and z(1)=M3(z(0)) fold to the same point in fundamental square Q', () => {
+  const { byId } = buildCohnTree(4, null);
+  for (const id of ['root', '00', '00L', '00R', '00RL']) {
+    const node = byId.get(id);
+    const info = axisInfo(node.mats[2]);
+    const f0 = foldToSquare(info.pointAt(0)).w;
+    const f1 = foldToSquare(info.pointAt(1)).w;
+    if (cx.abs(cx.sub(f0, f1)) > 1e-8) {
+      return `period endpoints did not fold identically at ${id}: ${cx.abs(cx.sub(f0, f1))}`;
+    }
+  }
+  return true;
+});
+</script>
+</body>
+</html>

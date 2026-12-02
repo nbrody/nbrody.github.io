@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '015',
+      date: '2026-12-02',
+      file: '2026-12-02-markov-triples-cohn-tree.html',
+      title: 'Markov Triples & the Cohn Tree',
+      hook: 'Vieta jumps grow a binary tree matching integer triples to modular torus geodesics.',
+      topics: ['numbers', 'hyperbolic'],
+      defaultTheme: 'light',
+      form: 'panes',
+    },
+    {
       plate: '014',
       date: '2026-12-01',
       file: '2026-12-01-fox-p-coloring.html',
