@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Gauss–Bonnet Curvature of a Torus
-- topics: geometry, topology · form: 3D orbit surface · theme: dark · modules: `space3d`, `draw`, `tex`
-- idea: on any torus of revolution, positive outer Gaussian curvature and negative inner saddle curvature cancel to zero identically, independent of shape or thickness.
-- gesture: drag to orbit in 3D or slide the aspect ratio $r/R$ and vertical pinch deformation.
-- aha: flattening or pinching the torus redistributes positive and negative curvature dramatically, yet the integrated positive outer cap always equals $+4\pi$ and the inner saddle $-4\pi$.
-- live check: $\iint_{T^2} K\,dA = 2\pi\chi(T^2) = 0$ computed numerically across the mesh (`DM.check`).
-- tour: standard torus colored by $K > 0$ outer vs $K < 0$ inner -> orbit to inspect the parabolic rings $K = 0$ -> thicken $r/R$ -> deform profile and watch $+4\pi$ and $-4\pi$ still cancel.
-- math: Carl Friedrich Gauss (1827) and Pierre Ossian Bonnet (1848); for any closed orientable surface $M$, $\iint_M K\,dA = 2\pi\chi(M)$, so every embedded torus integrates to $0$.
-
 ## The Perron–Frobenius Eigenmode
 - topics: linear, dynamics · form: panes (Markov chain graph | probability simplex) · theme: light · modules: `draw`, `math-linalg`, `tex`
 - idea: repeated multiplication by a positive transition matrix contracts every probability distribution exponentially onto a unique positive eigenvector with eigenvalue $1$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: edge-cycle dihedral sum $5 \cdot (2\pi/5) = 2\pi$ and Euler characteristic $\chi = V - E + F = 0$ (`DM.check`).
 - tour: Euclidean dodecahedron whose dihedral angles fail to pack five per edge -> shrink into hyperbolic Klein ball to reach $72^\circ$ -> highlight one 5-edge gluing cycle -> inspect the closed 3-manifold cell decomposition.
 - math: Herbert Seifert and Constantin Weber (1933); the Seifert–Weber space is one of the earliest closed hyperbolic 3-manifolds, obtained from $\{5, 3, 5\}$ dodecahedral tessellation of $\mathbb{H}^3$.
+
+## Poincaré's Polygon Theorem & Triangle Groups
+- topics: groups, hyperbolic · form: 2D Poincaré disk & reflection group · theme: light · modules: `draw`, `math-complex`, `tex`
+- idea: reflecting a geodesic triangle with angles $\pi/p, \pi/q, \pi/r$ generates a discrete tiling of $S^2$, $\mathbb{E}^2$, or $\mathbb{H}^2$ according to $\frac{1}{p}+\frac{1}{q}+\frac{1}{r} \gtreqless 1$.
+- gesture: choose $(p,q,r)$ or drag the hyperbolic triangle vertex while watching the reflection tiling snap into discreteness at exact submultiples of $\pi$.
+- aha: crossing $\frac{1}{p}+\frac{1}{q}+\frac{1}{r} = 1$ flips the geometry seamlessly from spherical polyhedra to Euclidean wallpaper to infinite hyperbolic tilings.
+- live check: Gauss–Bonnet triangle area $\Delta = \pi - (\pi/p + \pi/q + \pi/r)$ and reflection word relations $(R_i R_j)^{m_{ij}} = I$ (`DM.check`).
+- tour: $(2,3,6)$ Euclidean flat grid -> step to $(2,3,7)$ hyperbolic tessellation -> inspect $(2,4,5)$ reflection mirrors -> compare triangle angle deficit $\Delta > 0$ against exact hyperbolic area.
+- math: Henri Poincaré (1882) and Walther von Dyck (1882); Poincaré's polygon theorem gives necessary and sufficient angle-cycle conditions for a polygon's side-pairings to generate a discrete Fuchsian group.

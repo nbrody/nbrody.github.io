@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Gauss–Bonnet Curvature of a Torus · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+<style>
+  .dm-tex-label {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--dm-glass);
+    border: 1px solid var(--dm-line);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+</style>
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/space3d.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: torus of revolution, Gaussian curvature & Gauss-Bonnet ---------- */
+
+// Meridian curve (rho(theta), y(theta)) for elliptical-profile torus of major radius R = 1
+function meridianPoint(theta, a, lam) {
+  const c = Math.cos(theta), s = Math.sin(theta);
+  const rho = 1 + a * c;
+  const y = a * lam * s;
+  const dr = -a * s;
+  const dy = a * lam * c;
+  const d2r = -a * c;
+  const d2y = -a * lam * s;
+  const sp = Math.hypot(dr, dy);
+  return { rho, y, dr, dy, d2r, d2y, sp };
+}
+
+function torusPoint(theta, phi, a, lam) {
+  const m = meridianPoint(theta, a, lam);
+  const cp = Math.cos(phi), sp = Math.sin(phi);
+  return [m.rho * cp, m.y, m.rho * sp];
+}
+
+function torusNormal(theta, phi, a, lam) {
+  const m = meridianPoint(theta, a, lam);
+  const cp = Math.cos(phi), sp = Math.sin(phi);
+  const inv = 1 / m.sp;
+  return [m.dy * inv * cp, -m.dr * inv, m.dy * inv * sp];
+}
+
+function torusCurvature(theta, a, lam) {
+  const m = meridianPoint(theta, a, lam);
+  const sp2 = m.sp * m.sp;
+  const sp3 = sp2 * m.sp;
+  const numMerid = m.d2r * m.dy - m.d2y * m.dr;
+  const k1 = numMerid / sp3;
+  const k2 = -m.dy / (m.rho * m.sp);
+  const K = k1 * k2;
+  const dAdThetaPhi = m.rho * m.sp;
+  return { K, k1, k2, dA: dAdThetaPhi };
+}
+
+// 4-point Gauss-Legendre quadrature on [-1, 1]
+const GL4_X = [-0.8611363115940526, -0.3399810435848563, 0.3399810435848563, 0.8611363115940526];
+const GL4_W = [0.3478548451374538, 0.6521451548625461, 0.6521451548625461, 0.3478548451374538];
+
+function integrateGaussBonnet(a, lam, nSeg = 48) {
+  const dTheta = (2 * Math.PI) / nSeg;
+  let kPos = 0, kNeg = 0, area = 0;
+  for (let i = 0; i < nSeg; i++) {
+    const t0 = -Math.PI + i * dTheta;
+    const t1 = t0 + dTheta;
+    const mid = 0.5 * (t0 + t1);
+    const half = 0.5 * dTheta;
+    for (let q = 0; q < 4; q++) {
+      const th = mid + half * GL4_X[q];
+      const w = half * GL4_W[q] * (2 * Math.PI);
+      const { K, dA } = torusCurvature(th, a, lam);
+      const contrib = K * dA * w;
+      area += dA * w;
+      if (K >= 0) kPos += contrib;
+      else kNeg += contrib;
+    }
+  }
+  return { kPos, kNeg, total: kPos + kNeg, area };
+}
+
+// Discrete polyhedral angle defect sum_v (2*pi - sum alpha) on a triangulated torus mesh
+function discreteAngleDefectSum(a, lam, nt = 24, np = 32) {
+  const verts = [];
+  for (let i = 0; i < nt; i++) {
+    const th = (2 * Math.PI * i) / nt;
+    for (let j = 0; j < np; j++) {
+      const ph = (2 * Math.PI * j) / np;
+      verts.push(torusPoint(th, ph, a, lam));
+    }
+  }
+  const idx = (i, j) => ((i % nt) * np + (j % np));
+  const angleSum = new Float64Array(nt * np);
+
+  function addTri(i0, i1, i2) {
+    const A = verts[i0], B = verts[i1], C = verts[i2];
+    const ab = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+    const ac = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    const bc = [C[0] - B[0], C[1] - B[1], C[2] - B[2]];
+    const lab = Math.hypot(ab[0], ab[1], ab[2]);
+    const lac = Math.hypot(ac[0], ac[1], ac[2]);
+    const lbc = Math.hypot(bc[0], bc[1], bc[2]);
+    const cosA = DM.clamp((ab[0] * ac[0] + ab[1] * ac[1] + ab[2] * ac[2]) / (lab * lac), -1, 1);
+    const cosB = DM.clamp((-ab[0] * bc[0] - ab[1] * bc[1] - ab[2] * bc[2]) / (lab * lbc), -1, 1);
+    const aA = Math.acos(cosA);
+    const aB = Math.acos(cosB);
+    const aC = Math.PI - aA - aB;
+    angleSum[i0] += aA;
+    angleSum[i1] += aB;
+    angleSum[i2] += aC;
+  }
+
+  for (let i = 0; i < nt; i++) {
+    for (let j = 0; j < np; j++) {
+      const v00 = idx(i, j);
+      const v10 = idx(i + 1, j);
+      const v11 = idx(i + 1, j + 1);
+      const v01 = idx(i, j + 1);
+      addTri(v00, v10, v11);
+      addTri(v00, v11, v01);
+    }
+  }
+  let defect = 0;
+  for (let k = 0; k < angleSum.length; k++) defect += 2 * Math.PI - angleSum[k];
+  return defect;
+}
+
+const VIEWS = {
+  oblique: { yaw: 0.56, pitch: 0.52, dist: 4.05 },
+  crown:   { yaw: 0.42, pitch: 1.24, dist: 4.15 },
+  profile: { yaw: 0.18, pitch: 0.08, dist: 4.05 },
+};
+
+/* ---------- state ---------- */
+
+let geom = { x: 0, y: 0, r: 140 };
+let cam = null;
+let labels = null;
+let probe = null; // { theta, phi } when user taps surface
+let lastHitCells = []; // cached front-facing quad centers for tap picking
+
+function viewRotate(pt, yaw, pitch) {
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+  const cpi = Math.cos(pitch), spi = Math.sin(pitch);
+  const x1 = cyw * pt[0] + syw * pt[2];
+  const z1 = -syw * pt[0] + cyw * pt[2];
+  const y2 = cpi * pt[1] - spi * z1;
+  const z2 = spi * pt[1] + cpi * z1;
+  return [x1, y2, z2];
+}
+
+function shadeCurvature(K, nv, P, isDark) {
+  const u = Math.sign(K) * Math.pow(Math.abs(Math.tanh(K / 2.2)), 0.72);
+  const base = DM.ramp(0.5 + 0.5 * u, 'diverge', isDark ? 'dark' : 'light');
+
+  // Key light from upper-left-front + subtle rim
+  const lx = -0.44, ly = 0.68, lz = 0.59;
+  const diff = Math.max(0, nv[0] * lx + nv[1] * ly + nv[2] * lz);
+  const hx = lx, hy = ly, hz = lz + 1;
+  const hLen = Math.hypot(hx, hy, hz);
+  const ndh = Math.max(0, (nv[0] * hx + nv[1] * hy + nv[2] * hz) / hLen);
+  const spec = Math.pow(ndh, 28);
+  const rim = Math.pow(1 - Math.max(0, nv[2]), 2.4);
+
+  if (isDark) {
+    let rgb = DM.mix(P.bgAlt, base, 0.36 + 0.64 * (0.28 + 0.72 * diff));
+    rgb = DM.mix(rgb, P.ink, Math.min(0.42, 0.24 * spec + 0.18 * rim));
+    return DM.rgba(rgb, 1);
+  }
+  let rgb = DM.mix(base, P.ink, 0.20 * (1 - diff));
+  rgb = DM.mix(rgb, P.surface, Math.min(0.40, 0.20 * Math.pow(diff, 1.5) + 0.22 * spec));
+  return DM.rgba(rgb, 1);
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+  if (!cam) return;
+
+  const a = app.get('ratio');
+  const lam = app.get('pinch');
+  const yaw = cam.yaw;
+  const pitch = cam.pitch;
+  const dist = cam.dist;
+
+  const NT = 64; // divisible by 4 so theta = +-pi/2 sit on exact cell boundaries
+  const NP = 96;
+
+  // Precompute grid of 3D points, normals, projections, and curvatures
+  const gridP = new Array(NT);
+  const gridV = new Array(NT);
+  const gridN = new Array(NT);
+  const gridS = new Array(NT);
+  const thetaK = new Float64Array(NT);
+
+  for (let i = 0; i < NT; i++) {
+    const th = -Math.PI + (2 * Math.PI * i) / NT;
+    thetaK[i] = torusCurvature(th, a, lam).K;
+    gridP[i] = new Array(NP);
+    gridV[i] = new Array(NP);
+    gridN[i] = new Array(NP);
+    gridS[i] = new Array(NP);
+    for (let j = 0; j < NP; j++) {
+      const ph = (2 * Math.PI * j) / NP;
+      const pt = torusPoint(th, ph, a, lam);
+      const nrm = torusNormal(th, ph, a, lam);
+      gridP[i][j] = pt;
+      gridV[i][j] = viewRotate(pt, yaw, pitch);
+      gridN[i][j] = viewRotate(nrm, yaw, pitch);
+      gridS[i][j] = cam.project(pt, geom);
+    }
+  }
+
+  // Build painter-sorted draw list of front-facing quads and parabolic ring segments
+  const items = [];
+  lastHitCells = [];
+
+  for (let i = 0; i < NT; i++) {
+    const i1 = (i + 1) % NT;
+    const thMid = -Math.PI + (2 * Math.PI * (i + 0.5)) / NT;
+    const Kmid = torusCurvature(thMid, a, lam).K;
+    const isMeridRing = (i % 8 === 0);
+
+    for (let j = 0; j < NP; j++) {
+      const j1 = (j + 1) % NP;
+      const s00 = gridS[i][j], s10 = gridS[i1][j], s11 = gridS[i1][j1], s01 = gridS[i][j1];
+      if (!s00 || !s10 || !s11 || !s01) continue;
+
+      const v00 = gridV[i][j], v10 = gridV[i1][j], v11 = gridV[i1][j1], v01 = gridV[i][j1];
+      const n00 = gridN[i][j], n10 = gridN[i1][j], n11 = gridN[i1][j1], n01 = gridN[i][j1];
+
+      const vx = 0.25 * (v00[0] + v10[0] + v11[0] + v01[0]);
+      const vy = 0.25 * (v00[1] + v10[1] + v11[1] + v01[1]);
+      const vz = 0.25 * (v00[2] + v10[2] + v11[2] + v01[2]);
+
+      let nx = n00[0] + n10[0] + n11[0] + n01[0];
+      let ny = n00[1] + n10[1] + n11[1] + n01[1];
+      let nz = n00[2] + n10[2] + n11[2] + n01[2];
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      nx /= nLen; ny /= nLen; nz /= nLen;
+
+      // Perspective front-facing dot product with vector toward eye (0, 0, dist)
+      const facing = -nx * vx - ny * vy + nz * (dist - vz);
+      if (facing < -0.05) continue;
+
+      const fill = shadeCurvature(Kmid, [nx, ny, nz], P, isDark);
+      const sx = 0.25 * (s00.x + s10.x + s11.x + s01.x);
+      const sy = 0.25 * (s00.y + s10.y + s11.y + s01.y);
+      const phMid = (2 * Math.PI * (j + 0.5)) / NP;
+
+      lastHitCells.push({ x: sx, y: sy, z: vz, theta: thMid, phi: phMid });
+
+      items.push({
+        kind: 'quad',
+        z: vz,
+        pts: [s00, s10, s11, s01],
+        fill,
+        drawMerid: isMeridRing,
+        drawAzim: (j % 8 === 0),
+      });
+    }
+  }
+
+  // Add parabolic rings K = 0 (theta = +pi/2 and -pi/2) with tiny outward normal offset
+  const paraIdx = [NT / 4, (3 * NT) / 4]; // exact indices for -pi/2 and +pi/2 when starting at -pi
+  for (const idxT of paraIdx) {
+    const th = -Math.PI + (2 * Math.PI * idxT) / NT;
+    const nOff = torusNormal(th, 0, a, lam);
+    for (let j = 0; j < NP; j++) {
+      const j1 = (j + 1) % NP;
+      const ph0 = (2 * Math.PI * j) / NP;
+      const ph1 = (2 * Math.PI * j1) / NP;
+      const p0 = torusPoint(th, ph0, a, lam);
+      const p1 = torusPoint(th, ph1, a, lam);
+      const n0 = torusNormal(th, ph0, a, lam);
+      const n1 = torusNormal(th, ph1, a, lam);
+      const q0 = [p0[0] + 0.012 * n0[0], p0[1] + 0.012 * n0[1], p0[2] + 0.012 * n0[2]];
+      const q1 = [p1[0] + 0.012 * n1[0], p1[1] + 0.012 * n1[1], p1[2] + 0.012 * n1[2]];
+      const s0 = cam.project(q0, geom);
+      const s1 = cam.project(q1, geom);
+      if (!s0 || !s1) continue;
+      const v0 = viewRotate(q0, yaw, pitch);
+      const v1 = viewRotate(q1, yaw, pitch);
+      const nv = viewRotate([0.5 * (n0[0] + n1[0]), 0.5 * (n0[1] + n1[1]), 0.5 * (n0[2] + n1[2])], yaw, pitch);
+      const vx = 0.5 * (v0[0] + v1[0]), vy = 0.5 * (v0[1] + v1[1]), vz = 0.5 * (v0[2] + v1[2]);
+      if (-nv[0] * vx - nv[1] * vy + nv[2] * (dist - vz) < -0.02) continue;
+      items.push({
+        kind: 'ring',
+        z: vz + 0.016,
+        s0,
+        s1,
+        color: isDark ? P.ochre : DM.rgba(DM.mix(P.ochre, P.ink, 0.18), 1),
+        width: 2.6,
+      });
+    }
+  }
+
+  // Optional tapped probe parallel circle & principal tangent cross
+  let probeInfo = null;
+  if (probe) {
+    const { K, k1, k2 } = torusCurvature(probe.theta, a, lam);
+    const probeCol = K > 0.02 ? P.vermilion : K < -0.02 ? P.cobalt : P.ochre;
+    for (let j = 0; j < NP; j++) {
+      const j1 = (j + 1) % NP;
+      const ph0 = (2 * Math.PI * j) / NP;
+      const ph1 = (2 * Math.PI * j1) / NP;
+      const p0 = torusPoint(probe.theta, ph0, a, lam);
+      const p1 = torusPoint(probe.theta, ph1, a, lam);
+      const n0 = torusNormal(probe.theta, ph0, a, lam);
+      const n1 = torusNormal(probe.theta, ph1, a, lam);
+      const q0 = [p0[0] + 0.014 * n0[0], p0[1] + 0.014 * n0[1], p0[2] + 0.014 * n0[2]];
+      const q1 = [p1[0] + 0.014 * n1[0], p1[1] + 0.014 * n1[1], p1[2] + 0.014 * n1[2]];
+      const s0 = cam.project(q0, geom), s1 = cam.project(q1, geom);
+      if (!s0 || !s1) continue;
+      const v0 = viewRotate(q0, yaw, pitch), v1 = viewRotate(q1, yaw, pitch);
+      const nv = viewRotate([0.5 * (n0[0] + n1[0]), 0.5 * (n0[1] + n1[1]), 0.5 * (n0[2] + n1[2])], yaw, pitch);
+      const vx = 0.5 * (v0[0] + v1[0]), vy = 0.5 * (v0[1] + v1[1]), vz = 0.5 * (v0[2] + v1[2]);
+      if (-nv[0] * vx - nv[1] * vy + nv[2] * (dist - vz) < -0.02) continue;
+      items.push({ kind: 'ring', z: vz + 0.02, s0, s1, color: P.ink, width: 1.8 });
+    }
+    const pt = torusPoint(probe.theta, probe.phi, a, lam);
+    const nrm = torusNormal(probe.theta, probe.phi, a, lam);
+    const q = [pt[0] + 0.018 * nrm[0], pt[1] + 0.018 * nrm[1], pt[2] + 0.018 * nrm[2]];
+    const sp = cam.project(q, geom);
+    const vp = viewRotate(q, yaw, pitch);
+    const nv = viewRotate(nrm, yaw, pitch);
+    if (sp && -nv[0] * vp[0] - nv[1] * vp[1] + nv[2] * (dist - vp[2]) > -0.02) {
+      items.push({ kind: 'dot', z: vp[2] + 0.03, s: sp, color: probeCol });
+      probeInfo = { s: sp, K, k1, k2, color: probeCol };
+    }
+  }
+
+  items.sort((u, v) => u.z - v.z);
+
+  const wireCol = DM.rgba(P.ink, isDark ? 0.13 : 0.15);
+  for (const it of items) {
+    if (it.kind === 'quad') {
+      const [p0, p1, p2, p3] = it.pts;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.lineTo(p3.x, p3.y);
+      ctx.closePath();
+      ctx.fillStyle = it.fill;
+      ctx.fill();
+      ctx.strokeStyle = it.fill;
+      ctx.lineWidth = 0.9;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      if (it.drawMerid) DM.line(ctx, p0.x, p0.y, p3.x, p3.y, wireCol, 0.7);
+      if (it.drawAzim) DM.line(ctx, p0.x, p0.y, p1.x, p1.y, wireCol, 0.7);
+    } else if (it.kind === 'ring') {
+      DM.line(ctx, it.s0.x, it.s0.y, it.s1.x, it.s1.y, it.color, it.width, {
+        glow: isDark && it.width > 2 ? 6 : 0,
+      });
+    } else if (it.kind === 'dot') {
+      DM.circle(ctx, it.s.x, it.s.y, 7, P.bg, 2.2, { fill: it.color });
+    }
+  }
+
+  // Pinned KaTeX labels placed cleanly on visible regions without overlap
+  if (labels) {
+    const lblList = [];
+    const phiFront = yaw + Math.PI * 0.5;
+
+    // 1. Outer K > 0 label on front-right outer rim
+    const pOut = torusPoint(0, phiFront - 0.60, a, lam);
+    const sOut = cam.project([pOut[0] * 1.04, pOut[1], pOut[2] * 1.04], geom);
+    if (sOut) {
+      const dx = sOut.x - geom.x, dy = sOut.y - geom.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const lx = sOut.x + (dx / d) * 28;
+      const ly = sOut.y + (dy / d) * 22;
+      DM.line(ctx, sOut.x, sOut.y, lx, ly, DM.rgba(P.vermilion, 0.55), 1.0);
+      lblList.push({
+        key: 'kpos',
+        x: lx,
+        y: ly,
+        tex: 'K > 0',
+        color: P.vermilion,
+        size: 12.5,
+      });
+    }
+
+    // 2. Top parabolic ring K = 0 anchored to upper-left crown with leader outward
+    const crownSign = pitch >= 0 ? 1 : -1;
+    const pRing = torusPoint(crownSign * Math.PI * 0.5, phiFront + 1.05, a, lam);
+    const sRing = cam.project(pRing, geom);
+    if (sRing) {
+      const lx = sRing.x - 36;
+      const ly = sRing.y - crownSign * 30;
+      DM.line(ctx, sRing.x, sRing.y, lx, ly, DM.rgba(P.ochre, 0.65), 1.0);
+      DM.dot(ctx, sRing.x, sRing.y, 2.8, P.ochre);
+      lblList.push({
+        key: 'kzero',
+        x: lx,
+        y: ly,
+        tex: 'K = 0',
+        color: P.ochre,
+        size: 12.5,
+      });
+    }
+
+    // 3. Inner saddle K < 0 visible through the hole when not strictly side-on
+    if (Math.abs(pitch) > 0.22) {
+      const innerTheta = pitch >= 0 ? 0.84 * Math.PI : -0.84 * Math.PI;
+      const pIn = torusPoint(innerTheta, phiFront + Math.PI, a, lam);
+      const sIn = cam.project(pIn, geom);
+      if (sIn) {
+        lblList.push({
+          key: 'kneg',
+          x: sIn.x,
+          y: sIn.y,
+          tex: 'K < 0',
+          color: P.cobalt,
+          size: 12.5,
+        });
+      }
+    }
+
+    if (probeInfo) {
+      const kStr = (probeInfo.K >= 0 ? '+' : '') + DM.fmt(probeInfo.K, 2);
+      lblList.push({
+        key: 'probe',
+        x: probeInfo.s.x,
+        y: probeInfo.s.y - 20,
+        tex: `K = ${kStr}`,
+        color: P.ink,
+        size: 12,
+      });
+    }
+
+    labels.set(lblList);
+  }
+
+  // Numerical Gauss-Bonnet integration
+  const gb = integrateGaussBonnet(a, lam, 64);
+  const ok = Math.abs(gb.total) < 1e-4 && Math.abs(gb.kPos - 4 * Math.PI) < 1e-3;
+  const posInPi = gb.kPos / Math.PI;
+  const negInPi = gb.kNeg / Math.PI;
+
+  app.readout(
+    `<span class="big">${DM.tex(`\\iint_{T^2} K\\,dA = ${DM.fmt(gb.total, 4)}`)}</span> &nbsp; ${DM.check(ok, DM.tex('2\\pi\\chi(T^2) = 0'))}<br>` +
+    `${DM.tex(`\\int_{K>0} = +${DM.fmt(posInPi, 3)}\\pi`)} <span style="opacity:.45;margin:0 4px">|</span> ${DM.tex(`\\int_{K<0} = ${DM.fmt(negInPi, 3)}\\pi`)}<br>` +
+    `<small>${DM.tex(`r/R = ${DM.fmt(a, 2)},\\; \\lambda = ${DM.fmt(lam, 2)}`)}</small>`
+  );
+
+  app.legend([
+    { color: P.vermilion, label: DM.tex('K > 0') + ' outer' },
+    { color: P.ochre, label: DM.tex('K = 0') + ' parabolic', line: true },
+    { color: P.cobalt, label: DM.tex('K < 0') + ' saddle' },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '016',
+  title: 'Gauss–Bonnet Curvature of a Torus',
+  hook: 'Positive outer curvature and negative inner saddle curvature cancel to zero on any torus.',
+  date: '2026-12-03',
+  defaultTheme: 'dark',
+  hint: 'drag to orbit · scroll to zoom · tap surface to probe K',
+  controls: [
+    { type: 'play' },
+    {
+      type: 'slider',
+      id: 'ratio',
+      label: DM.tex('r/R'),
+      min: 0.22,
+      max: 0.76,
+      step: 0.01,
+      value: 0.46,
+      format: v => DM.fmt(v, 2),
+    },
+    {
+      type: 'slider',
+      id: 'pinch',
+      label: DM.tex('\\lambda'),
+      min: 0.35,
+      max: 1.85,
+      step: 0.01,
+      value: 1.00,
+      format: v => DM.fmt(v, 2),
+    },
+    {
+      type: 'segmented',
+      id: 'view',
+      label: 'Camera view',
+      value: 'oblique',
+      options: [
+        { value: 'oblique', label: 'Oblique' },
+        { value: 'crown', label: 'Crown' },
+        { value: 'profile', label: 'Profile' },
+      ],
+      onChange: (v, a) => {
+        if (!cam || !VIEWS[v]) return;
+        const y0 = cam.yaw, p0 = cam.pitch, d0 = cam.dist;
+        const t = VIEWS[v];
+        a.tween(520, u => cam.set(DM.lerp(y0, t.yaw, u), DM.lerp(p0, t.pitch, u), DM.lerp(d0, t.dist, u)), { key: 'cam' });
+      },
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('The outer torus ($K > 0$) curves like a sphere, while the inner throat ($K < 0$) bends like a saddle.'),
+      enter: a => {
+        probe = null;
+        a.set('ratio', 0.46, { silent: true });
+        a.set('pinch', 1.00, { silent: true });
+        a.set('view', 'oblique', { silent: true });
+        cam?.set(VIEWS.oblique.yaw, VIEWS.oblique.pitch, VIEWS.oblique.dist);
+        a.play();
+      },
+    },
+    {
+      text: DM.texify('Look down onto the crown: two parabolic rings ($K = 0$) separate positive $+4\\pi$ and negative $-4\\pi$ curvature.'),
+      enter: a => {
+        a.pause();
+        probe = null;
+        a.set('ratio', 0.46, { silent: true });
+        a.set('pinch', 1.00, { silent: true });
+        a.set('view', 'crown', { silent: true });
+        const y0 = cam.yaw, p0 = cam.pitch, d0 = cam.dist;
+        a.tween(550, u => cam.set(DM.lerp(y0, VIEWS.crown.yaw, u), DM.lerp(p0, VIEWS.crown.pitch, u), DM.lerp(d0, VIEWS.crown.dist, u)), { key: 'cam' });
+      },
+    },
+    {
+      text: DM.texify('Thicken $r/R$: inner saddle curvature intensifies, yet both regions still integrate to $\\pm 4\\pi$.'),
+      enter: a => {
+        a.pause();
+        probe = null;
+        a.set('pinch', 1.00, { silent: true });
+        a.set('view', 'oblique', { silent: true });
+        cam?.set(VIEWS.oblique.yaw, VIEWS.oblique.pitch, VIEWS.oblique.dist);
+        const r0 = a.get('ratio');
+        a.pulse('ratio');
+        a.tween(600, u => a.set('ratio', DM.lerp(r0, 0.72, u), { silent: true }), { key: 'ratio' });
+      },
+    },
+    {
+      text: DM.texify('Squash $\\lambda$ flat: curvature concentrates along the sharp rims, yet $\\iint_{T^2} K\\,dA = 0$ holds identically.'),
+      enter: a => {
+        a.pause();
+        probe = null;
+        a.set('ratio', 0.48, { silent: true });
+        a.set('view', 'oblique', { silent: true });
+        cam?.set(VIEWS.oblique.yaw, VIEWS.oblique.pitch, VIEWS.oblique.dist);
+        const l0 = a.get('pinch');
+        a.pulse('pinch');
+        a.tween(620, u => a.set('pinch', DM.lerp(l0, 0.38, u), { silent: true }), { key: 'pinch' });
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p>The <b>Gauss–Bonnet theorem</b> (Carl Friedrich Gauss, 1827; Pierre Ossian Bonnet, 1848) states that for any closed orientable surface $M$, total Gaussian curvature depends solely on topology: $$\\iint_M K\\,dA = 2\\pi\\chi(M).$$</p>
+    <p>A torus $T^2$ has Euler characteristic $\\chi(T^2) = 0$. Across any smooth convex meridian, the Gauss map covers $S^2$ once positively on the outer cap ($+4\\pi$) and once negatively on the inner saddle ($-4\\pi$), cancelling identically.</p>
+    <p class="ref">Plate 016 · Daily Math Atelier · Differential Geometry &amp; Topology.</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+    cam = DM.orbit3d(a, { yaw: VIEWS.oblique.yaw, pitch: VIEWS.oblique.pitch, dist: VIEWS.oblique.dist, fov: 2.45 });
+    cam.attach();
+    a.pointer({
+      tap: p => {
+        let best = null, bestD = 26, bestZ = -Infinity;
+        for (const c of lastHitCells) {
+          const d = Math.hypot(c.x - p.x, c.y - p.y);
+          if (d < bestD && (d < bestD - 4 || c.z > bestZ)) {
+            bestD = d;
+            bestZ = c.z;
+            best = c;
+          }
+        }
+        probe = best ? { theta: best.theta, phi: best.phi } : null;
+      },
+    });
+  },
+  step: dt => {
+    if (cam) {
+      cam.step(dt);
+      cam.spin(dt * 0.32, 0);
+    }
+  },
+  draw,
+});
+
+app.onResize(a => {
+  geom = a.fitCircle(18);
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('Standard torus curvature matches cos(theta) / (r (R + r cos(theta)))', () => {
+  const a = 0.42;
+  for (let k = 0; k < 16; k++) {
+    const th = (2 * Math.PI * k) / 16;
+    const { K } = torusCurvature(th, a, 1);
+    const exact = Math.cos(th) / (a * (1 + a * Math.cos(th)));
+    if (Math.abs(K - exact) > 1e-12) return `Mismatch at theta=${th}: ${K} vs ${exact}`;
+  }
+  return true;
+});
+
+DM.test('Gauss-Bonnet integrals equal +4pi, -4pi, and 0 across deformed tori', () => {
+  const cases = [[0.32, 1.0], [0.74, 1.0], [0.46, 0.36], [0.55, 1.75]];
+  for (const [a, lam] of cases) {
+    const gb = integrateGaussBonnet(a, lam, 64);
+    if (Math.abs(gb.kPos - 4 * Math.PI) > 1e-5) return `kPos=${gb.kPos} at (${a},${lam})`;
+    if (Math.abs(gb.kNeg + 4 * Math.PI) > 1e-5) return `kNeg=${gb.kNeg} at (${a},${lam})`;
+    if (Math.abs(gb.total) > 1e-5) return `total=${gb.total} at (${a},${lam})`;
+  }
+  return true;
+});
+
+DM.test('Discrete polyhedral angle defect sum equals 2pi * chi(T^2) = 0', () => {
+  for (const [a, lam] of [[0.46, 1.0], [0.62, 0.42], [0.38, 1.6]]) {
+    const defect = discreteAngleDefectSum(a, lam, 24, 32);
+    if (Math.abs(defect) > 1e-10) return `Nonzero angle defect ${defect} at (${a},${lam})`;
+  }
+  return true;
+});
+
+DM.test('Parabolic rings K = 0 lie at theta = +-pi/2 and separate positive/negative curvature', () => {
+  for (const lam of [0.4, 1.0, 1.7]) {
+    if (Math.abs(torusCurvature(Math.PI / 2, 0.5, lam).K) > 1e-14) return 'Nonzero K at +pi/2';
+    if (Math.abs(torusCurvature(-Math.PI / 2, 0.5, lam).K) > 1e-14) return 'Nonzero K at -pi/2';
+    if (torusCurvature(0, 0.5, lam).K <= 0) return 'Expected K > 0 at theta = 0';
+    if (torusCurvature(Math.PI, 0.5, lam).K >= 0) return 'Expected K < 0 at theta = pi';
+  }
+  return true;
+});
+</script>
+</body>
+</html>

@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '016',
+      date: '2026-12-03',
+      file: '2026-12-03-gauss-bonnet-torus.html',
+      title: 'Gauss–Bonnet Curvature of a Torus',
+      hook: 'Positive outer curvature and negative inner saddle curvature cancel to zero on any torus.',
+      topics: ['geometry', 'topology'],
+      defaultTheme: 'dark',
+      form: '3d',
+    },
+    {
       plate: '015',
       date: '2026-12-02',
       file: '2026-12-02-markov-triples-cohn-tree.html',
