@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## The Perron–Frobenius Eigenmode
-- topics: linear, dynamics · form: panes (Markov chain graph | probability simplex) · theme: light · modules: `draw`, `math-linalg`, `tex`
-- idea: repeated multiplication by a positive transition matrix contracts every probability distribution exponentially onto a unique positive eigenvector with eigenvalue $1$.
-- gesture: drag the starting probability vector inside the $3$-state simplex triangle.
-- aha: a cloud of initial states across the entire triangle collapses along the subdominant eigen-directions onto a single glowing stationary point $\pi$.
-- live check: $\pi P = \pi$ residual $< 10^{-12}$ and contraction ratio $|\lambda_2| < 1$ (`DM.check`).
-- tour: scatter 12 states across the probability triangle -> iterate $P^k$ step by step -> inspect spectral gap $|\lambda_2|$ -> tune transition edge toward near-reducible slowdown.
-- math: Oskar Perron (1907) and Georg Frobenius (1912); an irreducible aperiodic stochastic matrix has simple leading eigenvalue $\lambda_1 = 1$, strictly positive stationary distribution $\pi$, and $|\lambda_k| < 1$ for all $k \ge 2$.
-
 ## The Picard Group in Hyperbolic 3-Space
 - topics: groups, hyperbolic · form: 3D fundamental polyhedron · theme: dark · modules: `space3d`, `draw`, `math-exact`, `tex`
 - idea: $\mathrm{PSL}_2(\mathbb{Z}[i])$ acts by isometries on upper half-space $\mathbb{H}^3$ with a single ideal-cusped chimney above the Gaussian-integer unit square bounded below by unit hemispheres.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: Gauss–Bonnet triangle area $\Delta = \pi - (\pi/p + \pi/q + \pi/r)$ and reflection word relations $(R_i R_j)^{m_{ij}} = I$ (`DM.check`).
 - tour: $(2,3,6)$ Euclidean flat grid -> step to $(2,3,7)$ hyperbolic tessellation -> inspect $(2,4,5)$ reflection mirrors -> compare triangle angle deficit $\Delta > 0$ against exact hyperbolic area.
 - math: Henri Poincaré (1882) and Walther von Dyck (1882); Poincaré's polygon theorem gives necessary and sufficient angle-cycle conditions for a polygon's side-pairings to generate a discrete Fuchsian group.
+
+## Ramanujan Graphs & the Alon–Boppana Bound
+- topics: groups, combinatorics · form: panes+plot (LPS Cayley graph | adjacency spectrum & $2\sqrt{d-1}$ bound) · theme: dark · modules: `draw`, `plot`, `math-linalg`, `math-exact`, `tex`
+- idea: Lubotzky–Phillips–Sarnak Cayley graphs of $\mathrm{PSL}_2(\mathbb{F}_q)$ achieve the optimal expander spectrum, trapping every nontrivial eigenvalue strictly inside $[-2\sqrt{d-1}, 2\sqrt{d-1}]$.
+- gesture: switch prime pairs $(p, q)$ or highlight any vertex and its BFS neighborhood balls.
+- aha: random regular graphs leak eigenvalues close to the Alon–Boppana threshold, whereas arithmetic Cayley graphs respect the Ramanujan bound $2\sqrt{p}$ with a crisp spectral gap.
+- live check: nontrivial spectral radius $\max_{|\lambda|<d} |\lambda| \le 2\sqrt{d-1}$ and $d$-regularity (`DM.check`).
+- tour: $(p+1)$-regular arithmetic Cayley graph -> expand BFS shells to witness logarithmic diameter -> inspect adjacency eigenvalues inside $[-2\sqrt{p}, 2\sqrt{p}]$ -> compare spectral gap against a random $d$-regular graph.
+- math: Alexander Lubotzky, Ralph Phillips, and Peter Sarnak (1988); using quaternion arithmetic and Deligne's proof of the Ramanujan–Petersson conjecture, their Cayley graphs saturate the asymptotic Alon–Boppana spectral bound.

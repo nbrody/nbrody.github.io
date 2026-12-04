@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '017',
+      date: '2026-12-04',
+      file: '2026-12-04-perron-frobenius-eigenmode.html',
+      title: 'The Perron–Frobenius Eigenmode',
+      hook: 'Positive transition matrices contract every probability vector exponentially onto a unique stationary eigenmode.',
+      topics: ['linear', 'dynamics'],
+      defaultTheme: 'light',
+      form: 'panes',
+    },
+    {
       plate: '016',
       date: '2026-12-03',
       file: '2026-12-03-gauss-bonnet-torus.html',

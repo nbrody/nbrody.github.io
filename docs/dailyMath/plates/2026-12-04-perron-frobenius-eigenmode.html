@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>The Perron–Frobenius Eigenmode · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-linalg.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: stochastic matrices, Perron-Frobenius & simplex orbits ---------- */
+
+const la = DM.la;
+const MAX_STEP = 12;
+
+const CHAIN_SPECS = {
+  ergodic: {
+    label: 'Ergodic',
+    matrix: eps => [
+      [0.62 - 0.4 * eps, 0.30,             0.08 + 0.4 * eps],
+      [0.28,             0.60 - 0.4 * eps, 0.12 + 0.4 * eps],
+      [0.06 + 0.4 * eps, 0.08 + 0.4 * eps, 0.86 - 0.8 * eps],
+    ],
+  },
+  spiral: {
+    label: 'Spiral',
+    matrix: eps => [
+      [0.70 - 0.4 * eps, 0.28 + 0.1 * eps, 0.02 + 0.3 * eps],
+      [0.02 + 0.3 * eps, 0.64 - 0.4 * eps, 0.34 + 0.1 * eps],
+      [0.31 + 0.1 * eps, 0.03 + 0.3 * eps, 0.66 - 0.4 * eps],
+    ],
+  },
+  bottleneck: {
+    label: 'Bottleneck',
+    matrix: eps => [
+      [0.55 - 0.5 * eps, 0.45 - 0.5 * eps, eps],
+      [0.48 - 0.5 * eps, 0.52 - 0.5 * eps, eps],
+      [0.55 * eps,       0.45 * eps,       1 - eps],
+    ],
+  },
+};
+
+function matVecRow(p, P) {
+  return la.mv(la.transpose(P), p);
+}
+
+// Exact stationary distribution via Kirchhoff/Markov chain tree principal minors of L = I - P
+function stationaryDistribution(P) {
+  const L = [
+    [1 - P[0][0], -P[0][1],    -P[0][2]],
+    [-P[1][0],    1 - P[1][1], -P[1][2]],
+    [-P[2][0],    -P[2][1],    1 - P[2][2]],
+  ];
+  const m0 = Math.max(0, L[1][1] * L[2][2] - L[1][2] * L[2][1]);
+  const m1 = Math.max(0, L[0][0] * L[2][2] - L[0][2] * L[2][0]);
+  const m2 = Math.max(0, L[0][0] * L[1][1] - L[0][1] * L[1][0]);
+  const sum = m0 + m1 + m2;
+  if (sum <= 1e-15) return [1 / 3, 1 / 3, 1 / 3];
+  return [m0 / sum, m1 / sum, m2 / sum];
+}
+
+// Left eigenvector v with v * P = lambda * v for real eigenvalue lambda
+function leftEigenvectorReal(P, lambda) {
+  const M = [
+    [P[0][0] - lambda, P[0][1],          P[0][2]],
+    [P[1][0],          P[1][1] - lambda, P[1][2]],
+    [P[2][0],          P[2][1],          P[2][2] - lambda],
+  ];
+  const c0 = [M[0][0], M[1][0], M[2][0]];
+  const c1 = [M[0][1], M[1][1], M[2][1]];
+  const c2 = [M[0][2], M[1][2], M[2][2]];
+  const candidates = [la.cross(c0, c1), la.cross(c1, c2), la.cross(c2, c0)];
+  let best = candidates[0], bestN = la.norm(best);
+  for (let i = 1; i < candidates.length; i++) {
+    const n = la.norm(candidates[i]);
+    if (n > bestN) { best = candidates[i]; bestN = n; }
+  }
+  if (bestN < 1e-14) return null;
+  const v = la.scale(best, 1 / bestN);
+  // Deterministic sign
+  if (v[0] < -1e-9 || (Math.abs(v[0]) <= 1e-9 && v[1] < -1e-9)) {
+    return la.scale(v, -1);
+  }
+  return v;
+}
+
+// Exact subdominant spectrum of a 3x3 row-stochastic matrix (lambda_1 = 1 is exact)
+function analyzeChain(P) {
+  const pi = stationaryDistribution(P);
+  const piP = matVecRow(pi, P);
+  const residual = Math.max(
+    Math.abs(piP[0] - pi[0]),
+    Math.abs(piP[1] - pi[1]),
+    Math.abs(piP[2] - pi[2])
+  );
+
+  const t = la.trace(P) - 1; // lambda_2 + lambda_3
+  const d = la.det(P);       // lambda_2 * lambda_3
+  const disc = t * t - 4 * d;
+
+  let isComplex = false;
+  let eig2, eig3, abs2, abs3, v2 = null, v3 = null;
+
+  if (disc >= -1e-13) {
+    const sd = Math.sqrt(Math.max(0, disc));
+    const rA = 0.5 * (t + sd);
+    const rB = 0.5 * (t - sd);
+    if (Math.abs(rA) >= Math.abs(rB)) {
+      eig2 = [rA, 0]; eig3 = [rB, 0];
+    } else {
+      eig2 = [rB, 0]; eig3 = [rA, 0];
+    }
+    abs2 = Math.abs(eig2[0]);
+    abs3 = Math.abs(eig3[0]);
+    if (Math.abs(eig2[0] - eig3[0]) > 1e-4) {
+      v2 = leftEigenvectorReal(P, eig2[0]);
+      v3 = leftEigenvectorReal(P, eig3[0]);
+    }
+  } else {
+    isComplex = true;
+    const im = 0.5 * Math.sqrt(-disc);
+    eig2 = [0.5 * t, im];
+    eig3 = [0.5 * t, -im];
+    abs2 = Math.hypot(eig2[0], eig2[1]);
+    abs3 = abs2;
+  }
+
+  // Powers P^0 .. P^MAX_STEP
+  const powers = [la.eye(3)];
+  for (let m = 1; m <= MAX_STEP; m++) {
+    powers.push(la.mul(powers[m - 1], P));
+  }
+
+  return { P, pi, residual, isComplex, eig2, eig3, abs2, abs3, v2, v3, powers };
+}
+
+// Project arbitrary 3-vector onto the probability simplex Delta^2
+function projectSimplex(w) {
+  const s = w.slice().sort((a, b) => b - a);
+  let sum = 0, rho = 0;
+  for (let i = 0; i < 3; i++) {
+    sum += s[i];
+    const t = (sum - 1) / (i + 1);
+    if (s[i] > t) rho = i;
+  }
+  const theta = (s.slice(0, rho + 1).reduce((a, b) => a + b, 0) - 1) / (rho + 1);
+  const out = w.map(v => Math.max(0, v - theta));
+  const total = out[0] + out[1] + out[2];
+  return total > 0 ? out.map(v => v / total) : [1 / 3, 1 / 3, 1 / 3];
+}
+
+// Segment where line pi + s * v intersects the simplex Delta^2
+function simplexChord(pi, v) {
+  if (!v) return null;
+  let sMin = -Infinity, sMax = Infinity;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(v[i]) < 1e-12) continue;
+    const bound = -pi[i] / v[i];
+    if (v[i] > 0) sMin = Math.max(sMin, bound);
+    else sMax = Math.min(sMax, bound);
+  }
+  if (!(sMax > sMin)) return null;
+  return [
+    [pi[0] + sMin * v[0], pi[1] + sMin * v[1], pi[2] + sMin * v[2]],
+    [pi[0] + sMax * v[0], pi[1] + sMax * v[1], pi[2] + sMax * v[2]],
+  ];
+}
+
+// Interpolate P^k for continuous k in [0, MAX_STEP]
+function powerAt(powers, k) {
+  const kc = DM.clamp(k, 0, MAX_STEP);
+  const m = Math.min(MAX_STEP - 1, Math.floor(kc));
+  const f = kc - m;
+  const A = powers[m], B = powers[m + 1];
+  return A.map((row, i) => row.map((v, j) => v + (B[i][j] - v) * f));
+}
+
+function makeDefaultCloud() {
+  return [
+    [0.82, 0.11, 0.07],
+    [0.64, 0.28, 0.08],
+    [0.60, 0.09, 0.31],
+    [0.42, 0.48, 0.10],
+    [0.40, 0.14, 0.46],
+    [0.24, 0.68, 0.08],
+    [0.21, 0.42, 0.37],
+    [0.22, 0.12, 0.66],
+    [0.09, 0.81, 0.10],
+    [0.08, 0.56, 0.36],
+    [0.08, 0.33, 0.59],
+    [0.09, 0.10, 0.81],
+  ];
+}
+
+function makeRandomCloud() {
+  const pts = [];
+  for (let i = 0; i < 12; i++) {
+    // Dirichlet-like uniform sample on Delta^2 with subtle margin from corners
+    const u1 = -Math.log(0.05 + 0.92 * Math.random());
+    const u2 = -Math.log(0.05 + 0.92 * Math.random());
+    const u3 = -Math.log(0.05 + 0.92 * Math.random());
+    const s = u1 + u2 + u3;
+    pts.push([u1 / s, u2 / s, u3 / s]);
+  }
+  return pts;
+}
+
+/* ---------- state & geometry helpers ---------- */
+
+let cloud = makeDefaultCloud();
+let p0 = [0.76, 0.17, 0.07];
+let simplexVerts = null; // [[x0,y0], [x1,y1], [x2,y2]]
+let draggingP0 = false;
+let labels = null;
+
+function baryToScreen(p, verts) {
+  return [
+    p[0] * verts[0][0] + p[1] * verts[1][0] + p[2] * verts[2][0],
+    p[0] * verts[0][1] + p[1] * verts[1][1] + p[2] * verts[2][1],
+  ];
+}
+
+function screenToBary(x, y, verts) {
+  const d00 = verts[0][0] - verts[2][0];
+  const d01 = verts[1][0] - verts[2][0];
+  const d10 = verts[0][1] - verts[2][1];
+  const d11 = verts[1][1] - verts[2][1];
+  const det = d00 * d11 - d01 * d10;
+  if (Math.abs(det) < 1e-12) return [1 / 3, 1 / 3, 1 / 3];
+  const dx = x - verts[2][0];
+  const dy = y - verts[2][1];
+  const b0 = (dx * d11 - dy * d01) / det;
+  const b1 = (d00 * dy - d10 * dx) / det;
+  return projectSimplex([b0, b1, 1 - b0 - b1]);
+}
+
+function drawPaneSurface(ctx, pane, P, isDark) {
+  DM.polygon(
+    ctx,
+    [
+      [pane.x + 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + pane.h - 2],
+      [pane.x + 2, pane.y + pane.h - 2],
+    ],
+    DM.rgba(P.surface, isDark ? 0.34 : 0.56),
+    P.hairline,
+    1
+  );
+}
+
+function drawCurvedEdge(ctx, a, b, bend, color, width, arrowSize) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return;
+  const ux = dx / len, uy = dy / len;
+  const nx = -uy, ny = ux;
+  const mx = 0.5 * (a[0] + b[0]) + bend * nx;
+  const my = 0.5 * (a[1] + b[1]) + bend * ny;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(a[0], a[1]);
+  ctx.quadraticCurveTo(mx, my, b[0], b[1]);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Tangent at end t=1 points from control point (mx,my) to b
+  const tx = b[0] - mx, ty = b[1] - my;
+  const ang = Math.atan2(ty, tx);
+  ctx.beginPath();
+  ctx.moveTo(b[0], b[1]);
+  ctx.lineTo(b[0] - arrowSize * Math.cos(ang - 0.42), b[1] - arrowSize * Math.sin(ang - 0.42));
+  ctx.lineTo(b[0] - arrowSize * Math.cos(ang + 0.42), b[1] - arrowSize * Math.sin(ang + 0.42));
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+
+  return [0.25 * a[0] + 0.5 * mx + 0.25 * b[0], 0.25 * a[1] + 0.5 * my + 0.25 * b[1]];
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+
+  const graphPane = app.pane('graph');
+  const simplexPane = app.pane('simplex');
+  if (!graphPane || !simplexPane) return;
+
+  drawPaneSurface(ctx, graphPane, P, isDark);
+  drawPaneSurface(ctx, simplexPane, P, isDark);
+
+  const chainKey = app.get('chain');
+  const eps = app.get('eps');
+  const k = app.get('k');
+  const spec = CHAIN_SPECS[chainKey] || CHAIN_SPECS.ergodic;
+  const mat = spec.matrix(eps);
+  const info = analyzeChain(mat);
+  const Pk = powerAt(info.powers, k);
+  const pCur = matVecRow(p0, Pk);
+
+  const stateColors = [P.cobalt, P.verdigris, P.ochre];
+  const texItems = [];
+
+  /* ---- Left Pane: Markov Transition Graph & Unit-Disk Spectrum ---- */
+  app.clip(graphPane, () => {
+    const landscapeStrip = graphPane.w >= graphPane.h * 1.35;
+    const compact = graphPane.h < 300;
+    let graphBox, specBox;
+    if (landscapeStrip) {
+      const splitX = graphPane.x + graphPane.w * 0.54;
+      graphBox = {
+        x: graphPane.x + 10,
+        y: graphPane.y + 26,
+        w: Math.max(80, splitX - graphPane.x - 16),
+        h: Math.max(80, graphPane.h - 34),
+      };
+      specBox = {
+        x: splitX + 8,
+        y: graphPane.y + 26,
+        w: Math.max(80, graphPane.x + graphPane.w - splitX - 18),
+        h: Math.max(80, graphPane.h - 34),
+      };
+      DM.line(ctx, splitX, graphPane.y + 26, splitX, graphPane.y + graphPane.h - 12, P.hairline, 1);
+    } else {
+      const specH = compact ? 70 : 86;
+      graphBox = {
+        x: graphPane.x + 12,
+        y: graphPane.y + 28,
+        w: Math.max(80, graphPane.w - 24),
+        h: Math.max(80, graphPane.h - 36 - specH),
+      };
+      specBox = {
+        x: graphPane.x + 14,
+        y: graphPane.y + graphPane.h - specH,
+        w: Math.max(80, graphPane.w - 28),
+        h: specH,
+      };
+      DM.line(ctx, specBox.x, specBox.y, specBox.x + specBox.w, specBox.y, P.hairline, 1);
+    }
+
+    const gr = Math.max(24, Math.min(graphBox.w / 3.1, graphBox.h / 2.85));
+    const nodeR = DM.clamp(gr * 0.22, 11, 19);
+    const gcx = graphBox.x + graphBox.w * 0.5;
+    const gcy = graphBox.y + graphBox.h * 0.56;
+    const nodes = [
+      [gcx, gcy - gr * 0.90],
+      [gcx - gr * 0.94, gcy + gr * 0.66],
+      [gcx + gr * 0.94, gcy + gr * 0.66],
+    ];
+
+    // Self-loops on outside of each vertex
+    const outward = [
+      [0, -1],
+      [-Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)],
+      [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)],
+    ];
+    for (let i = 0; i < 3; i++) {
+      const pii = mat[i][i];
+      const [nx, ny] = outward[i];
+      const loopR = nodeR * (0.68 + 0.42 * pii);
+      const lx = nodes[i][0] + nx * (nodeR + loopR * 0.65);
+      const ly = nodes[i][1] + ny * (nodeR + loopR * 0.65);
+      const col = DM.rgba(stateColors[i], 0.28 + 0.55 * pii);
+      DM.ring(ctx, lx, ly, loopR, col, 0.9 + 2.0 * pii);
+    }
+
+    // Directed transitions i -> j (i != j)
+    const bendMag = Math.max(11, gr * 0.21);
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        if (i === j) continue;
+        const w = mat[i][j];
+        const a = nodes[i], b = nodes[j];
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const len = Math.hypot(dx, dy);
+        const ux = dx / len, uy = dy / len;
+        const nx = -uy, ny = ux;
+        const start = [a[0] + ux * (nodeR + 3) + nx * 3.5, a[1] + uy * (nodeR + 3) + ny * 3.5];
+        const end = [b[0] - ux * (nodeR + 4) + nx * 3.5, b[1] - uy * (nodeR + 4) + ny * 3.5];
+        const alpha = DM.clamp(0.24 + 1.35 * w, 0.24, 0.92);
+        const strokeCol = DM.rgba(stateColors[i], alpha);
+        const width = 0.8 + 4.2 * Math.sqrt(w);
+        const arrowSz = 5.0 + 3.4 * w;
+        const mid = drawCurvedEdge(ctx, start, end, bendMag, strokeCol, width, arrowSz);
+        if (mid && gr > 56) {
+          const lx = mid[0] + nx * 12;
+          const ly = mid[1] + ny * 12;
+          DM.label(ctx, w.toFixed(2), lx, ly, {
+            font: '500 9.5px ui-monospace, SFMono-Regular, Menlo, monospace',
+            color: DM.rgba(P.ink, 0.78),
+            halo: P.surface,
+          });
+        }
+      }
+    }
+
+    // State nodes with live probability mass ring for p0 * P^k
+    for (let i = 0; i < 3; i++) {
+      const [nx, ny] = nodes[i];
+      const col = stateColors[i];
+      DM.circle(ctx, nx, ny, nodeR, P.hairlineStrong, 1.1, { fill: P.surface });
+      const massAngle = 2 * Math.PI * DM.clamp(pCur[i], 0, 1);
+      if (massAngle > 0.02) {
+        DM.arc(ctx, nx, ny, nodeR, -Math.PI / 2, -Math.PI / 2 + massAngle, col, 3.0);
+      }
+      DM.circle(ctx, nx, ny, nodeR * 0.56, null, 0, {
+        fill: DM.rgba(col, isDark ? 0.22 : 0.14),
+      });
+      texItems.push({
+        key: `node${i}`,
+        x: nx,
+        y: ny,
+        tex: `${i + 1}`,
+        color: col,
+        size: gr < 45 ? 10.5 : 12.5,
+      });
+    }
+
+    // Unit Disk Eigenvalue Spectrum inside specBox
+    const discR = landscapeStrip ? Math.min(22, specBox.h * 0.26) : (compact ? 22 : 28);
+    const dcx = landscapeStrip
+      ? specBox.x + specBox.w * 0.5
+      : specBox.x + discR + 18;
+    const dcy = landscapeStrip
+      ? specBox.y + discR + 8
+      : specBox.y + specBox.h * 0.5;
+
+    DM.circle(ctx, dcx, dcy, discR, P.hairlineStrong, 1.0, {
+      fill: DM.rgba(P.ink, isDark ? 0.04 : 0.025),
+    });
+    DM.line(ctx, dcx - discR - 4, dcy, dcx + discR + 4, dcy, DM.rgba(P.ink, 0.16), 0.75);
+    DM.line(ctx, dcx, dcy - discR - 4, dcx, dcy + discR + 4, DM.rgba(P.ink, 0.16), 0.75);
+
+    const r2 = info.abs2 * discR;
+    if (r2 > 1) {
+      DM.circle(ctx, dcx, dcy, r2, DM.rgba(P.plum, 0.65), 1.15, {
+        dash: [3, 3],
+        fill: DM.rgba(P.plum, isDark ? 0.12 : 0.08),
+      });
+    }
+
+    const e3x = dcx + info.eig3[0] * discR;
+    const e3y = dcy - info.eig3[1] * discR;
+    const e2x = dcx + info.eig2[0] * discR;
+    const e2y = dcy - info.eig2[1] * discR;
+    const e1x = dcx + discR;
+    const e1y = dcy;
+
+    DM.dot(ctx, e3x, e3y, 3.2, P.slate, { stroke: P.surface, strokeWidth: 1.1 });
+    DM.dot(ctx, e2x, e2y, 4.0, P.plum, { stroke: P.surface, strokeWidth: 1.2 });
+    DM.dot(ctx, e1x, e1y, 4.4, P.vermilion, { stroke: P.surface, strokeWidth: 1.3 });
+
+    const l2Str = info.isComplex
+      ? `${DM.fmt(info.eig2[0], 2)} \\pm ${DM.fmt(Math.abs(info.eig2[1]), 2)}i`
+      : `${DM.fmt(info.eig2[0], 2)},\\; \\lambda_3 = ${DM.fmt(info.eig3[0], 2)}`;
+
+    if (landscapeStrip) {
+      const tx = specBox.x + specBox.w * 0.5;
+      const tyBase = dcy + discR + 15;
+      texItems.push({
+        key: 'eig1Tex',
+        x: tx,
+        y: tyBase,
+        tex: `\\lambda_1 = 1`,
+        color: P.vermilion,
+        size: 10.5,
+      });
+      texItems.push({
+        key: 'eig2Tex',
+        x: tx,
+        y: tyBase + 16,
+        tex: `\\lambda_2 = ${l2Str}`,
+        color: P.plum,
+        size: 10,
+      });
+      texItems.push({
+        key: 'gapTex',
+        x: tx,
+        y: tyBase + 32,
+        tex: `1 - |\\lambda_2| = ${DM.fmt(1 - info.abs2, 3)}`,
+        color: P.muted,
+        size: 9.8,
+      });
+    } else {
+      const specX = dcx + discR + 16;
+      texItems.push({
+        key: 'eig1Tex',
+        x: specX,
+        y: dcy - 16,
+        tex: `\\lambda_1 = 1`,
+        color: P.vermilion,
+        size: 11.5,
+        align: 'left',
+      });
+      texItems.push({
+        key: 'eig2Tex',
+        x: specX,
+        y: dcy + 2,
+        tex: `\\lambda_2 = ${l2Str}`,
+        color: P.plum,
+        size: 11,
+        align: 'left',
+      });
+      texItems.push({
+        key: 'gapTex',
+        x: specX,
+        y: dcy + 20,
+        tex: `1 - |\\lambda_2| = ${DM.fmt(1 - info.abs2, 3)}`,
+        color: P.muted,
+        size: 10.5,
+        align: 'left',
+      });
+    }
+  });
+
+  /* ---- Right Pane: 2-Simplex Probability Triangle Delta^2 ---- */
+  app.clip(simplexPane, () => {
+    const padTop = 34;
+    const padSide = 26;
+    const padBot = 24;
+    const aw = Math.max(80, simplexPane.w - 2 * padSide);
+    const ah = Math.max(80, simplexPane.h - padTop - padBot);
+    const s = Math.min(aw, ah / (Math.sqrt(3) / 2));
+    const triH = s * (Math.sqrt(3) / 2);
+    const cx = simplexPane.x + simplexPane.w * 0.5;
+    const cyTop = simplexPane.y + padTop + (ah - triH) * 0.48;
+
+    const V0 = [cx, cyTop];
+    const V1 = [cx - s * 0.5, cyTop + triH];
+    const V2 = [cx + s * 0.5, cyTop + triH];
+    simplexVerts = [V0, V1, V2];
+
+    // Simplex triangle background
+    DM.polygon(ctx, simplexVerts, DM.rgba(P.ink, isDark ? 0.035 : 0.02), P.hairlineStrong, 1.35);
+
+    // Barycentric grid lines (steps of 0.2)
+    for (let g = 0.2; g < 0.99; g += 0.2) {
+      const a0 = baryToScreen([g, 1 - g, 0], simplexVerts);
+      const b0 = baryToScreen([g, 0, 1 - g], simplexVerts);
+      DM.line(ctx, a0[0], a0[1], b0[0], b0[1], DM.rgba(P.ink, 0.075), 0.75);
+
+      const a1 = baryToScreen([1 - g, g, 0], simplexVerts);
+      const b1 = baryToScreen([0, g, 1 - g], simplexVerts);
+      DM.line(ctx, a1[0], a1[1], b1[0], b1[1], DM.rgba(P.ink, 0.075), 0.75);
+
+      const a2 = baryToScreen([1 - g, 0, g], simplexVerts);
+      const b2 = baryToScreen([0, 1 - g, g], simplexVerts);
+      DM.line(ctx, a2[0], a2[1], b2[0], b2[1], DM.rgba(P.ink, 0.075), 0.75);
+    }
+
+    // 1-step image simplex P(Delta^2)
+    const img1 = mat.map(row => baryToScreen(row, simplexVerts));
+    DM.polygon(
+      ctx,
+      img1,
+      DM.rgba(P.cobalt, isDark ? 0.08 : 0.055),
+      DM.rgba(P.cobalt, isDark ? 0.42 : 0.34),
+      1.05,
+      { dash: [4, 4] }
+    );
+
+    // Current k-step image simplex P^k(Delta^2)
+    if (k > 0.05) {
+      const imgK = Pk.map(row => baryToScreen(row, simplexVerts));
+      DM.polygon(
+        ctx,
+        imgK,
+        DM.rgba(P.plum, isDark ? 0.16 : 0.11),
+        DM.rgba(P.plum, isDark ? 0.75 : 0.68),
+        1.35
+      );
+    }
+
+    // Subdominant real eigen-axes through pi
+    if (!info.isComplex) {
+      const c3 = simplexChord(info.pi, info.v3);
+      if (c3) {
+        const a = baryToScreen(c3[0], simplexVerts);
+        const b = baryToScreen(c3[1], simplexVerts);
+        DM.dashed(ctx, a[0], a[1], b[0], b[1], DM.rgba(P.slate, 0.55), 1.1, [4, 4]);
+      }
+      const c2 = simplexChord(info.pi, info.v2);
+      if (c2) {
+        const a = baryToScreen(c2[0], simplexVerts);
+        const b = baryToScreen(c2[1], simplexVerts);
+        DM.line(ctx, a[0], a[1], b[0], b[1], DM.rgba(P.plum, isDark ? 0.62 : 0.52), 1.35);
+        const mx = 0.82 * b[0] + 0.18 * a[0];
+        const my = 0.82 * b[1] + 0.18 * a[1];
+        texItems.push({
+          key: 'v2Axis',
+          x: mx,
+          y: my - 11,
+          tex: 'v_2',
+          color: P.plum,
+          size: 11,
+        });
+      }
+    }
+
+    // 12-point cloud trails & current iterates
+    const kFloor = Math.floor(DM.clamp(k, 0, MAX_STEP));
+    for (let m = 0; m < cloud.length; m++) {
+      const c0 = cloud[m];
+      const orbitPts = [baryToScreen(c0, simplexVerts)];
+      for (let step = 1; step <= kFloor; step++) {
+        orbitPts.push(baryToScreen(matVecRow(c0, info.powers[step]), simplexVerts));
+      }
+      const curBary = matVecRow(c0, Pk);
+      const curPt = baryToScreen(curBary, simplexVerts);
+      if (k > kFloor + 1e-4) orbitPts.push(curPt);
+
+      // Subtle starting mark + trail
+      DM.dot(ctx, orbitPts[0][0], orbitPts[0][1], 2.1, DM.rgba(P.ink, 0.25));
+      if (orbitPts.length >= 2) {
+        DM.polyline(ctx, orbitPts, DM.rgba(P.cobalt, isDark ? 0.36 : 0.28), 1.0);
+      }
+      DM.dot(ctx, curPt[0], curPt[1], 3.5, P.cobalt, { stroke: P.surface, strokeWidth: 1.0 });
+    }
+
+    // Highlighted user-draggable orbit from p0
+    const p0Full = [];
+    for (let step = 0; step <= MAX_STEP; step++) {
+      p0Full.push(baryToScreen(matVecRow(p0, info.powers[step]), simplexVerts));
+    }
+    DM.polyline(ctx, p0Full, DM.rgba(P.vermilion, isDark ? 0.30 : 0.22), 1.15, { dash: [3, 3] });
+
+    const p0Active = [p0Full[0]];
+    for (let step = 1; step <= kFloor; step++) p0Active.push(p0Full[step]);
+    const pCurPt = baryToScreen(pCur, simplexVerts);
+    if (k > kFloor + 1e-4) p0Active.push(pCurPt);
+    if (p0Active.length >= 2) {
+      DM.polyline(ctx, p0Active, P.vermilion, 2.0);
+    }
+    for (let step = 1; step <= kFloor; step++) {
+      DM.dot(ctx, p0Full[step][0], p0Full[step][1], 2.5, DM.rgba(P.vermilion, 0.72));
+    }
+
+    // Draggable handle p0
+    const p0Screen = p0Full[0];
+    DM.circle(ctx, p0Screen[0], p0Screen[1], 7.0, P.vermilion, 1.7, { fill: P.surface });
+    DM.dot(ctx, p0Screen[0], p0Screen[1], 2.7, P.vermilion);
+
+    // Current iterate p0 * P^k
+    if (k > 0.05) {
+      DM.dot(ctx, pCurPt[0], pCurPt[1], 5.2, P.vermilion, { stroke: P.surface, strokeWidth: 1.4 });
+    }
+
+    // Glowing stationary eigenmode pi
+    const piPt = baryToScreen(info.pi, simplexVerts);
+    DM.circle(ctx, piPt[0], piPt[1], 11.5, DM.rgba(P.vermilion, 0.28), 1.1, {
+      fill: DM.rgba(P.vermilion, isDark ? 0.16 : 0.11),
+      glow: isDark ? 12 : 0,
+    });
+    DM.dot(ctx, piPt[0], piPt[1], 4.8, P.vermilion, { stroke: P.surface, strokeWidth: 1.5 });
+
+    // Simplex vertex dots & KaTeX labels
+    const vOffsets = [[0, -14], [-14, 13], [14, 13]];
+    for (let i = 0; i < 3; i++) {
+      DM.dot(ctx, simplexVerts[i][0], simplexVerts[i][1], 4.0, stateColors[i], { stroke: P.surface, strokeWidth: 1.2 });
+      texItems.push({
+        key: `e${i}`,
+        x: simplexVerts[i][0] + vOffsets[i][0],
+        y: simplexVerts[i][1] + vOffsets[i][1],
+        tex: `e_${i + 1}`,
+        color: stateColors[i],
+        size: 12,
+      });
+    }
+
+    // Labels for p0 and pi (clamped inside pane)
+    texItems.push({
+      key: 'p0Lbl',
+      x: DM.clamp(p0Screen[0] + 13, simplexPane.x + 18, simplexPane.x + simplexPane.w - 18),
+      y: DM.clamp(p0Screen[1] - 12, simplexPane.y + 24, simplexPane.y + simplexPane.h - 14),
+      tex: 'p_0',
+      color: P.vermilion,
+      size: 12,
+    });
+    if (Math.hypot(piPt[0] - p0Screen[0], piPt[1] - p0Screen[1]) > 20) {
+      texItems.push({
+        key: 'piLbl',
+        x: DM.clamp(piPt[0] + 14, simplexPane.x + 18, simplexPane.x + simplexPane.w - 18),
+        y: DM.clamp(piPt[1] - 13, simplexPane.y + 24, simplexPane.y + simplexPane.h - 14),
+        tex: '\\pi',
+        color: P.vermilion,
+        size: 13.5,
+      });
+    }
+  });
+
+  if (labels) labels.set(texItems);
+
+  // Live invariant checks in readout
+  const resOk = info.residual < 1e-12;
+  const gapOk = info.abs2 < 1 - 1e-9;
+  const kStr = Math.abs(k - Math.round(k)) < 0.05 ? String(Math.round(k)) : DM.fmt(k, 1);
+
+  app.readout(
+    `<span class="big">${DM.tex(`k = ${kStr}`)} &nbsp; ${DM.tex(`|\\lambda_2| = ${DM.fmt(info.abs2, 3)}`)}</span><br>` +
+    `${DM.tex(`\\pi = (${DM.fmt(info.pi[0], 2)},\\,${DM.fmt(info.pi[1], 2)},\\,${DM.fmt(info.pi[2], 2)})`)}<br>` +
+    `${DM.check(resOk, DM.tex('\\pi P = \\pi'))} ${DM.check(gapOk, DM.tex('|\\lambda_2| < 1'))}`
+  );
+
+  app.legend([
+    { color: P.cobalt, label: 'cloud states' },
+    { color: P.plum, label: DM.tex('P^k(\\Delta^2)') },
+    { color: P.vermilion, label: `${DM.tex('\\pi')} eigenmode` },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '017',
+  title: 'The Perron–Frobenius Eigenmode',
+  hook: 'Positive transition matrices contract every probability vector exponentially onto a unique stationary eigenmode.',
+  date: '2026-12-04',
+  defaultTheme: 'light',
+  posterStep: 2,
+  hint: DM.texify('drag $p_0$ inside $\\Delta^2$ or scrub $k$'),
+  panes: [
+    { id: 'graph', weight: 1.0, label: 'markov graph' },
+    { id: 'simplex', weight: 1.25, label: 'probability simplex' },
+  ],
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'chain',
+      label: 'Markov chain',
+      value: 'ergodic',
+      options: [
+        { value: 'ergodic', label: 'Ergodic' },
+        { value: 'spiral', label: 'Spiral' },
+        { value: 'bottleneck', label: 'Bottleneck' },
+      ],
+      onChange: () => {},
+    },
+    {
+      type: 'slider',
+      id: 'k',
+      label: DM.tex('k'),
+      min: 0,
+      max: MAX_STEP,
+      step: 0.05,
+      value: 0,
+      format: v => DM.fmt(v, 1),
+    },
+    {
+      type: 'slider',
+      id: 'eps',
+      label: DM.tex('\\varepsilon'),
+      min: 0.02,
+      max: 0.45,
+      step: 0.01,
+      value: 0.22,
+      format: v => DM.fmt(v, 2),
+    },
+    {
+      type: 'button',
+      id: 'scatter',
+      icon: 'shuffle',
+      title: 'Scatter fresh initial cloud',
+      onClick: a => {
+        a.pause();
+        cloud = makeRandomCloud();
+        p0 = [0.74, 0.18, 0.08];
+      },
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Twelve distributions scatter across $\\Delta^2$, with one highlighted orbit starting at $p_0$.'),
+      enter: a => {
+        a.pause();
+        cloud = makeDefaultCloud();
+        p0 = [0.76, 0.17, 0.07];
+        a.set('chain', 'ergodic', { silent: true });
+        a.set('eps', 0.22, { silent: true });
+        a.set('k', 0, { silent: true });
+        a.relayout();
+      },
+    },
+    {
+      text: DM.texify('Iterating $p \\mapsto pP^k$ flattens the simplex onto the slow eigen-line $v_2$, then into $\\pi$.'),
+      enter: a => {
+        a.pause();
+        cloud = makeDefaultCloud();
+        p0 = [0.76, 0.17, 0.07];
+        a.set('chain', 'ergodic', { silent: true });
+        a.set('eps', 0.22, { silent: true });
+        a.relayout();
+        a.pulse('k');
+        a.tween(700, u => a.set('k', 4 * u, { silent: true }), { key: 'k' });
+      },
+    },
+    {
+      text: DM.texify('In the spiral chain, complex eigenvalues $\\lambda_{2,3}$ rotate the cloud around $\\pi$ as $|\\lambda_2|^k$ shrinks.'),
+      enter: a => {
+        a.pause();
+        cloud = makeDefaultCloud();
+        p0 = [0.78, 0.14, 0.08];
+        a.set('chain', 'spiral', { silent: true });
+        a.set('eps', 0.14, { silent: true });
+        a.relayout();
+        a.pulse('chain');
+        a.tween(650, u => a.set('k', 1 + 4 * u, { silent: true }), { key: 'k' });
+      },
+    },
+    {
+      text: DM.texify('Shrinking the bridge $\\varepsilon$ in the bottleneck chain drives $|\\lambda_2| \\to 1$, slowing convergence to $\\pi$.'),
+      enter: a => {
+        a.pause();
+        cloud = makeDefaultCloud();
+        p0 = [0.76, 0.17, 0.07];
+        a.set('chain', 'bottleneck', { silent: true });
+        a.set('eps', 0.04, { silent: true });
+        a.relayout();
+        a.pulse('eps');
+        a.tween(600, u => a.set('k', 6 * u, { silent: true }), { key: 'k' });
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>Oskar Perron (1907)</b> and <b>Georg Frobenius (1912)</b> proved that any irreducible, aperiodic stochastic matrix $P$ has a simple dominant eigenvalue $\\lambda_1 = 1$, a unique strictly positive stationary distribution $\\pi P = \\pi$, and subdominant eigenvalues satisfying $|\\lambda_k| < 1$ for $k \\ge 2$.</p>
+    <p>Consequently, every initial distribution $p_0 \\in \\Delta^2$ satisfies $p_0 P^k \\to \\pi$ at rate $O(|\\lambda_2|^k)$, collapsing first along fast eigen-directions before settling into $\\pi$. The spectral gap $1 - |\\lambda_2|$ governs mixing speed.</p>
+    <p class="ref">Plate 017 · Daily Math Atelier · Perron (1907) &amp; Frobenius (1912).</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+  },
+  step: (dt, a) => {
+    let k = a.get('k') + dt * 1.5;
+    if (k > MAX_STEP) k = 0;
+    a.set('k', k, { silent: true });
+  },
+  draw,
+});
+
+app.pointer({
+  down(p) {
+    if (!simplexVerts || !p.pane || p.pane.id !== 'simplex') return;
+    const sp = baryToScreen(p0, simplexVerts);
+    if (Math.hypot(p.x - sp[0], p.y - sp[1]) < 28 || p.pane.contains(p)) {
+      app.pause();
+      draggingP0 = true;
+      p0 = screenToBary(p.x, p.y, simplexVerts);
+      app.cursor('grabbing');
+    }
+  },
+  drag(p) {
+    if (!draggingP0 || !simplexVerts) return;
+    p0 = screenToBary(p.x, p.y, simplexVerts);
+  },
+  up() {
+    draggingP0 = false;
+    app.cursor('');
+  },
+  hover(p) {
+    if (draggingP0) return;
+    if (simplexVerts && p.pane && p.pane.id === 'simplex') {
+      const sp = baryToScreen(p0, simplexVerts);
+      if (Math.hypot(p.x - sp[0], p.y - sp[1]) < 24) {
+        app.cursor('grab');
+        return;
+      }
+    }
+    app.cursor('');
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('Kirchhoff minor stationary vector satisfies pi P = pi and positivity', () => {
+  for (const key of Object.keys(CHAIN_SPECS)) {
+    for (const eps of [0.02, 0.14, 0.28, 0.45]) {
+      const P = CHAIN_SPECS[key].matrix(eps);
+      for (let i = 0; i < 3; i++) {
+        const rowSum = P[i][0] + P[i][1] + P[i][2];
+        if (Math.abs(rowSum - 1) > 1e-14) return `row ${i} not stochastic on ${key}@${eps}`;
+        for (let j = 0; j < 3; j++) if (P[i][j] <= 0) return `non-positive entry on ${key}@${eps}`;
+      }
+      const info = analyzeChain(P);
+      const sum = info.pi[0] + info.pi[1] + info.pi[2];
+      if (Math.abs(sum - 1) > 1e-14) return `pi sum mismatch on ${key}@${eps}`;
+      if (info.pi.some(v => v <= 0)) return `non-positive pi on ${key}@${eps}`;
+      if (info.residual > 1e-13) return `pi P != pi residual ${info.residual} on ${key}@${eps}`;
+    }
+  }
+  return true;
+});
+
+DM.test('subdominant spectrum satisfies trace, determinant, and exact bottleneck gap 2*eps', () => {
+  for (const key of Object.keys(CHAIN_SPECS)) {
+    for (const eps of [0.03, 0.16, 0.35]) {
+      const P = CHAIN_SPECS[key].matrix(eps);
+      const info = analyzeChain(P);
+      const trErr = Math.abs((1 + info.eig2[0] + info.eig3[0]) - la.trace(P)) + Math.abs(info.eig2[1] + info.eig3[1]);
+      if (trErr > 1e-12) return `trace mismatch on ${key}@${eps}`;
+      const detRe = info.eig2[0] * info.eig3[0] - info.eig2[1] * info.eig3[1];
+      const detIm = info.eig2[0] * info.eig3[1] + info.eig2[1] * info.eig3[0];
+      if (Math.hypot(detRe - la.det(P), detIm) > 1e-12) return `det mismatch on ${key}@${eps}`;
+      if (info.abs2 >= 1) return `spectral gap violated on ${key}@${eps}`;
+    }
+  }
+  // Exact analytical bottleneck eigenvalues: 1, 1 - 2*eps, 0.07
+  for (const eps of [0.02, 0.1, 0.25, 0.4]) {
+    const info = analyzeChain(CHAIN_SPECS.bottleneck.matrix(eps));
+    if (info.isComplex) return 'bottleneck must have real eigenvalues';
+    if (Math.abs(info.eig2[0] - (1 - 2 * eps)) > 1e-12) return 'bottleneck lambda_2 mismatch';
+    if (Math.abs(info.eig3[0] - 0.07) > 1e-12) return 'bottleneck lambda_3 mismatch';
+  }
+  return true;
+});
+
+DM.test('all simplex orbits contract exponentially onto pi', () => {
+  const testStarts = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.3, 0.2]];
+  for (const key of ['ergodic', 'spiral']) {
+    const P = CHAIN_SPECS[key].matrix(0.2);
+    const info = analyzeChain(P);
+    let Pk = la.eye(3);
+    for (let s = 0; s < 80; s++) Pk = la.mul(Pk, P);
+    for (const start of testStarts) {
+      const end = matVecRow(start, Pk);
+      const dist = Math.abs(end[0] - info.pi[0]) + Math.abs(end[1] - info.pi[1]) + Math.abs(end[2] - info.pi[2]);
+      if (dist > 1e-10) return `orbit did not converge on ${key}: dist=${dist}`;
+    }
+  }
+  return true;
+});
+</script>
+</body>
+</html>
