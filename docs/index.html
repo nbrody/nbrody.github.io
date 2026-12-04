@@ -10,15 +10,13 @@
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Crimson+Pro:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Josefin+Sans:wght@300;400&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="assets/alphacentaur-demo.css">
-  <link rel="stylesheet" href="Talks/AlphaCentaur/web/presentations/vendor/katex/katex.min.css">
-  <script defer src="Talks/AlphaCentaur/web/presentations/vendor/katex/katex.min.js"></script>
   <style>
     :root {
       --ink: #1a1810;
       --cream: #f5f0e8;
       --warm-white: #faf8f4;
-      --accent: #0047ab;
-      --accent-light: #4e78bd;
+      --accent: #8b4513;
+      --accent-light: #c4783a;
       --muted: #7a7060;
       --rule: #d4cfc4;
       --paper: #f0ebe0;
@@ -229,7 +227,7 @@
       object-fit: cover;
       object-position: center top;
       border-radius: 12px;
-      filter: drop-shadow(0 12px 40px rgba(0, 71, 171, 0.15));
+      filter: drop-shadow(0 12px 40px rgba(139, 69, 19, 0.15));
     }
 
     /* ── SECTION COMMON ── */
@@ -408,9 +406,9 @@
 
     .app-intro {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+      grid-template-columns: 1fr auto;
       gap: 2.5rem;
-      align-items: start;
+      align-items: end;
       margin-bottom: 2.75rem;
     }
 
@@ -452,20 +450,14 @@
       text-transform: uppercase;
       text-decoration: none;
       white-space: nowrap;
-      box-shadow: 0 6px 20px rgba(0, 71, 171, 0.22);
+      box-shadow: 0 6px 20px rgba(139, 69, 19, 0.22);
       transition: background 0.2s, transform 0.2s, box-shadow 0.2s;
     }
 
-    .download-btn-secondary {
-      padding: 0.72rem 1.1rem 0.65rem;
-      font-size: 0.65rem;
-      letter-spacing: 0.12em;
-    }
-
     .download-btn:hover {
-      background: #00377f;
+      background: #6f370f;
       transform: translateY(-1px);
-      box-shadow: 0 10px 26px rgba(0, 71, 171, 0.28);
+      box-shadow: 0 10px 26px rgba(139, 69, 19, 0.28);
     }
 
     .download-btn:focus-visible {
@@ -494,7 +486,7 @@
       overflow: hidden;
       border: 1px solid var(--rule);
       background: #fff;
-      box-shadow: 0 18px 50px rgba(0, 71, 171, 0.13), 0 2px 6px rgba(0, 0, 0, 0.05);
+      box-shadow: 0 18px 50px rgba(139, 69, 19, 0.13), 0 2px 6px rgba(0, 0, 0, 0.05);
     }
 
     .app-shot-bar {
@@ -534,23 +526,6 @@
       font-style: italic;
       line-height: 1.7;
       color: var(--muted);
-    }
-
-    .golg-overview {
-      margin-top: 5rem;
-      padding-top: 0.5rem;
-    }
-
-    .golg-overview .section-header {
-      margin-bottom: 2rem;
-    }
-
-    .golg-overview .app-body {
-      max-width: 680px;
-    }
-
-    .golg-link {
-      margin-top: 1.5rem;
     }
 
     /* ── TEACHING ── */
@@ -709,7 +684,10 @@
 <body>
 
   <nav>
-    <a class="nav-name" href="https://nbrody.github.io/GeometryofLinearGroups/">Nic Brody</a>
+    <a class="nav-name" href="#home">Nic Brody</a>
+    <span class="nav-subs">
+      <a class="nav-sub" href="GeometryofLinearGroups/index.html">GOLG</a>
+    </span>
     <ul class="nav-links">
       <li><a href="#software">Software</a></li>
       <li><a href="#research">Research</a></li>
@@ -767,11 +745,11 @@
             Download for macOS
           </a>
           <span class="app-meta">macOS 14 or newer · Apple Silicon and Intel</span>
-          <a class="download-btn download-btn-secondary" data-goatcounter-click="alphacentaur-windows-download"
-            href="https://github.com/nbrody/alphaCentaur-releases/releases/download/2026.11.05.1111/AlphaCentaur-windows-x64.zip">Download for Windows</a>
-          <a class="download-btn download-btn-secondary" data-goatcounter-click="alphacentaur-linux-download"
-            href="https://github.com/nbrody/alphaCentaur-releases/releases/download/2026.11.05.1111/AlphaCentaur-linux-x64.tar.gz">Download for Linux</a>
-          <span class="app-meta">Windows and Linux previews · 64-bit x86 · Python, Lean, and LaTeX execution not yet available. Updates are manual.</span>
+          <a class="download-btn" data-goatcounter-click="alphacentaur-windows-download"
+            href="https://github.com/nbrody/alphaCentaur-releases/releases/latest/download/AlphaCentaur-windows-installer.zip">Download for Windows</a>
+          <a class="download-btn" data-goatcounter-click="alphacentaur-linux-download"
+            href="https://github.com/nbrody/alphaCentaur-releases/releases/latest/download/AlphaCentaur-linux-installer.sh">Download for Linux</a>
+          <span class="app-meta">Windows &amp; Linux installers · automatic updates · sandboxed execution via Bubblewrap (Linux) or WSL2 / opt-in local mode (Windows).</span>
           <a class="app-feedback" href="https://github.com/nbrody/alphaCentaur-releases/issues/new/choose">Request a feature or share feedback ↗</a>
           <span class="app-meta">Opens a public GitHub issue form; a GitHub account is required.</span>
         </div>
@@ -813,7 +791,7 @@
                   <p class="ac-preview-intro">A place to collect the ideas, calculations, and sources behind a mathematical question.</p>
                   <div class="ac-preview-rule"></div><h4>Project scope and plan</h4>
                   <p>Explore how two matrices generate a free subgroup, using dynamics on the projective line.</p>
-                  <div class="ac-preview-math" id="preview-matrices">A = [[1, 2], [0, 1]] &nbsp;&nbsp; B = [[1, 0], [2, 1]]</div>
+                  <div class="ac-preview-math">A = ( 1  2 ; 0  1 ) &nbsp;&nbsp; B = ( 1  0 ; 2  1 )</div>
                   <div class="ac-preview-grid"><div class="ac-preview-card"><strong>Notes &amp; ideas</strong><span>Arguments and questions</span></div><div class="ac-preview-card"><strong>Computations</strong><span>Examples to explore</span></div><div class="ac-preview-card"><strong>Manuscript</strong><span>A paper in progress</span></div><div class="ac-preview-card"><strong>Bibliography</strong><span>Sources and reading</span></div></div>
                 </div>
                 <div class="ac-preview-panel" data-ac-panel="notes" id="ac-demo-notes" hidden>
@@ -870,15 +848,6 @@
         </div>
       </div>
       <div class="ac-preview-caption reveal"><span>Explore the workspace by selecting a section.</span><span>Illustrative preview · read-only</span></div>
-
-      <div class="golg-overview reveal">
-        <div class="section-header">
-          <h2>Geometry of Linear Groups</h2>
-        </div>
-        <p class="app-lede">Explore linear groups through algebra, geometry, and arithmetic.</p>
-        <p class="app-body">Geometry of Linear Groups (GOLG) brings together interactive tools and examples for studying linear groups. Explore group actions on symmetric spaces and trees, work with number rings and arithmetic lattices, browse the group library, and calculate with two-by-two matrix groups.</p>
-        <a class="download-btn golg-link" href="GeometryofLinearGroups/index.html">Explore GOLG <span aria-hidden="true">↗</span></a>
-      </div>
 
     </div>
   </section>
@@ -1059,15 +1028,6 @@
     }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
 
     document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
-  </script>
-
-  <script>
-    document.addEventListener('DOMContentLoaded', () => {
-      const matrices = document.getElementById('preview-matrices');
-      if (matrices && window.katex) {
-        katex.render(String.raw`A = \begin{pmatrix} 1 & 2 \\ 0 & 1 \end{pmatrix} \qquad B = \begin{pmatrix} 1 & 0 \\ 2 & 1 \end{pmatrix}`, matrices, { throwOnError: false });
-      }
-    });
   </script>
 
   <script src="assets/alphacentaur-demo.js" defer></script>
