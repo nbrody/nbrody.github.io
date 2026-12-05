@@ -696,11 +696,17 @@ function mlllReduce(logList, expList, zeroEps = 1e-4) {
         return { B, mu };
     };
 
-    let i = 1, guard = 0;
+    let i = 1, guard = 0, floatBroke = false;
     let { B, mu } = gs();
-    while (i < logs.length && guard++ < 8000) {
+    while (i < logs.length && guard++ < 8000 && !floatBroke) {
         for (let j = i - 1; j >= 0; j--) {
             const q = Math.round(mu[i][j]);
+            // Kernel coefficients wider than 2^53 make the float Gram matrix NaN.
+            // Stop reducing; callers still have the exact exponent vectors.
+            if (!Number.isFinite(q)) {
+                floatBroke = true;
+                break;
+            }
             if (q !== 0) {
                 const qb = BigInt(q);
                 for (let t = 0; t < dim; t++) logs[i][t] -= q * logs[j][t];
@@ -708,6 +714,7 @@ function mlllReduce(logList, expList, zeroEps = 1e-4) {
                 ({ B, mu } = gs());
             }
         }
+        if (floatBroke) break;
         if (Math.hypot(...logs[i]) < zeroEps) {
             if (exps[i].some((x) => x !== 0n)) zeroExps.push(exps[i]);
             logs.splice(i, 1);
@@ -1697,7 +1704,39 @@ function solveUnitAndClassGroup(setup, S) {
     let hnfRank = 0;
     const usefulIndices = new Set();
 
+    // Online elimination doubles bit-length at every extended-gcd step. Past a few
+    // thousand bits one multiplication stops returning (x^2 + 250007). Rebuild
+    // from the original short relation rows; those HNFs stay a few bits wide.
+    const MONITOR_BIT_CAP = 4096;
+    function monitorTooWide() {
+        for (let c = 0; c < m; c++) {
+            const h = hnfPiv[c];
+            if (!h) continue;
+            for (let j = c; j < m; j++) {
+                if (h[j] !== 0n && babs(h[j]).toString(2).length > MONITOR_BIT_CAP) return true;
+            }
+        }
+        return false;
+    }
+    function rebuildHnfMonitor() {
+        hnfPiv.fill(null);
+        hnfRank = 0;
+        if (!atoms.length) return;
+        const aug = augmentedHNF(atoms.map((a) => a.rel));
+        for (const row of aug.H) {
+            let c = 0;
+            while (c < m && row[c] === 0n) c++;
+            if (c >= m) continue;
+            hnfPiv[c] = row;
+            hnfRank++;
+        }
+    }
+
     function insertHnfMonitor(vec) {
+        if (monitorTooWide()) {
+            rebuildHnfMonitor();
+            return true;
+        }
         const v = vec.slice();
         for (let c = 0; c < m; c++) {
             if (v[c] === 0n) continue;
