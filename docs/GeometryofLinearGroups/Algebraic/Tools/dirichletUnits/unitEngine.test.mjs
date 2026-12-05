@@ -231,3 +231,21 @@ test('Quartics & Sextics: Q(zeta_5), Q(zeta_8), Q(zeta_12), Q(sqrt(2),sqrt(3)), 
     assert.equal(z7.verification.unitsCertified, true);
     approx(z7.RK, 4 * 0.5254546, 1e-4, 'Q(zeta_7) RK');
 });
+
+test('large imaginary quadratics finish and match reduced-form class numbers', () => {
+    // These discriminants used to hang: the online relation HNF doubled its
+    // bit-length until one BigInt product never returned. Counts are the
+    // primitive reduced positive definite forms of the field discriminant.
+    const cases = [
+        ['x^2 + 250007', '371'],
+        ['x^2 + 1000007', '630'],
+        ['x^2 + 1000009', '920'],
+    ];
+    for (const [f, h] of cases) {
+        const res = E.analyze(f, []);
+        assert.equal(res.classNumber, h, f);
+        assert.equal(res.rank, 0, f);
+        assert.equal(res.verification.unitsCertified, true, f);
+        approx(res.verification.analyticRatio, 1, 0.01, f);
+    }
+});
