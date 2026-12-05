@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '018',
+      date: '2026-12-05',
+      file: '2026-12-05-picard-group-h3.html',
+      title: 'The Picard Group in Hyperbolic 3-Space',
+      hook: 'Unit hemispheres over Gaussian integers bound a cusped hyperbolic chimney of finite volume.',
+      topics: ['groups', 'hyperbolic'],
+      defaultTheme: 'dark',
+      form: '3d',
+    },
+    {
       plate: '017',
       date: '2026-12-04',
       file: '2026-12-04-perron-frobenius-eigenmode.html',

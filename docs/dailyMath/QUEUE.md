@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## The Picard Group in Hyperbolic 3-Space
-- topics: groups, hyperbolic · form: 3D fundamental polyhedron · theme: dark · modules: `space3d`, `draw`, `math-exact`, `tex`
-- idea: $\mathrm{PSL}_2(\mathbb{Z}[i])$ acts by isometries on upper half-space $\mathbb{H}^3$ with a single ideal-cusped chimney above the Gaussian-integer unit square bounded below by unit hemispheres.
-- gesture: drag to orbit the 3D fundamental domain or toggle the Ford hemisphere reflections.
-- aha: inversions in unit hemispheres centered at $\mathbb{Z}[i]$ tile the floor of $\mathbb{H}^3$, leaving a noncompact tetrahedral chimney of finite covolume $\approx 0.30532$ rising to $\infty$.
-- live check: unimodularity $|ad - bc| = 1$ over $\mathbb{Z}[i]$ and hemisphere tangency $x^2 + y^2 + t^2 = 1$ (`DM.check`).
-- tour: unit-square chimney above $\mathbb{Z}[i]$ -> inspect the unit Ford hemisphere floor -> apply $S$-inversion and Gaussian translations -> view the 2-cusp/1-cusp symmetry axes.
-- math: Émile Picard (1884) and Luigi Bianchi (1892); $\mathrm{PSL}_2(\mathbb{Z}[i])$ is the first Bianchi arithmetic Kleinian group, whose fundamental domain has volume $\zeta_{\mathbb{Q}(i)}(2) / (4\pi^2) \cdot \text{const} = K / 3$ (Catalan's constant $K \approx 0.9159656$, volume $K/3 \approx 0.3053218$).
-
 ## The Ping-Pong Lemma & Schottky Groups
 - topics: groups, hyperbolic · form: 2D Poincaré disk Schottky pairing · theme: light · modules: `draw`, `math-complex`, `tex`
 - idea: two hyperbolic isometries $A, B \in \mathrm{PSL}_2(\mathbb{R})$ pairing four disjoint boundary intervals on $\partial\mathbb{D}$ must generate a free group $F_2$ with no hidden relations.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: nontrivial spectral radius $\max_{|\lambda|<d} |\lambda| \le 2\sqrt{d-1}$ and $d$-regularity (`DM.check`).
 - tour: $(p+1)$-regular arithmetic Cayley graph -> expand BFS shells to witness logarithmic diameter -> inspect adjacency eigenvalues inside $[-2\sqrt{p}, 2\sqrt{p}]$ -> compare spectral gap against a random $d$-regular graph.
 - math: Alexander Lubotzky, Ralph Phillips, and Peter Sarnak (1988); using quaternion arithmetic and Deligne's proof of the Ramanujan–Petersson conjecture, their Cayley graphs saturate the asymptotic Alon–Boppana spectral bound.
+
+## The Poincaré–Hopf Index Theorem
+- topics: topology, dynamics · form: panes+plot (stereographic / flat-torus vector field | winding index sum) · theme: light · modules: `draw`, `plot`, `tex`
+- idea: for any smooth tangent vector field with isolated zeros on a closed surface $M$, the sum of local winding indices equals the Euler characteristic $\chi(M)$ regardless of how zeros move or collide.
+- gesture: drag zeros across the flat torus $[0,1]^2$ or stereographic sphere $S^2$, or merge a source ($+1$) with a saddle ($-1$).
+- aha: sources, sinks, and centers each contribute $+1$ while saddles contribute $-1$, so creating a new source always spawns a compensating saddle to hold $\sum \operatorname{ind}(v_i) = \chi(M)$ invariant.
+- live check: discrete boundary winding integral $\frac{1}{2\pi}\oint d\theta$ around every zero and total sum $\sum \operatorname{ind}(p_i) = \chi(M)$ (`DM.check`).
+- tour: dipole field on $S^2$ with total index $+2$ -> drag zeros on the flat torus to witness $\chi(T^2) = 0$ -> spawn a source-saddle pair -> integrate the phase winding around a movable loop.
+- math: Henri Poincaré (1885) and Heinz Hopf (1927); the Poincaré–Hopf theorem links local linearization indices of vector field singularities directly to the global topological Euler characteristic $\chi(M)$.

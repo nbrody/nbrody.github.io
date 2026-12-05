@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>The Picard Group in Hyperbolic 3-Space · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+<style>
+  .dm-tex-label {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--dm-glass);
+    border: 1px solid var(--dm-line);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+  }
+</style>
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-exact.js"></script>
+<script src="../atelier/space3d.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: PSL2(Z[i]) action on H^3 & Picard reduction ---------- */
+
+function cAdd(a, b) { return [a[0] + b[0], a[1] + b[1]]; }
+function cSub(a, b) { return [a[0] - b[0], a[1] - b[1]]; }
+function cMul(a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]]; }
+function cConj(a) { return [a[0], -a[1]]; }
+function cAbs2(a) { return a[0] * a[0] + a[1] * a[1]; }
+
+// Apply M = [[a, b], [c, d]] in SL2(C) to p = (x, y, t) in H^3 via quaternion formula:
+// M(p) = (a p + b)(c p + d)^(-1), where p = z + t j.
+function applyMobiusH3(M, p) {
+  const z = [p[0], p[1]];
+  const t = p[2];
+  const azb = cAdd(cMul(M.a, z), M.b);
+  const czd = cAdd(cMul(M.c, z), M.d);
+  const denom = cAbs2(czd) + cAbs2(M.c) * t * t;
+  const acBar = cMul(M.a, cConj(M.c));
+  const numZ = cAdd(cMul(azb, cConj(czd)), [acBar[0] * t * t, acBar[1] * t * t]);
+  return [numZ[0] / denom, numZ[1] / denom, t / denom];
+}
+
+// S(x, y, t) = (-x, y, t) / (x^2 + y^2 + t^2) for S = [[0, -1], [1, 0]]
+function applyS(p) {
+  const r2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
+  return [-p[0] / r2, p[1] / r2, p[2] / r2];
+}
+
+// Exact BigInt Z[i] 2x2 matrices
+const ZI_ZERO = DM.Zi.of(0n, 0n);
+const ZI_ONE = DM.Zi.of(1n, 0n);
+const ZI_I = DM.Zi.of(0n, 1n);
+
+function ziMatId() {
+  return { a: ZI_ONE, b: ZI_ZERO, c: ZI_ZERO, d: ZI_ONE };
+}
+
+function ziMatMul(A, B) {
+  const Zi = DM.Zi;
+  return {
+    a: Zi.add(Zi.mul(A.a, B.a), Zi.mul(A.b, B.c)),
+    b: Zi.add(Zi.mul(A.a, B.b), Zi.mul(A.b, B.d)),
+    c: Zi.add(Zi.mul(A.c, B.a), Zi.mul(A.d, B.c)),
+    d: Zi.add(Zi.mul(A.c, B.b), Zi.mul(A.d, B.d)),
+  };
+}
+
+function ziMatDet(M) {
+  return DM.Zi.sub(DM.Zi.mul(M.a, M.d), DM.Zi.mul(M.b, M.c));
+}
+
+function ziMatToFloat(M) {
+  return {
+    a: [Number(M.a.re), Number(M.a.im)],
+    b: [Number(M.b.re), Number(M.b.im)],
+    c: [Number(M.c.re), Number(M.c.im)],
+    d: [Number(M.d.re), Number(M.d.im)],
+  };
+}
+
+function ziFormat(z) {
+  const r = z.re, i = z.im;
+  if (r === 0n && i === 0n) return '0';
+  if (i === 0n) return String(r);
+  const imag = i === 1n ? 'i' : i === -1n ? '-i' : `${i}i`;
+  if (r === 0n) return imag;
+  return i > 0n ? `${r}+${imag}` : `${r}${imag}`;
+}
+
+function ziMatTex(M) {
+  return `\\begin{pmatrix}${ziFormat(M.a)} & ${ziFormat(M.b)} \\\\ ${ziFormat(M.c)} & ${ziFormat(M.d)}\\end{pmatrix}`;
+}
+
+const MAT_S = { a: ZI_ZERO, b: DM.Zi.of(-1n, 0n), c: ZI_ONE, d: ZI_ZERO };
+const MAT_RI = { a: ZI_I, b: ZI_ZERO, c: ZI_ZERO, d: DM.Zi.of(0n, -1n) };
+
+function matTranslate(m, n) {
+  return { a: ZI_ONE, b: DM.Zi.of(BigInt(m), BigInt(n)), c: ZI_ZERO, d: ZI_ONE };
+}
+
+function inFundamentalDomain(p, eps = 1e-9) {
+  const [x, y, t] = p;
+  if (t <= 0) return false;
+  return (
+    x >= -0.5 - eps && x <= 0.5 + eps &&
+    y >= -eps && y <= 0.5 + eps &&
+    x * x + y * y + t * t >= 1 - eps
+  );
+}
+
+// Picard reduction algorithm: reduces any p in H^3 into the half-square fundamental domain F
+function picardReduce(p0, maxIter = 24) {
+  let p = p0.slice();
+  let M = ziMatId();
+  const trace = [{ p: p.slice(), op: 'start', label: 'p_0' }];
+
+  for (let iter = 0; iter < maxIter; iter++) {
+    const mx = -Math.round(p[0]);
+    const my = -Math.round(p[1]);
+    if (mx !== 0 || my !== 0) {
+      p = [p[0] + mx, p[1] + my, p[2]];
+      M = ziMatMul(matTranslate(mx, my), M);
+      const parts = [];
+      if (mx !== 0) parts.push(mx === 1 ? 'T_1' : mx === -1 ? 'T_1^{-1}' : `T_1^{${mx}}`);
+      if (my !== 0) parts.push(my === 1 ? 'T_i' : my === -1 ? 'T_i^{-1}' : `T_i^{${my}}`);
+      trace.push({ p: p.slice(), op: 'T', label: parts.join('') });
+    }
+    const r2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
+    if (r2 < 1 - 1e-9) {
+      p = applyS(p);
+      M = ziMatMul(MAT_S, M);
+      trace.push({ p: p.slice(), op: 'S', label: 'S' });
+    } else {
+      break;
+    }
+  }
+
+  if (p[1] < -1e-9) {
+    p = [-p[0], -p[1], p[2]];
+    M = ziMatMul(MAT_RI, M);
+    trace.push({ p: p.slice(), op: 'R', label: 'R_i' });
+  }
+
+  return { final: p, M, trace };
+}
+
+// Hyperbolic geodesic in H^3 between two points p1, p2 (in (x, y, t) coordinates)
+function geodesicArcH3(p1, p2, samples = 24) {
+  const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+  const dxy = Math.hypot(dx, dy);
+  const pts = [];
+  if (dxy < 1e-6) {
+    for (let k = 0; k <= samples; k++) {
+      const u = k / samples;
+      pts.push([p1[0], p1[1], DM.lerp(p1[2], p2[2], u)]);
+    }
+    return pts;
+  }
+  const ux = dx / dxy, uy = dy / dxy;
+  // Center s0 along horizontal ray from p1 toward p2: (s0)^2 + t1^2 = (dxy - s0)^2 + t2^2
+  const s0 = (dxy * dxy + p2[2] * p2[2] - p1[2] * p1[2]) / (2 * dxy);
+  const R = Math.hypot(s0, p1[2]);
+  const a1 = Math.atan2(p1[2], -s0);
+  const a2 = Math.atan2(p2[2], dxy - s0);
+  for (let k = 0; k <= samples; k++) {
+    const a = DM.lerp(a1, a2, k / samples);
+    const s = s0 + R * Math.cos(a);
+    const t = R * Math.sin(a);
+    pts.push([p1[0] + s * ux, p1[1] + s * uy, Math.max(0.005, t)]);
+  }
+  return pts;
+}
+
+// Numerical hyperbolic volume integral int int 1/(2(1 - x^2 - y^2)) dx dy over [-1/2,1/2] x [0,1/2]
+function integratePicardVolume(nx = 180, ny = 90) {
+  const dx = 1 / nx, dy = 0.5 / ny;
+  let sum = 0;
+  for (let i = 0; i < nx; i++) {
+    const x = -0.5 + (i + 0.5) * dx;
+    for (let j = 0; j < ny; j++) {
+      const y = (j + 0.5) * dy;
+      sum += (0.5 * dx * dy) / (1 - x * x - y * y);
+    }
+  }
+  return sum;
+}
+
+const CATALAN_K = 0.915965594177219;
+const T_CENTER = 0.88;
+const T_TOP = 1.92;
+
+const ORBIT_PRESETS = [
+  { p: [0.68, -0.34, 0.19], name: 'Inside Ford sphere at 1' },
+  { p: [-0.82, 0.42, 0.16], name: 'Inside Ford sphere at -1+i' },
+  { p: [0.36, -0.22, 0.22], name: 'Deep below unit dome' },
+  { p: [1.14, 0.62, 0.24],  name: 'Near cusp 1+i' },
+];
+
+const VIEWS = {
+  chimney: { yaw: 0.66, pitch: 0.42, dist: 4.25 },
+  ford:    { yaw: 0.72, pitch: 0.48, dist: 4.75 },
+  s_image: { yaw: 0.78, pitch: 0.32, dist: 3.85 },
+  orbit:   { yaw: 0.62, pitch: 0.44, dist: 4.55 },
+};
+
+/* ---------- state ---------- */
+
+let geom = { x: 0, y: 0, r: 140 };
+let cam = null;
+let labels = null;
+let orbitIdx = 0;
+let orbitAnim = 1;
+
+// Map (x, y, t) in H^3 to orbit3d coordinates [X, Y_up, Z]
+function h3(p) {
+  return [p[0], p[2] - T_CENTER, p[1]];
+}
+
+function viewRotate(pt, yaw, pitch) {
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+  const cpi = Math.cos(pitch), spi = Math.sin(pitch);
+  const x1 = cyw * pt[0] + syw * pt[2];
+  const z1 = -syw * pt[0] + cyw * pt[2];
+  const y2 = cpi * pt[1] - spi * z1;
+  const z2 = spi * pt[1] + cpi * z1;
+  return [x1, y2, z2];
+}
+
+function shadeQuad(nWorld, baseCol, alpha, P, isDark, yaw, pitch) {
+  const nv = viewRotate(nWorld, yaw, pitch);
+  if (nv[2] < 0) { nv[0] = -nv[0]; nv[1] = -nv[1]; nv[2] = -nv[2]; }
+  const lx = -0.45, ly = 0.72, lz = 0.52;
+  const diff = Math.max(0, nv[0] * lx + nv[1] * ly + nv[2] * lz);
+  const rim = Math.pow(1 - Math.max(0, nv[2]), 2.0);
+  const col = isDark
+    ? DM.mix(DM.mix(P.bgAlt, baseCol, 0.48 + 0.52 * diff), P.ink, 0.16 * rim)
+    : DM.mix(DM.mix(baseCol, P.surface, 0.34 * diff), P.ink, 0.10 * (1 - diff));
+  return DM.rgba(col, alpha);
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+  if (!cam) return;
+
+  const view = app.get('view');
+  const showFord = app.get('ford');
+  const showAxes = app.get('axes');
+  const yaw = cam.yaw, pitch = cam.pitch;
+
+  // Helper to push projected quad into depth-sorted list
+  const items = [];
+  function pushQuad(w0, w1, w2, w3, fill, stroke = null, strokeW = 0.6, zBias = 0) {
+    const a0 = h3(w0), a1 = h3(w1), a2 = h3(w2), a3 = h3(w3);
+    const s0 = cam.project(a0, geom), s1 = cam.project(a1, geom);
+    const s2 = cam.project(a2, geom), s3 = cam.project(a3, geom);
+    if (!s0 || !s1 || !s2 || !s3) return;
+    const v0 = viewRotate(a0, yaw, pitch), v1 = viewRotate(a1, yaw, pitch);
+    const v2 = viewRotate(a2, yaw, pitch), v3 = viewRotate(a3, yaw, pitch);
+    const z = 0.25 * (v0[2] + v1[2] + v2[2] + v3[2]) + zBias;
+    const ux = a1[0] - a0[0], uy = a1[1] - a0[1], uz = a1[2] - a0[2];
+    const vx = a3[0] - a0[0], vy = a3[1] - a0[1], vz = a3[2] - a0[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl; ny /= nl; nz /= nl;
+    items.push({ kind: 'quad', z, pts: [s0, s1, s2, s3], fill: fill([nx, ny, nz]), stroke, strokeW });
+  }
+
+  function pushSeg(w0, w1, color, width = 1.4, opts = {}) {
+    const a0 = h3(w0), a1 = h3(w1);
+    const s0 = cam.project(a0, geom), s1 = cam.project(a1, geom);
+    if (!s0 || !s1) return;
+    const v0 = viewRotate(a0, yaw, pitch), v1 = viewRotate(a1, yaw, pitch);
+    const z = 0.5 * (v0[2] + v1[2]) + (opts.zBias || 0);
+    items.push({ kind: 'seg', z, s0, s1, color, width, dash: opts.dash || null, glow: opts.glow || 0 });
+  }
+
+  function pushCurve(pts, color, width = 1.4, opts = {}) {
+    for (let i = 0; i + 1 < pts.length; i++) pushSeg(pts[i], pts[i + 1], color, width, opts);
+  }
+
+  function pushDot(w, r, color, stroke, glow = 0, zBias = 0.04) {
+    const a = h3(w);
+    const s = cam.project(a, geom);
+    if (!s) return;
+    const v = viewRotate(a, yaw, pitch);
+    items.push({ kind: 'dot', z: v[2] + zBias, s, r, color, stroke, glow });
+  }
+
+  // 1. Gaussian integer boundary plane C = dH^3 (t = 0)
+  const floorExtent = 2.15;
+  const gridTicks = [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2];
+  const gridSub = DM.rgba(P.hairlineStrong, isDark ? 0.24 : 0.34);
+  const gridInt = DM.rgba(P.slate, isDark ? 0.42 : 0.44);
+
+  // Subtle floor plane backdrop
+  const fPts = [
+    cam.project(h3([-floorExtent, -floorExtent, 0]), geom),
+    cam.project(h3([floorExtent, -floorExtent, 0]), geom),
+    cam.project(h3([floorExtent, floorExtent, 0]), geom),
+    cam.project(h3([-floorExtent, floorExtent, 0]), geom),
+  ];
+  if (fPts.every(Boolean)) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(fPts[0].x, fPts[0].y);
+    for (let k = 1; k < 4; k++) ctx.lineTo(fPts[k].x, fPts[k].y);
+    ctx.closePath();
+    ctx.fillStyle = DM.rgba(P.surface, isDark ? 0.36 : 0.42);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  for (const g of gridTicks) {
+    const isInt = Math.abs(g - Math.round(g)) < 1e-6;
+    const col = isInt ? gridInt : gridSub;
+    const w = isInt ? 0.95 : 0.65;
+    const a0 = cam.project(h3([g, -floorExtent, 0]), geom);
+    const a1 = cam.project(h3([g, floorExtent, 0]), geom);
+    if (a0 && a1) DM.line(ctx, a0.x, a0.y, a1.x, a1.y, col, w);
+    const b0 = cam.project(h3([-floorExtent, g, 0]), geom);
+    const b1 = cam.project(h3([floorExtent, g, 0]), geom);
+    if (b0 && b1) DM.line(ctx, b0.x, b0.y, b1.x, b1.y, col, w);
+  }
+
+  // Highlight full Gaussian unit square [-1/2,1/2]^2 and half-square footprint on t = 0
+  const sqFull = [[-0.5, -0.5, 0], [0.5, -0.5, 0], [0.5, 0.5, 0], [-0.5, 0.5, 0], [-0.5, -0.5, 0]];
+  const sqHalf = [[-0.5, 0, 0], [0.5, 0, 0], [0.5, 0.5, 0], [-0.5, 0.5, 0]];
+  const sqProj = sqHalf.map(pt => cam.project(h3(pt), geom));
+  if (sqProj.every(Boolean)) {
+    DM.polygon(ctx, sqProj.map(q => [q.x, q.y]), DM.rgba(P.cobalt, isDark ? 0.16 : 0.12), DM.rgba(P.cobalt, 0.6), 1.1);
+  }
+  for (let i = 0; i < 4; i++) {
+    const p0 = cam.project(h3(sqFull[i]), geom), p1 = cam.project(h3(sqFull[i + 1]), geom);
+    if (p0 && p1) DM.dashed(ctx, p0.x, p0.y, p1.x, p1.y, DM.rgba(P.slate, 0.55), 1.0, [3, 4]);
+  }
+
+  // Gaussian integer lattice dots on C
+  for (let m = -1; m <= 1; m++) {
+    for (let n = -1; n <= 1; n++) {
+      const q = cam.project(h3([m, n, 0]), geom);
+      if (!q) continue;
+      const isOrigin = m === 0 && n === 0;
+      DM.dot(ctx, q.x, q.y, isOrigin ? 4.2 : 2.8, isOrigin ? P.ochre : P.slate);
+    }
+  }
+
+  // 2. Ford unit hemispheres centered at Z[i]
+  function addHemisphereShell(cx, cy, { fillCol, fillAlpha, ringCol, arcCol, drawShell = true }) {
+    const Nphi = 24, Nth = 7;
+    if (drawShell) {
+      for (let i = 0; i < Nth; i++) {
+        const th0 = (i / Nth) * (Math.PI * 0.5);
+        const th1 = ((i + 1) / Nth) * (Math.PI * 0.5);
+        const r0 = Math.cos(th0), t0 = Math.sin(th0);
+        const r1 = Math.cos(th1), t1 = Math.sin(th1);
+        for (let j = 0; j < Nphi; j++) {
+          const ph0 = (2 * Math.PI * j) / Nphi;
+          const ph1 = (2 * Math.PI * (j + 1)) / Nphi;
+          const p00 = [cx + r0 * Math.cos(ph0), cy + r0 * Math.sin(ph0), t0];
+          const p10 = [cx + r0 * Math.cos(ph1), cy + r0 * Math.sin(ph1), t0];
+          const p11 = [cx + r1 * Math.cos(ph1), cy + r1 * Math.sin(ph1), t1];
+          const p01 = [cx + r1 * Math.cos(ph0), cy + r1 * Math.sin(ph0), t1];
+          pushQuad(p00, p10, p11, p01, n => shadeQuad(n, fillCol, fillAlpha, P, isDark, yaw, pitch), null, 0, -0.02);
+        }
+      }
+    }
+    // Base circle on t = 0
+    const base = [];
+    for (let j = 0; j <= 40; j++) {
+      const ph = (2 * Math.PI * j) / 40;
+      base.push([cx + Math.cos(ph), cy + Math.sin(ph), 0.002]);
+    }
+    pushCurve(base, ringCol, 1.05, { zBias: -0.01 });
+
+    // Orthogonal meridian arches
+    const archX = [], archY = [];
+    for (let k = 0; k <= 24; k++) {
+      const th = (Math.PI * k) / 24;
+      archX.push([cx + Math.cos(th), cy, Math.sin(th)]);
+      archY.push([cx, cy + Math.cos(th), Math.sin(th)]);
+    }
+    pushCurve(archX, arcCol, 0.9, { zBias: -0.01 });
+    pushCurve(archY, arcCol, 0.9, { zBias: -0.01 });
+  }
+
+  if (showFord) {
+    for (let m = -1; m <= 1; m++) {
+      for (let n = -1; n <= 1; n++) {
+        if (m === 0 && n === 0) continue;
+        const diag = Math.abs(m) + Math.abs(n) === 2;
+        addHemisphereShell(m, n, {
+          fillCol: P.slate,
+          fillAlpha: diag ? (isDark ? 0.055 : 0.045) : (isDark ? 0.095 : 0.075),
+          ringCol: DM.rgba(P.slate, isDark ? 0.34 : 0.30),
+          arcCol: DM.rgba(P.slate, isDark ? 0.22 : 0.18),
+          drawShell: true,
+        });
+      }
+    }
+  }
+
+  // Central unit hemisphere at z = 0
+  addHemisphereShell(0, 0, {
+    fillCol: P.ochre,
+    fillAlpha: isDark ? 0.13 : 0.11,
+    ringCol: DM.rgba(P.ochre, isDark ? 0.72 : 0.68),
+    arcCol: DM.rgba(P.ochre, isDark ? 0.38 : 0.34),
+    drawShell: true,
+  });
+
+  // 3. Fundamental Domain F = { -1/2 <= x <= 1/2, 0 <= y <= 1/2, x^2+y^2+t^2 >= 1 }
+  const NX = 14, NY = 8, NT = 10;
+  const fAlpha = view === 's_image' ? (isDark ? 0.15 : 0.13) : view === 'orbit' ? (isDark ? 0.18 : 0.15) : (isDark ? 0.30 : 0.26);
+  const fStroke = DM.rgba(P.cobalt, view === 'chimney' ? 0.88 : 0.62);
+  const tFloor = (x, y) => Math.sqrt(Math.max(0.01, 1 - x * x - y * y));
+
+  // Spherical floor cap of F
+  for (let i = 0; i < NX; i++) {
+    const x0 = -0.5 + i / NX, x1 = -0.5 + (i + 1) / NX;
+    for (let j = 0; j < NY; j++) {
+      const y0 = (0.5 * j) / NY, y1 = (0.5 * (j + 1)) / NY;
+      pushQuad(
+        [x0, y0, tFloor(x0, y0)],
+        [x1, y0, tFloor(x1, y0)],
+        [x1, y1, tFloor(x1, y1)],
+        [x0, y1, tFloor(x0, y1)],
+        n => shadeQuad(n, P.ochre, fAlpha + 0.08, P, isDark, yaw, pitch),
+        null, 0, 0.01
+      );
+    }
+  }
+
+  // Front (y=0) & Back (y=1/2) vertical walls
+  for (const y of [0, 0.5]) {
+    for (let i = 0; i < NX; i++) {
+      const x0 = -0.5 + i / NX, x1 = -0.5 + (i + 1) / NX;
+      const tb0 = tFloor(x0, y), tb1 = tFloor(x1, y);
+      for (let k = 0; k < NT; k++) {
+        const u0 = k / NT, u1 = (k + 1) / NT;
+        const t00 = DM.lerp(tb0, T_TOP, u0), t01 = DM.lerp(tb0, T_TOP, u1);
+        const t10 = DM.lerp(tb1, T_TOP, u0), t11 = DM.lerp(tb1, T_TOP, u1);
+        pushQuad(
+          [x0, y, t00], [x1, y, t10], [x1, y, t11], [x0, y, t01],
+          n => shadeQuad(n, P.cobalt, fAlpha * (1 - 0.35 * u0), P, isDark, yaw, pitch)
+        );
+      }
+    }
+  }
+
+  // Left (x=-0.5) & Right (x=0.5) vertical walls
+  for (const x of [-0.5, 0.5]) {
+    for (let j = 0; j < NY; j++) {
+      const y0 = (0.5 * j) / NY, y1 = (0.5 * (j + 1)) / NY;
+      const tb0 = tFloor(x, y0), tb1 = tFloor(x, y1);
+      for (let k = 0; k < NT; k++) {
+        const u0 = k / NT, u1 = (k + 1) / NT;
+        const t00 = DM.lerp(tb0, T_TOP, u0), t01 = DM.lerp(tb0, T_TOP, u1);
+        const t10 = DM.lerp(tb1, T_TOP, u0), t11 = DM.lerp(tb1, T_TOP, u1);
+        pushQuad(
+          [x, y0, t00], [x, y1, t10], [x, y1, t11], [x, y0, t01],
+          n => shadeQuad(n, P.verdigris, fAlpha * (1 - 0.35 * u0), P, isDark, yaw, pitch)
+        );
+      }
+    }
+  }
+
+  // Crisp boundary curves of F
+  const fEdges = [
+    Array.from({ length: 21 }, (_, i) => { const x = -0.5 + i / 20; return [x, 0, tFloor(x, 0)]; }),
+    Array.from({ length: 21 }, (_, i) => { const x = -0.5 + i / 20; return [x, 0.5, tFloor(x, 0.5)]; }),
+    Array.from({ length: 15 }, (_, j) => { const y = (0.5 * j) / 14; return [-0.5, y, tFloor(-0.5, y)]; }),
+    Array.from({ length: 15 }, (_, j) => { const y = (0.5 * j) / 14; return [0.5, y, tFloor(0.5, y)]; }),
+  ];
+  for (const edge of fEdges) pushCurve(edge, fStroke, 1.85, { zBias: 0.02, glow: isDark ? 4 : 0 });
+
+  const corners = [[-0.5, 0], [0.5, 0], [0.5, 0.5], [-0.5, 0.5]];
+  for (let c = 0; c < 4; c++) {
+    const [cx, cy] = corners[c];
+    const [nx, ny] = corners[(c + 1) % 4];
+    pushSeg([cx, cy, tFloor(cx, cy)], [cx, cy, T_TOP], fStroke, 1.65, { zBias: 0.02 });
+    pushSeg([cx, cy, T_TOP], [cx, cy, T_TOP + 0.28], DM.rgba(P.cobalt, 0.45), 1.2, { dash: [3, 4], zBias: 0.02 });
+    pushSeg([cx, cy, T_TOP], [nx, ny, T_TOP], DM.rgba(P.cobalt, 0.5), 1.1, { dash: [4, 4], zBias: 0.02 });
+  }
+
+  // Faint Ri-paired twin half (-0.5 <= y <= 0) showing the full unit-square chimney
+  const twinCol = DM.rgba(P.slate, isDark ? 0.36 : 0.34);
+  for (const [cx, cy] of [[-0.5, -0.5], [0.5, -0.5]]) {
+    pushSeg([cx, cy, tFloor(cx, cy)], [cx, cy, T_TOP], twinCol, 1.0, { dash: [3, 4] });
+  }
+  pushCurve(Array.from({ length: 17 }, (_, i) => { const x = -0.5 + i / 16; return [x, -0.5, tFloor(x, -0.5)]; }), twinCol, 1.1, { dash: [3, 4] });
+  pushCurve(Array.from({ length: 13 }, (_, j) => { const y = -0.5 + (0.5 * j) / 12; return [-0.5, y, tFloor(-0.5, y)]; }), twinCol, 1.0, { dash: [3, 4] });
+  pushCurve(Array.from({ length: 13 }, (_, j) => { const y = -0.5 + (0.5 * j) / 12; return [0.5, y, tFloor(0.5, y)]; }), twinCol, 1.0, { dash: [3, 4] });
+
+  // 4. Optional S(F) inverted horn inside the unit hemisphere
+  if (view === 's_image') {
+    const sAlpha = isDark ? 0.34 : 0.30;
+    const sEdgeCol = P.vermilion;
+    const T_CUSP = 14.0;
+    const tFromU = u => tFloorVal => tFloorVal + (T_CUSP - tFloorVal) * Math.pow(u, 1.75);
+
+    for (const y of [0, 0.5]) {
+      for (let i = 0; i < 12; i++) {
+        const x0 = -0.5 + i / 12, x1 = -0.5 + (i + 1) / 12;
+        const tb0 = tFloor(x0, y), tb1 = tFloor(x1, y);
+        for (let k = 0; k < 14; k++) {
+          const u0 = k / 14, u1 = (k + 1) / 14;
+          const p00 = applyS([x0, y, tFromU(u0)(tb0)]);
+          const p10 = applyS([x1, y, tFromU(u0)(tb1)]);
+          const p11 = applyS([x1, y, tFromU(u1)(tb1)]);
+          const p01 = applyS([x0, y, tFromU(u1)(tb0)]);
+          pushQuad(p00, p10, p11, p01, n => shadeQuad(n, P.vermilion, sAlpha * (1 - 0.32 * u0), P, isDark, yaw, pitch), null, 0, 0.02);
+        }
+      }
+    }
+    for (const x of [-0.5, 0.5]) {
+      for (let j = 0; j < 7; j++) {
+        const y0 = (0.5 * j) / 7, y1 = (0.5 * (j + 1)) / 7;
+        const tb0 = tFloor(x, y0), tb1 = tFloor(x, y1);
+        for (let k = 0; k < 14; k++) {
+          const u0 = k / 14, u1 = (k + 1) / 14;
+          const p00 = applyS([x, y0, tFromU(u0)(tb0)]);
+          const p10 = applyS([x, y1, tFromU(u0)(tb1)]);
+          const p11 = applyS([x, y1, tFromU(u1)(tb1)]);
+          const p01 = applyS([x, y0, tFromU(u1)(tb0)]);
+          pushQuad(p00, p10, p11, p01, n => shadeQuad(n, P.plum, sAlpha * (1 - 0.32 * u0), P, isDark, yaw, pitch), null, 0, 0.02);
+        }
+      }
+    }
+    for (const [cx, cy] of corners) {
+      const tb = tFloor(cx, cy);
+      const rib = [];
+      for (let k = 0; k <= 28; k++) {
+        const u = k / 28;
+        rib.push(applyS([cx, cy, tb + (30 - tb) * Math.pow(u, 2.2)]));
+      }
+      pushCurve(rib, sEdgeCol, 1.9, { zBias: 0.03, glow: isDark ? 5 : 0 });
+    }
+    pushDot([0, 0, 0.005], 4.5, P.vermilion, P.bg, isDark ? 8 : 0, 0.05);
+  }
+
+  // 5. Symmetry axes & finite vertices
+  if (showAxes) {
+    const ax2Col = P.verdigris;
+    const ax3Col = P.vermilion;
+    // Order-2 vertical axes at z = 0 and z = i/2
+    pushSeg([0, 0, 1], [0, 0, T_TOP + 0.16], ax2Col, 2.6, { zBias: 0.04, glow: isDark ? 6 : 0 });
+    pushSeg([0, 0.5, Math.sqrt(3) / 2], [0, 0.5, T_TOP + 0.16], ax2Col, 2.4, { zBias: 0.04, glow: isDark ? 5 : 0 });
+    // Order-2 S-axis arc along x = 0, y^2 + t^2 = 1
+    pushCurve(
+      Array.from({ length: 21 }, (_, j) => { const y = (0.5 * j) / 20; return [0, y, Math.sqrt(1 - y * y)]; }),
+      ax2Col, 2.5, { zBias: 0.04, glow: isDark ? 6 : 0 }
+    );
+    // Order-3 elliptic axes along x = +-1/2, y^2 + t^2 = 3/4
+    for (const sx of [-0.5, 0.5]) {
+      pushCurve(
+        Array.from({ length: 19 }, (_, j) => { const y = (0.5 * j) / 18; return [sx, y, Math.sqrt(0.75 - y * y)]; }),
+        ax3Col, 2.5, { zBias: 0.04, glow: isDark ? 6 : 0 }
+      );
+    }
+    // Marked finite vertices of F
+    const verts = [
+      { p: [0, 0, 1], col: P.ochre },
+      { p: [0, 0.5, Math.sqrt(3) / 2], col: ax2Col },
+      { p: [-0.5, 0, Math.sqrt(3) / 2], col: ax3Col },
+      { p: [0.5, 0, Math.sqrt(3) / 2], col: ax3Col },
+      { p: [-0.5, 0.5, Math.SQRT1_2], col: P.plum },
+      { p: [0.5, 0.5, Math.SQRT1_2], col: P.plum },
+    ];
+    for (const v of verts) pushDot(v.p, 4.6, v.col, P.bg, isDark ? 6 : 0, 0.05);
+  }
+
+  // 6. Picard reduction orbit
+  let orbitData = null;
+  if (view === 'orbit') {
+    const preset = ORBIT_PRESETS[orbitIdx % ORBIT_PRESETS.length];
+    orbitData = picardReduce(preset.p);
+    const tr = orbitData.trace;
+    const nSegs = tr.length - 1;
+    const progress = DM.clamp(orbitAnim * nSegs, 0, nSegs);
+
+    // Draw vertical drop-lines to C for start & final
+    pushSeg([tr[0].p[0], tr[0].p[1], 0], tr[0].p, DM.rgba(P.vermilion, 0.55), 1.1, { dash: [3, 3], zBias: 0.02 });
+    pushSeg([orbitData.final[0], orbitData.final[1], 0], orbitData.final, DM.rgba(P.verdigris, 0.65), 1.2, { dash: [3, 3], zBias: 0.02 });
+
+    for (let k = 0; k < nSegs; k++) {
+      if (progress <= k) break;
+      const frac = DM.clamp(progress - k, 0, 1);
+      const a = tr[k].p, b = tr[k + 1].p;
+      const arc = geodesicArcH3(a, b, 24);
+      const maxIdx = Math.max(1, Math.floor(frac * (arc.length - 1)));
+      const sub = arc.slice(0, maxIdx + 1);
+      const col = tr[k + 1].op === 'S' ? P.vermilion : tr[k + 1].op === 'R' ? P.plum : P.ochre;
+      pushCurve(sub, col, 2.5, { zBias: 0.05, glow: isDark ? 6 : 0 });
+      pushDot(a, 3.8, col, P.bg, 0, 0.055);
+    }
+    pushDot(tr[0].p, 5.2, P.vermilion, P.bg, isDark ? 6 : 0, 0.06);
+    if (progress >= nSegs - 0.01) {
+      pushDot(orbitData.final, 5.4, P.verdigris, P.bg, isDark ? 8 : 0, 0.06);
+    }
+  }
+
+  // Painter-sort & render
+  items.sort((u, v) => u.z - v.z);
+  for (const it of items) {
+    if (it.kind === 'quad') {
+      const [p0, p1, p2, p3] = it.pts;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.lineTo(p3.x, p3.y);
+      ctx.closePath();
+      ctx.fillStyle = it.fill;
+      ctx.fill();
+      if (it.stroke) {
+        ctx.strokeStyle = it.stroke;
+        ctx.lineWidth = it.strokeW;
+        ctx.stroke();
+      }
+    } else if (it.kind === 'seg') {
+      DM.line(ctx, it.s0.x, it.s0.y, it.s1.x, it.s1.y, it.color, it.width, {
+        dash: it.dash,
+        glow: it.glow,
+      });
+    } else if (it.kind === 'dot') {
+      DM.circle(ctx, it.s.x, it.s.y, it.r, it.stroke || P.bg, 1.8, { fill: it.color, glow: it.glow });
+    }
+  }
+
+  // 7. Pinned KaTeX labels (kept sparse to avoid clutter)
+  if (labels) {
+    const lblList = [];
+    const pInf = cam.project(h3([0, 0.25, T_TOP + 0.34]), geom);
+    if (pInf) lblList.push({ key: 'inf', x: pInf.x, y: pInf.y, tex: '\\infty', color: P.cobalt, size: 13 });
+
+    const pZero = cam.project(h3([0, 0, 0]), geom);
+    if (pZero) {
+      lblList.push({
+        key: 'zero',
+        x: pZero.x - 14,
+        y: pZero.y + 16,
+        tex: view === 's_image' ? 'S(\\infty)=0' : '0',
+        color: view === 's_image' ? P.vermilion : P.ochre,
+        size: 12,
+      });
+    }
+
+    const pOne = cam.project(h3([1.05, 0, 0]), geom);
+    if (pOne) lblList.push({ key: 'one', x: pOne.x + 12, y: pOne.y + 10, tex: '1', color: P.ink2, size: 12 });
+
+    const pI = cam.project(h3([0, 1.05, 0]), geom);
+    if (pI) lblList.push({ key: 'eye', x: pI.x, y: pI.y + 12, tex: 'i', color: P.ink2, size: 12 });
+
+    const pF = cam.project(h3([0.14, 0.25, 1.48]), geom);
+    if (pF) lblList.push({ key: 'dom', x: pF.x, y: pF.y, tex: '\\mathcal{F}', color: P.cobalt, size: 13.5 });
+
+    if (view === 's_image') {
+      const pSF = cam.project(h3([0.14, 0.22, 0.48]), geom);
+      if (pSF) lblList.push({ key: 'sdom', x: pSF.x + 28, y: pSF.y + 6, tex: 'S(\\mathcal{F})', color: P.vermilion, size: 12.5 });
+    } else if (view === 'orbit' && orbitData) {
+      const pStart = cam.project(h3(orbitData.trace[0].p), geom);
+      if (pStart) lblList.push({ key: 'p0', x: pStart.x, y: pStart.y - 16, tex: 'p_0', color: P.vermilion, size: 12.5 });
+      const pEnd = cam.project(h3(orbitData.final), geom);
+      if (pEnd) lblList.push({ key: 'pf', x: pEnd.x + 18, y: pEnd.y - 12, tex: 'p_{\\mathcal{F}}', color: P.verdigris, size: 12.5 });
+    } else if (showAxes) {
+      const pApex = cam.project(h3([0, 0, 1]), geom);
+      if (pApex) lblList.push({ key: 'apex', x: pApex.x - 24, y: pApex.y - 12, tex: 't=1', color: P.ochre, size: 11.5 });
+      const pCorner = cam.project(h3([0.5, 0.5, Math.SQRT1_2]), geom);
+      if (pCorner) lblList.push({ key: 'corner', x: pCorner.x + 28, y: pCorner.y - 8, tex: '1/\\sqrt{2}', color: P.plum, size: 11.5 });
+    }
+
+    labels.set(lblList);
+  }
+
+  // 8. Live algebraic & geometric verification readout
+  const detS = ziMatDet(MAT_S);
+  const detSOk = DM.Zi.eq(detS, ZI_ONE);
+  const ptOnUnit = [0.5, 0.5, Math.SQRT1_2];
+  const r2Unit = ptOnUnit[0] * ptOnUnit[0] + ptOnUnit[1] * ptOnUnit[1] + ptOnUnit[2] * ptOnUnit[2];
+  const unitOk = Math.abs(r2Unit - 1) < 1e-12;
+
+  if (view === 'orbit' && orbitData) {
+    const detM = ziMatDet(orbitData.M);
+    const detMOk = DM.Zi.eq(detM, ZI_ONE);
+    const inF = inFundamentalDomain(orbitData.final);
+    const stepsCount = orbitData.trace.length - 1;
+    const word = orbitData.trace.slice(1).map(s => s.label).reverse().join('\\cdot ') || 'I';
+    const [fx, fy, ft] = orbitData.final;
+    app.readout(
+      `<span class="big">${DM.tex(ziMatTex(orbitData.M))}</span><br>` +
+      `${DM.check(detMOk, DM.tex('ad-bc=1'))} ${DM.check(inF, DM.tex(`p_{\\mathcal{F}} \\in \\mathcal{F}\\;(${stepsCount})`))} <br>` +
+      `<small>${DM.tex(`${word},\\; p_{\\mathcal{F}} = (${DM.fmt(fx, 2)} + ${DM.fmt(fy, 2)}i,\\; ${DM.fmt(ft, 2)})`)}</small>`
+    );
+  } else if (view === 's_image') {
+    const sImgCheck = applyS([0, 0.5, Math.sqrt(3) / 2]);
+    const r2S = sImgCheck[0] ** 2 + sImgCheck[1] ** 2 + sImgCheck[2] ** 2;
+    const sFloorOk = Math.abs(r2S - 1) < 1e-12;
+    app.readout(
+      `<span class="big">${DM.tex('S(z,t) = (-\\bar{z},\\, t) / (|z|^2 + t^2)')}</span><br>` +
+      `${DM.check(detSOk, DM.tex('ad-bc=1'))} ${DM.check(sFloorOk, DM.tex('|z|^2+t^2=1'))}<br>` +
+      `<small>${DM.tex('S(\\infty) = 0,\\; S^2 = -I \\in \\mathrm{SL}_2(\\mathbb{Z}[i])')}</small>`
+    );
+  } else {
+    app.readout(
+      `<span class="big">${DM.tex('\\operatorname{Vol}(\\mathcal{F}) = K/3 \\approx 0.3053')}</span><br>` +
+      `${DM.check(detSOk, DM.tex('ad-bc=1'))} ${DM.check(unitOk, DM.tex('|z|^2+t^2=1'))}<br>` +
+      `<small>${DM.tex('|x|\\le \\tfrac{1}{2},\\; 0\\le y\\le \\tfrac{1}{2},\\; t_{\\min} = 1/\\sqrt{2}')}</small>`
+    );
+  }
+
+  const leg = [
+    { color: P.cobalt, label: DM.tex('\\mathcal{F}') + ' chimney' },
+    { color: P.ochre, label: 'unit sphere', line: true },
+  ];
+  if (view === 's_image') leg.push({ color: P.vermilion, label: DM.tex('S(\\mathcal{F})') + ' horn' });
+  else if (view === 'orbit') leg.push({ color: P.vermilion, label: 'orbit', line: true });
+  else if (showAxes) leg.push({ color: P.verdigris, label: 'order-2', line: true }, { color: P.vermilion, label: 'order-3', line: true });
+  else if (showFord) leg.push({ color: P.slate, label: 'Ford spheres', line: true });
+  app.legend(leg);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '018',
+  title: 'The Picard Group in Hyperbolic 3-Space',
+  hook: 'Unit hemispheres over Gaussian integers bound a cusped hyperbolic chimney of finite volume.',
+  date: '2026-12-05',
+  defaultTheme: 'dark',
+  hint: 'drag to orbit in 3D · scroll to zoom · tap in Orbit to cycle point',
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'view',
+      label: 'View mode',
+      value: 'chimney',
+      options: [
+        { value: 'chimney', label: 'Domain' },
+        { value: 's_image', label: 'S-Image' },
+        { value: 'orbit', label: 'Orbit' },
+      ],
+      onChange: (v, a) => {
+        if (!cam || !VIEWS[v]) return;
+        const y0 = cam.yaw, p0 = cam.pitch, d0 = cam.dist;
+        const t = VIEWS[v];
+        a.tween(500, u => cam.set(DM.lerp(y0, t.yaw, u), DM.lerp(p0, t.pitch, u), DM.lerp(d0, t.dist, u)), { key: 'cam' });
+        if (v === 'orbit') {
+          orbitAnim = 0;
+          a.tween(950, u => { orbitAnim = u; }, { key: 'orb' });
+        }
+      },
+    },
+    {
+      type: 'toggle',
+      id: 'ford',
+      label: 'Ford spheres',
+      value: true,
+    },
+    {
+      type: 'toggle',
+      id: 'axes',
+      label: 'Symmetry axes',
+      value: false,
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('The fundamental chimney $\\mathcal{F}$ rises over half a Gaussian unit square, bounded below by $|z|^2 + t^2 = 1$.'),
+      enter: a => {
+        a.set('view', 'chimney', { silent: true });
+        a.set('ford', false, { silent: true });
+        a.set('axes', false, { silent: true });
+        cam?.set(VIEWS.chimney.yaw, VIEWS.chimney.pitch, VIEWS.chimney.dist);
+        a.play();
+      },
+    },
+    {
+      text: DM.texify('Unit Ford spheres centered at $\\mathbb{Z}[i]$ tile the floor, framing the order-2 and order-3 elliptic rotation axes.'),
+      enter: a => {
+        a.pause();
+        a.set('view', 'chimney', { silent: true });
+        a.set('ford', true, { silent: true });
+        a.set('axes', true, { silent: true });
+        a.pulse('ford');
+        cam?.set(VIEWS.ford.yaw, VIEWS.ford.pitch, VIEWS.ford.dist);
+      },
+    },
+    {
+      text: DM.texify('Apply $S$-inversion across the unit sphere: the cusp at $\\infty$ maps inside to a horn at $0$.'),
+      enter: a => {
+        a.pause();
+        a.set('view', 's_image', { silent: true });
+        a.set('ford', false, { silent: true });
+        a.set('axes', false, { silent: true });
+        a.pulse('view');
+        const y0 = cam.yaw, p0 = cam.pitch, d0 = cam.dist;
+        a.tween(520, u => cam.set(DM.lerp(y0, VIEWS.s_image.yaw, u), DM.lerp(p0, VIEWS.s_image.pitch, u), DM.lerp(d0, VIEWS.s_image.dist, u)), { key: 'cam' });
+      },
+    },
+    {
+      text: DM.texify('Picard reduction alternates $\\mathbb{Z}[i]$-shifts and $S$-inversions, bouncing any point in $\\mathbb{H}^3$ up out of the spheres into $\\mathcal{F}$.'),
+      enter: a => {
+        a.pause();
+        orbitIdx = 0;
+        orbitAnim = 0;
+        a.set('view', 'orbit', { silent: true });
+        a.set('ford', true, { silent: true });
+        a.set('axes', false, { silent: true });
+        a.pulse('view');
+        cam?.set(VIEWS.orbit.yaw, VIEWS.orbit.pitch, VIEWS.orbit.dist);
+        a.tween(900, u => { orbitAnim = u; }, { key: 'orb' });
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p>The <b>Picard group</b> $\\mathrm{PSL}_2(\\mathbb{Z}[i])$ (Émile Picard, 1884; Luigi Bianchi, 1892) is the first Bianchi arithmetic Kleinian group, acting by orientation-preserving isometries on upper half-space $\\mathbb{H}^3 = \\mathbb{C} \\times \\mathbb{R}_{>0}$.</p>
+    <p>Gaussian translations $z \\mapsto z + 1$ and $z \\mapsto z + i$, the order-2 rotation $R_i(z,t) = (-z,t)$, and unit-sphere inversion $S(z,t) = (-\\bar{z}, t)/(|z|^2+t^2)$ carve out the cusped fundamental chimney $\\mathcal{F} = \\{|x| \\le \\tfrac{1}{2},\\; 0 \\le y \\le \\tfrac{1}{2},\\; |z|^2 + t^2 \\ge 1\\}$.</p>
+    <p>Its finite covolume is $\\operatorname{Vol}(\\mathcal{F}) = K/3 \\approx 0.30532$, where $K = \\sum_{n=0}^{\\infty} (-1)^n/(2n+1)^2$ is Catalan’s constant.</p>
+    <p class="ref">Plate 018 · Daily Math Atelier · Kleinian Groups &amp; Hyperbolic 3-Space.</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+    cam = DM.orbit3d(a, {
+      yaw: VIEWS.chimney.yaw,
+      pitch: VIEWS.chimney.pitch,
+      dist: VIEWS.chimney.dist,
+      fov: 2.35,
+      minPitch: 0.04,
+      maxPitch: 1.42,
+    });
+    cam.attach();
+    a.pointer({
+      tap: () => {
+        if (a.get('view') === 'orbit') {
+          orbitIdx = (orbitIdx + 1) % ORBIT_PRESETS.length;
+          orbitAnim = 0;
+          a.tween(850, u => { orbitAnim = u; }, { key: 'orb' });
+        }
+      },
+    });
+  },
+  step: dt => {
+    if (cam) {
+      cam.step(dt);
+      cam.spin(dt * 0.28, 0);
+    }
+  },
+  draw,
+});
+
+app.onResize(a => {
+  geom = a.fitCircle(18);
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('Exact SL2(Z[i]) generators satisfy det = 1 and preserve H^3', () => {
+  const gens = [MAT_S, MAT_RI, matTranslate(1, 0), matTranslate(0, 1), matTranslate(-2, 3)];
+  let W = ziMatId();
+  for (const g of gens) {
+    if (!DM.Zi.eq(ziMatDet(g), ZI_ONE)) return 'Generator det != 1';
+    W = ziMatMul(g, W);
+  }
+  if (!DM.Zi.eq(ziMatDet(W), ZI_ONE)) return 'Product det != 1';
+  const p = [0.27, -0.41, 0.63];
+  const q = applyMobiusH3(ziMatToFloat(W), p);
+  if (!(q[2] > 0 && Number.isFinite(q[0]) && Number.isFinite(q[1]))) return 'Point escaped H^3';
+  return true;
+});
+
+DM.test('S-inversion fixes unit hemisphere and elliptic axes satisfy S^2 = -I and (T_1 S)^3 = -I', () => {
+  const pts = [[0, 0, 1], [0.5, 0, Math.sqrt(3) / 2], [0, 0.5, Math.sqrt(3) / 2], [0.5, 0.5, Math.SQRT1_2]];
+  for (const p of pts) {
+    const q = applyS(p);
+    const r2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2];
+    if (Math.abs(r2 - 1) > 1e-12) return `Unit sphere not preserved: r2=${r2}`;
+  }
+  const S2 = ziMatMul(MAT_S, MAT_S);
+  const minusI = { a: DM.Zi.of(-1n, 0n), b: ZI_ZERO, c: ZI_ZERO, d: DM.Zi.of(-1n, 0n) };
+  if (!DM.Zi.eq(S2.a, minusI.a) || !DM.Zi.eq(S2.d, minusI.d)) return 'S^2 != -I';
+  const T1S = ziMatMul(matTranslate(1, 0), MAT_S);
+  const T1S3 = ziMatMul(T1S, ziMatMul(T1S, T1S));
+  if (!DM.Zi.eq(T1S3.a, minusI.a) || !DM.Zi.eq(T1S3.b, ZI_ZERO) || !DM.Zi.eq(T1S3.c, ZI_ZERO) || !DM.Zi.eq(T1S3.d, minusI.d)) {
+    return '(T_1 S)^3 != -I';
+  }
+  return true;
+});
+
+DM.test('Picard reduction maps H^3 points into F via exact unimodular matrix', () => {
+  const samples = [
+    [0.68, -0.34, 0.19],
+    [-0.82, 0.42, 0.16],
+    [0.36, -0.22, 0.22],
+    [1.14, 0.62, 0.24],
+    [0.01, -0.02, 0.08],
+    [-1.49, -1.48, 0.12],
+  ];
+  for (const p0 of samples) {
+    const res = picardReduce(p0);
+    if (!DM.Zi.eq(ziMatDet(res.M), ZI_ONE)) return 'Reduced matrix det != 1';
+    if (!inFundamentalDomain(res.final, 1e-7)) return `Reduced point outside F: ${res.final}`;
+    const checkP = applyMobiusH3(ziMatToFloat(res.M), p0);
+    const err = Math.hypot(checkP[0] - res.final[0], checkP[1] - res.final[1], checkP[2] - res.final[2]);
+    if (err > 1e-9) return `Matrix action mismatch: err=${err}`;
+  }
+  return true;
+});
+
+DM.test('Hyperbolic covolume of F agrees with Catalan K/3', () => {
+  const vol = integratePicardVolume(240, 120);
+  const target = CATALAN_K / 3;
+  if (Math.abs(vol - target) > 2e-5) return `Volume ${vol} != K/3 (${target})`;
+  return true;
+});
+</script>
+</body>
+</html>
