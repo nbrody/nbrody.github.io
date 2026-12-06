@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## The Ping-Pong Lemma & Schottky Groups
-- topics: groups, hyperbolic · form: 2D Poincaré disk Schottky pairing · theme: light · modules: `draw`, `math-complex`, `tex`
-- idea: two hyperbolic isometries $A, B \in \mathrm{PSL}_2(\mathbb{R})$ pairing four disjoint boundary intervals on $\partial\mathbb{D}$ must generate a free group $F_2$ with no hidden relations.
-- gesture: drag the Schottky half-disk radii or tap generator words in $A^{\pm 1}, B^{\pm 1}$ to watch the Cantor limit set cascade.
-- aha: any nonempty reduced word bounces an exterior test point inside the target interval of its leftmost letter, proving it cannot act as the identity; shrinking radii until disks touch produces a parabolic cusp collision.
-- live check: disjointness of the four Schottky half-disks and exact word-reduction non-identity (`DM.check`).
-- tour: four disjoint Schottky half-disks -> watch $A$ and $B$ bounce a point across nested intervals -> shrink until two disks kiss at a parabolic cusp -> trace the surviving Cantor limit set.
-- math: Felix Klein (1883) and Jacques Tits (1972); Klein's ping-pong table certifies freeness of Fuchsian Schottky subgroups and anchors the Tits alternative for linear groups.
-
 ## The Apollonian Gasket & Lorentz Reflections
 - topics: groups, numbers · form: WebGL2 dual-circle inversion packing · theme: dark · modules: `gl`, `math-exact`, `tex`
 - idea: four mutually tangent circles with integer bends $(b_1, b_2, b_3, b_4)$ obey Descartes' quadratic form $(b_1+b_2+b_3+b_4)^2 = 2(b_1^2+b_2^2+b_3^2+b_4^2)$, whose Vieta reflections $b_i' = 2(\sum_{j\ne i} b_j) - b_i$ generate a thin Kleinian reflection group in $\mathrm{O}(3,1;\mathbb{Z})$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: discrete boundary winding integral $\frac{1}{2\pi}\oint d\theta$ around every zero and total sum $\sum \operatorname{ind}(p_i) = \chi(M)$ (`DM.check`).
 - tour: dipole field on $S^2$ with total index $+2$ -> drag zeros on the flat torus to witness $\chi(T^2) = 0$ -> spawn a source-saddle pair -> integrate the phase winding around a movable loop.
 - math: Henri Poincaré (1885) and Heinz Hopf (1927); the Poincaré–Hopf theorem links local linearization indices of vector field singularities directly to the global topological Euler characteristic $\chi(M)$.
+
+## Coxeter Kaleidoscopes & Spherical Weyl Chambers
+- topics: groups, symmetry · form: 3D spherical reflection chambers & Cayley polytopes · theme: dark · modules: `space3d`, `draw`, `math-linalg`, `tex`
+- idea: planes of mirror symmetry in $\mathbb{R}^3$ with dihedral angles $\pi/m_{ij}$ slice $S^2$ into congruent fundamental Weyl chambers whose orbit gives the Coxeter complex of $A_3$, $B_3$, or $H_3$.
+- gesture: drag to orbit the 3D sphere, switch Coxeter types $(A_3, B_3, H_3)$, or move a seed point inside the fundamental chamber to trace its Wythoff polytope.
+- aha: placing the seed on a mirror wall or corner collapses faces and turns a truncated polyhedron into a dual Platonic or Archimedean solid while preserving group order $|W|$.
+- live check: exact reflection matrix orthogonality $R_i^2 = I$ and braid relation $(R_i R_j)^{m_{ij}} = I$ (`DM.check`).
+- tour: three Coxeter mirrors carving a spherical triangle on $S^2$ -> reflect the chamber across all walls to tile the sphere -> move the seed point across chamber walls for Wythoff duality -> step from $A_3$ (order 24) to $H_3$ (order 120).
+- math: H. S. M. Coxeter (1934) and Willem Wythoff (1918); finite Coxeter groups classify all spherical kaleidoscopes and govern Weyl chambers of semisimple Lie algebras.

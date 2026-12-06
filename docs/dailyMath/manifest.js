@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '019',
+      date: '2026-12-06',
+      file: '2026-12-06-ping-pong-schottky.html',
+      title: 'The Ping-Pong Lemma & Schottky Groups',
+      hook: 'Four disjoint hyperbolic half-disks force two Möbius maps to generate a free group.',
+      topics: ['groups', 'hyperbolic'],
+      defaultTheme: 'light',
+      form: '2d',
+    },
+    {
       plate: '018',
       date: '2026-12-05',
       file: '2026-12-05-picard-group-h3.html',

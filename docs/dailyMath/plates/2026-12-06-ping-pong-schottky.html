@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>The Ping-Pong Lemma &amp; Schottky Groups · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-complex.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: Schottky generators in PSU(1,1), nested disks & ping-pong orbits ---------- */
+
+const cx = DM.cx;
+const mob = DM.mob;
+const hyp = DM.hyp;
+
+const DEG = Math.PI / 180;
+
+const GENS = ['A', 'A-', 'B', 'B-'];
+const INV_GEN = { 'A': 'A-', 'A-': 'A', 'B': 'B-', 'B-': 'B' };
+const GEN_TEX = { 'A': 'A', 'A-': 'A^{-1}', 'B': 'B', 'B-': 'B^{-1}' };
+const GEN_TABLE_TEX = { 'A': 'D_{A^+}', 'A-': 'D_{A^-}', 'B': 'D_{B^+}', 'B-': 'D_{B^-}' };
+
+const PRESETS = {
+  'ABa':  ['A', 'B', 'A-'],
+  'ABab': ['A', 'B', 'A-', 'B-'],
+  'AAB':  ['A', 'A', 'B'],
+  'bAb':  ['B-', 'A', 'B'],
+};
+
+function wrapPos2Pi(a) {
+  let x = a % (2 * Math.PI);
+  if (x < 0) x += 2 * Math.PI;
+  return x;
+}
+
+function wrapSignedPi(a) {
+  let x = (a + Math.PI) % (2 * Math.PI);
+  if (x < 0) x += 2 * Math.PI;
+  return x - Math.PI;
+}
+
+function reduceWord(letters) {
+  const out = [];
+  for (const g of letters) {
+    if (out.length && INV_GEN[out[out.length - 1]] === g) out.pop();
+    else out.push(g);
+  }
+  return out;
+}
+
+function wordKey(letters) {
+  return letters.join('.');
+}
+
+function wordTex(letters) {
+  if (!letters.length) return 'I';
+  const parts = [];
+  let i = 0;
+  while (i < letters.length) {
+    const g = letters[i];
+    const base = g[0];
+    const sign = g.endsWith('-') ? -1 : 1;
+    let count = sign;
+    let j = i + 1;
+    while (j < letters.length && letters[j] === g) {
+      count += sign;
+      j++;
+    }
+    if (count === 1) parts.push(base);
+    else parts.push(`${base}^{${count}}`);
+    i = j;
+  }
+  return parts.join('');
+}
+
+// Construct exact SU(1,1) Schottky generators A, B for half-angles alpha, beta (in radians).
+// A maps D \ clo(D_{A-}) -> D_{A+} along [-1, 1]; B maps D \ clo(D_{B-}) -> D_{B+} along [-i, i].
+function makeGenerators(alphaRad, betaRad) {
+  const ca = Math.cos(alphaRad), sa = Math.sin(alphaRad);
+  const cb = Math.cos(betaRad), sb = Math.sin(betaRad);
+  const A  = mob.of([1 / sa, 0], [ca / sa, 0], [ca / sa, 0], [1 / sa, 0], false);
+  const Ai = mob.of([1 / sa, 0], [-ca / sa, 0], [-ca / sa, 0], [1 / sa, 0], false);
+  const B  = mob.of([1 / sb, 0], [0, cb / sb], [0, -cb / sb], [1 / sb, 0], false);
+  const Bi = mob.of([1 / sb, 0], [0, -cb / sb], [0, cb / sb], [1 / sb, 0], false);
+  return { 'A': A, 'A-': Ai, 'B': B, 'B-': Bi };
+}
+
+function makeBaseDisks(alphaRad, betaRad) {
+  const defs = [
+    { gen: 'A',  theta: 0,            phi: alphaRad },
+    { gen: 'A-', theta: Math.PI,      phi: alphaRad },
+    { gen: 'B',  theta: Math.PI / 2,  phi: betaRad  },
+    { gen: 'B-', theta: -Math.PI / 2, phi: betaRad  },
+  ];
+  const map = {};
+  for (const d of defs) {
+    const c = 1 / Math.cos(d.phi);
+    const r = Math.tan(d.phi);
+    const a1 = d.theta - d.phi;
+    const a2 = d.theta + d.phi;
+    map[d.gen] = {
+      gen: d.gen,
+      theta: d.theta,
+      phi: d.phi,
+      a1,
+      a2,
+      span: 2 * d.phi,
+      center: [c * Math.cos(d.theta), c * Math.sin(d.theta)],
+      r,
+      innerDist: c - r,
+    };
+  }
+  return map;
+}
+
+function pointInHalfDisk(z, disk, eps = 1e-12) {
+  return Math.hypot(z[0] - disk.center[0], z[1] - disk.center[1]) < disk.r - eps;
+}
+
+function pointInFundamentalDomain(z, baseDisks) {
+  if (cx.abs2(z) >= 1 - 1e-12) return false;
+  for (const g of GENS) {
+    if (pointInHalfDisk(z, baseDisks[g], -1e-12)) return false;
+  }
+  return true;
+}
+
+function commutatorTraceFormula(alphaRad, betaRad) {
+  const sa = Math.sin(alphaRad);
+  const sb = Math.sin(betaRad);
+  return 4 * (sa * sa + sb * sb - 1) / (sa * sa * sb * sb) - 2;
+}
+
+function commutatorTraceMatrix(gens) {
+  const comm = mob.mul(mob.mul(gens['A'], gens['B']), mob.mul(gens['A-'], gens['B-']));
+  return mob.trace(comm)[0];
+}
+
+// Compute the exact orthogonal half-disk image of a base disk under prefix matrix P in PSU(1,1)
+function imageHalfDisk(P, baseDisk) {
+  const e1 = [Math.cos(baseDisk.a1), Math.sin(baseDisk.a1)];
+  const e2 = [Math.cos(baseDisk.a2), Math.sin(baseDisk.a2)];
+  const p1 = mob.apply(P, e1);
+  const p2 = mob.apply(P, e2);
+  const a1 = Math.atan2(p1[1], p1[0]);
+  const span = wrapPos2Pi(Math.atan2(p2[1], p2[0]) - a1);
+  if (span < Math.PI - 1e-5) {
+    const phi = span * 0.5;
+    const mid = a1 + phi;
+    const c = 1 / Math.cos(phi);
+    return {
+      a1,
+      a2: a1 + span,
+      span,
+      mid,
+      p1,
+      p2,
+      center: [c * Math.cos(mid), c * Math.sin(mid)],
+      r: Math.tan(phi),
+    };
+  }
+  // Fallback when span >= pi (only possible under strong overlap)
+  const img = mob.circleImage(P, { center: baseDisk.center, r: baseDisk.r });
+  return {
+    a1,
+    a2: a1 + span,
+    span,
+    mid: a1 + span * 0.5,
+    p1,
+    p2,
+    center: img.center || [0, 0],
+    r: img.r || 1,
+  };
+}
+
+const TREE_CACHE = new Map();
+
+function buildSchottkyTree(alphaDeg, betaDeg, maxDepth) {
+  const key = `${alphaDeg.toFixed(2)}|${betaDeg.toFixed(2)}|${maxDepth}`;
+  if (TREE_CACHE.has(key)) return TREE_CACHE.get(key);
+  if (TREE_CACHE.size > 40) TREE_CACHE.clear();
+
+  const aRad = alphaDeg * DEG;
+  const bRad = betaDeg * DEG;
+  const gens = makeGenerators(aRad, bRad);
+  const baseDisks = makeBaseDisks(aRad, bRad);
+
+  const byDepth = Array.from({ length: maxDepth + 1 }, () => []);
+  const byWord = new Map();
+
+  for (const g of GENS) {
+    const bd = baseDisks[g];
+    const node = {
+      word: [g],
+      key: g,
+      first: g,
+      last: g,
+      depth: 1,
+      prefixMat: mob.id(),
+      disk: {
+        a1: bd.a1,
+        a2: bd.a2,
+        span: bd.span,
+        mid: bd.theta,
+        p1: [Math.cos(bd.a1), Math.sin(bd.a1)],
+        p2: [Math.cos(bd.a2), Math.sin(bd.a2)],
+        center: bd.center,
+        r: bd.r,
+      },
+    };
+    byDepth[1].push(node);
+    byWord.set(node.key, node);
+  }
+
+  for (let d = 2; d <= maxDepth; d++) {
+    for (const parent of byDepth[d - 1]) {
+      const nextPrefix = mob.mul(parent.prefixMat, gens[parent.last]);
+      const forbid = INV_GEN[parent.last];
+      for (const g of GENS) {
+        if (g === forbid) continue;
+        const w = parent.word.concat([g]);
+        const disk = imageHalfDisk(nextPrefix, baseDisks[g]);
+        const node = {
+          word: w,
+          key: wordKey(w),
+          first: parent.first,
+          last: g,
+          depth: d,
+          prefixMat: nextPrefix,
+          disk,
+        };
+        byDepth[d].push(node);
+        byWord.set(node.key, node);
+      }
+    }
+  }
+
+  const out = { gens, baseDisks, byDepth, byWord, aRad, bRad };
+  TREE_CACHE.set(key, out);
+  return out;
+}
+
+// Compute the ping-pong trajectory z_0 -> z_1 -> ... -> z_k for word = [l_1, ..., l_k] applied right-to-left
+function computeOrbit(z0, word, gens, baseDisks) {
+  const k = word.length;
+  const pts = [z0];
+  const steps = [];
+  let cur = z0;
+  // Apply from rightmost letter l_k to leftmost letter l_1
+  for (let idx = k - 1; idx >= 0; idx--) {
+    const letter = word[idx];
+    const suffix = word.slice(idx);
+    const next = mob.apply(gens[letter], cur);
+    const stepDisk = imageHalfDisk(
+      suffix.slice(0, -1).reduce((acc, g) => mob.mul(acc, gens[g]), mob.id()),
+      baseDisks[suffix[suffix.length - 1]]
+    );
+    steps.push({
+      from: cur,
+      to: next,
+      letter,
+      suffix,
+      suffixKey: wordKey(suffix),
+      targetDisk: stepDisk,
+      insideTarget: pointInHalfDisk(next, stepDisk, -1e-9),
+    });
+    pts.push(next);
+    cur = next;
+  }
+  return { pts, steps, final: cur };
+}
+
+function sampleGeodesicWorld(z1, z2, nSeg = 44) {
+  const g = hyp.diskGeodesic(z1, z2);
+  const pts = [];
+  if (g.kind === 'line') {
+    for (let i = 0; i <= nSeg; i++) {
+      const t = i / nSeg;
+      pts.push([z1[0] + (z2[0] - z1[0]) * t, z1[1] + (z2[1] - z1[1]) * t]);
+    }
+    return pts;
+  }
+  for (let i = 0; i <= nSeg; i++) {
+    const t = i / nSeg;
+    const ang = g.a1 + (g.a2 - g.a1) * t;
+    pts.push([g.cx + g.r * Math.cos(ang), g.cy + g.r * Math.sin(ang)]);
+  }
+  return pts;
+}
+
+/* ---------- state ---------- */
+
+let geom = { x: 0, y: 0, r: 160 };
+let z0 = [0.06, -0.05];
+let currentWord = PRESETS.ABa.slice();
+let animPhase = 1; // 0..1 fraction of total bounce path shown
+let dragging = null; // null | 'z0' | 'alpha' | 'beta'
+let hoverKind = null;
+let texLabels = null;
+
+function toScreen(w) {
+  return [geom.x + geom.r * w[0], geom.y - geom.r * w[1]];
+}
+
+function toWorld(px, py) {
+  return [(px - geom.x) / geom.r, (geom.y - py) / geom.r];
+}
+
+function genColor(P, g) {
+  if (g === 'A')  return P.cobalt;
+  if (g === 'A-') return P.verdigris;
+  if (g === 'B')  return P.vermilion;
+  return P.ochre;
+}
+
+function clampZ0(w) {
+  const r = Math.hypot(w[0], w[1]);
+  if (r > 0.94) return [(w[0] / r) * 0.94, (w[1] / r) * 0.94];
+  return w;
+}
+
+function setWord(letters, presetId = null) {
+  currentWord = reduceWord(letters).slice(0, 8);
+  const match = Object.entries(PRESETS).find(([, v]) => wordKey(v) === wordKey(currentWord));
+  app.set('preset', presetId || (match ? match[0] : null), { silent: true });
+}
+
+function traceHalfDiskPath(ctx, disk, fill, stroke, lineWidth) {
+  const [sx1, sy1] = toScreen(disk.p1);
+  const [sx2, sy2] = toScreen(disk.p2);
+  const [scx, scy] = toScreen(disk.center);
+  const rPx = disk.r * geom.r;
+  if (rPx < 0.25) return;
+
+  const g1 = Math.atan2(sy1 - scy, sx1 - scx);
+  const g2 = Math.atan2(sy2 - scy, sx2 - scx);
+  const diff = wrapSignedPi(g1 - g2);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(scx, scy, rPx, g2, g1, diff < 0);
+  if (fill) {
+    // Close along boundary arc of D from p1 back to p2
+    ctx.arc(geom.x, geom.y, geom.r, -disk.a1, -disk.a2, true);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke && lineWidth > 0) {
+    ctx.beginPath();
+    ctx.arc(scx, scy, rPx, g2, g1, diff < 0);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBoundaryCantorArc(ctx, disk, innerR, outerR, color) {
+  if (disk.span * geom.r < 0.35) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(geom.x, geom.y, outerR, -disk.a1, -disk.a2, true);
+  ctx.arc(geom.x, geom.y, innerR, -disk.a2, -disk.a1, false);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+
+  const alphaDeg = app.get('alpha');
+  const betaDeg  = app.get('beta');
+  const depth    = Math.round(app.get('depth'));
+
+  const sumDeg = alphaDeg + betaDeg;
+  const isCusp = Math.abs(sumDeg - 90) < 0.12;
+  const disjoint = sumDeg < 90 - 0.12;
+  const overlapping = sumDeg > 90 + 0.12;
+
+  const tree = buildSchottkyTree(alphaDeg, betaDeg, Math.max(depth, 4));
+  const { gens, baseDisks, byDepth } = tree;
+
+  // Poincare disk ground
+  DM.circle(ctx, geom.x, geom.y, geom.r, null, 0, { fill: P.surface });
+
+  // Subtle compass crosshairs & inner origin marker
+  DM.dashed(ctx, geom.x - geom.r, geom.y, geom.x + geom.r, geom.y, DM.rgba(P.ink, 0.11), 0.85, [3, 5]);
+  DM.dashed(ctx, geom.x, geom.y - geom.r, geom.x, geom.y + geom.r, DM.rgba(P.ink, 0.11), 0.85, [3, 5]);
+  DM.ring(ctx, geom.x, geom.y, geom.r * 0.18, DM.rgba(P.ink, 0.06), 0.8);
+
+  // Clip interior half-disks to D
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(geom.x, geom.y, geom.r, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Level-1 half-disks (the four ping-pong tables)
+  for (const node of byDepth[1]) {
+    const col = genColor(P, node.first);
+    const fillAlpha = overlapping ? (isDark ? 0.16 : 0.11) : (isDark ? 0.15 : 0.10);
+    const strokeAlpha = isDark ? 0.88 : 0.82;
+    traceHalfDiskPath(ctx, node.disk, DM.rgba(col, fillAlpha), DM.rgba(col, strokeAlpha), 1.75);
+  }
+
+  // Nested Schottky sub-disks for d = 2..depth
+  for (let d = 2; d <= depth; d++) {
+    const t = (d - 1) / Math.max(1, depth - 1);
+    const fillA = isDark ? (0.16 - 0.08 * t) : (0.14 - 0.07 * t);
+    const strokeA = isDark ? (0.78 - 0.34 * t) : (0.72 - 0.30 * t);
+    const lw = Math.max(0.65, 1.4 - 0.18 * d);
+    for (const node of byDepth[d]) {
+      const col = genColor(P, node.first);
+      traceHalfDiskPath(ctx, node.disk, DM.rgba(col, fillA), DM.rgba(col, strokeA), lw);
+    }
+  }
+
+  // Compute Ping-Pong orbit
+  const orbit = computeOrbit(z0, currentWord, gens, baseDisks);
+  const k = orbit.steps.length;
+
+  // Highlight the target nested disk(s) reached by the trajectory
+  if (k > 0) {
+    const finalStep = orbit.steps[k - 1];
+    const col = genColor(P, currentWord[0]);
+    traceHalfDiskPath(
+      ctx,
+      finalStep.targetDisk,
+      DM.rgba(col, isDark ? 0.24 : 0.17),
+      col,
+      2.0
+    );
+  }
+
+  // Highlight overlap warnings if alpha + beta > 90 deg
+  if (overlapping) {
+    const corners = [
+      [Math.PI / 4, alphaDeg * DEG, betaDeg * DEG],
+      [3 * Math.PI / 4, alphaDeg * DEG, betaDeg * DEG],
+      [-3 * Math.PI / 4, alphaDeg * DEG, betaDeg * DEG],
+      [-Math.PI / 4, alphaDeg * DEG, betaDeg * DEG],
+    ];
+    for (const [ang] of corners) {
+      const [kx, ky] = toScreen([0.92 * Math.cos(ang), 0.92 * Math.sin(ang)]);
+      DM.dot(ctx, kx, ky, 5, DM.rgba(P.bad, 0.28), { stroke: P.bad, strokeWidth: 1.2 });
+    }
+  }
+
+  // Draw ping-pong geodesic bounces z_0 -> z_1 -> ... -> z_k
+  const totalProgress = k > 0 ? animPhase * k : 0;
+  let ballScreen = toScreen(z0);
+
+  for (let i = 0; i < k; i++) {
+    const st = orbit.steps[i];
+    const segProg = DM.clamp(totalProgress - i, 0, 1);
+    const col = genColor(P, st.letter);
+
+    // Faint full geodesic preview when animated
+    const worldPts = sampleGeodesicWorld(st.from, st.to, 44);
+    const screenPts = worldPts.map(toScreen);
+    DM.polyline(ctx, screenPts, DM.rgba(col, 0.24), 1.3, { dash: [3, 4] });
+
+    if (segProg > 0) {
+      const cut = Math.max(1, Math.round(segProg * (screenPts.length - 1)));
+      const subPts = screenPts.slice(0, cut + 1);
+      if (segProg < 1) {
+        const prev = screenPts[cut - 1] || screenPts[0];
+        const next = screenPts[cut];
+        const frac = segProg * (screenPts.length - 1) - (cut - 1);
+        const interp = [DM.lerp(prev[0], next[0], frac), DM.lerp(prev[1], next[1], frac)];
+        subPts[subPts.length - 1] = interp;
+        ballScreen = interp;
+      } else if (i === k - 1) {
+        ballScreen = screenPts[screenPts.length - 1];
+      }
+      DM.polyline(ctx, subPts, col, 2.2, { glow: isDark ? 6 : 0 });
+
+      // Arrowhead near destination once segment completes (or leading tip while animating)
+      if (subPts.length >= 2) {
+        const tip = subPts[subPts.length - 1];
+        const tail = subPts[Math.max(0, subPts.length - 3)];
+        const ang = Math.atan2(tip[1] - tail[1], tip[0] - tail[0]);
+        const head = 7.5;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(tip[0], tip[1]);
+        ctx.lineTo(tip[0] - head * Math.cos(ang - 0.42), tip[1] - head * Math.sin(ang - 0.42));
+        ctx.lineTo(tip[0] - head * Math.cos(ang + 0.42), tip[1] - head * Math.sin(ang + 0.42));
+        ctx.closePath();
+        ctx.fillStyle = col;
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  ctx.restore(); // end D clip
+
+  // Outer boundary circle of Poincare disk
+  DM.ring(ctx, geom.x, geom.y, geom.r, P.hairlineStrong, 1.4);
+
+  // Cantor limit-set approximation ring just outside dD (shows boundary intervals shrinking to Cantor dust or kissing at cusp)
+  const cantorDepth = depth;
+  const ringIn = geom.r + 4;
+  const ringOut = geom.r + (app.W <= 560 ? 10 : 13);
+  DM.ring(ctx, geom.x, geom.y, (ringIn + ringOut) * 0.5, DM.rgba(P.hairline, 0.55), ringOut - ringIn);
+  for (const node of byDepth[cantorDepth]) {
+    const col = genColor(P, node.first);
+    drawBoundaryCantorArc(ctx, node.disk, ringIn, ringOut, DM.rgba(col, isDark ? 0.90 : 0.85));
+  }
+
+  // Cusp markers when alpha + beta == 90 deg
+  if (isCusp) {
+    const cuspAngles = [alphaDeg * DEG, Math.PI - alphaDeg * DEG, Math.PI + alphaDeg * DEG, -alphaDeg * DEG];
+    for (const a of cuspAngles) {
+      const [cxp, cyp] = toScreen([Math.cos(a), Math.sin(a)]);
+      DM.dot(ctx, cxp, cyp, 4.2, P.bg, { stroke: P.ink, strokeWidth: 1.8 });
+    }
+  }
+
+  // Interactive rim handles for alpha (East upper cusp) and beta (North right cusp)
+  const aHandleW = [Math.cos(alphaDeg * DEG), Math.sin(alphaDeg * DEG)];
+  const bHandleW = [Math.cos(Math.PI / 2 - betaDeg * DEG), Math.sin(Math.PI / 2 - betaDeg * DEG)];
+  const [ahx, ahy] = toScreen(aHandleW);
+  const [bhx, bhy] = toScreen(bHandleW);
+  DM.dot(ctx, ahx, ahy, dragging === 'alpha' || hoverKind === 'alpha' ? 5.8 : 4.4, P.surface, {
+    stroke: P.cobalt, strokeWidth: 2,
+  });
+  DM.dot(ctx, bhx, bhy, dragging === 'beta' || hoverKind === 'beta' ? 5.8 : 4.4, P.surface, {
+    stroke: P.vermilion, strokeWidth: 2,
+  });
+
+  // Intermediate bounce dots & endpoints
+  for (let i = 1; i < orbit.pts.length; i++) {
+    if (totalProgress < i - 0.02) continue;
+    const [sx, sy] = toScreen(orbit.pts[i]);
+    const st = orbit.steps[i - 1];
+    const col = genColor(P, st.letter);
+    const isFinal = i === orbit.pts.length - 1;
+    DM.dot(ctx, sx, sy, isFinal ? 5.2 : 3.6, col, {
+      stroke: P.surface,
+      strokeWidth: isFinal ? 1.8 : 1.2,
+      glow: isFinal && isDark ? 10 : 0,
+    });
+  }
+
+  // Moving ping-pong ball while animating
+  if (k > 0 && animPhase < 0.999) {
+    DM.dot(ctx, ballScreen[0], ballScreen[1], 5.6, P.ink, {
+      stroke: P.surface,
+      strokeWidth: 2,
+      glow: isDark ? 10 : 0,
+    });
+  }
+
+  // Draggable basepoint z_0
+  const [z0x, z0y] = toScreen(z0);
+  DM.ring(ctx, z0x, z0y, dragging === 'z0' || hoverKind === 'z0' ? 10 : 8, DM.rgba(P.ink, 0.28), 1.1);
+  DM.dot(ctx, z0x, z0y, 5.2, P.ink, { stroke: P.surface, strokeWidth: 1.8 });
+
+  // KaTeX pinned stage labels
+  if (texLabels) {
+    const items = [];
+    // Table labels placed cleanly just outside the Cantor boundary ring so bounce paths never cross them
+    const labelRadPx = ringOut + (app.W <= 560 ? 16 : 20);
+    for (const g of GENS) {
+      const bd = baseDisks[g];
+      const lx = geom.x + labelRadPx * Math.cos(bd.theta);
+      const ly = geom.y - labelRadPx * Math.sin(bd.theta);
+      items.push({
+        key: 'tab-' + g,
+        x: lx,
+        y: ly,
+        tex: GEN_TABLE_TEX[g],
+        color: genColor(P, g),
+        size: app.W <= 560 ? 12 : 13.5,
+      });
+    }
+
+    // Basepoint z_0 label
+    const z0OffX = z0[0] >= 0 ? -13 : 13;
+    const z0OffY = z0[1] >= 0 ? 14 : -14;
+    items.push({
+      key: 'z0',
+      x: z0x + z0OffX,
+      y: z0y + z0OffY,
+      tex: 'z_0',
+      color: P.ink,
+      size: 13.5,
+    });
+
+    // Final point w(z_0) label offset perpendicular to the last incoming bounce direction
+    if (k > 0 && totalProgress >= k - 0.05) {
+      const [fx, fy] = toScreen(orbit.final);
+      const [px, py] = toScreen(orbit.pts[k - 1]);
+      const dx = fx - px, dy = fy - py;
+      const len = Math.hypot(dx, dy) || 1;
+      // Pick perpendicular direction pointing away from the origin to stay clear of interior segments
+      let nx = -dy / len, ny = dx / len;
+      if (nx * (fx - geom.x) + ny * (fy - geom.y) < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      // Pull slightly inward from the rim if very close to boundary
+      const rimPullX = -(fx - geom.x) / Math.max(1, geom.r);
+      const rimPullY = -(fy - geom.y) / Math.max(1, geom.r);
+      items.push({
+        key: 'wf',
+        x: fx + nx * 16 + rimPullX * 14,
+        y: fy + ny * 16 + rimPullY * 14,
+        tex: 'w(z_0)',
+        color: genColor(P, currentWord[0]),
+        size: 13,
+      });
+    }
+
+    texLabels.set(items);
+  }
+
+  // Live mathematical verification readout
+  const trComm = commutatorTraceMatrix(gens);
+  const inF = pointInFundamentalDomain(z0, baseDisks);
+  const wDisjoint = disjoint || isCusp;
+  const finalCol = k > 0 ? currentWord[0] : null;
+  const landedInTarget = k > 0 && pointInHalfDisk(orbit.final, baseDisks[finalCol], 1e-10);
+  const movedFromZ0 = k > 0 && Math.hypot(orbit.final[0] - z0[0], orbit.final[1] - z0[1]) > 1e-7;
+
+  const statusBadge = overlapping
+    ? DM.check(false, 'disks overlap')
+    : isCusp
+      ? DM.check(true, 'parabolic cusp')
+      : DM.check(true, 'disjoint tables');
+
+  const proofBadge = k === 0
+    ? DM.check(true, DM.tex('w = I'))
+    : DM.check(wDisjoint && inF && landedInTarget && movedFromZ0,
+        wDisjoint && inF && landedInTarget
+          ? DM.tex(`w(z_0) \\in ${GEN_TABLE_TEX[finalCol]} \\implies w \\neq I`)
+          : (!inF ? 'move z₀ into F' : 'ping-pong broken'));
+
+  app.readout(
+    `<span class="big">${DM.tex(`w = ${wordTex(currentWord)}`)}</span><br>` +
+    `${DM.tex(`\\operatorname{tr}[A,B] = ${DM.fmt(trComm, 2)}`)} &nbsp;${statusBadge}<br>` +
+    `${proofBadge}`
+  );
+
+  app.legend([
+    { color: P.cobalt, label: DM.tex('A^+') },
+    { color: P.verdigris, label: DM.tex('A^-') },
+    { color: P.vermilion, label: DM.tex('B^+') },
+    { color: P.ochre, label: DM.tex('B^-') },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '019',
+  title: 'The Ping-Pong Lemma & Schottky Groups',
+  hook: 'Four disjoint hyperbolic half-disks force two Möbius maps to generate a free group.',
+  date: '2026-12-06',
+  defaultTheme: 'light',
+  hint: 'drag z₀, drag disk rims, or tap a table to bounce',
+  controls: [
+    { type: 'play' },
+    {
+      type: 'slider',
+      id: 'alpha',
+      label: DM.tex('\\alpha'),
+      min: 14,
+      max: 52,
+      step: 0.5,
+      value: 32,
+      format: v => `${DM.fmt(v, 1)}°`,
+    },
+    {
+      type: 'slider',
+      id: 'beta',
+      label: DM.tex('\\beta'),
+      min: 14,
+      max: 52,
+      step: 0.5,
+      value: 32,
+      format: v => `${DM.fmt(v, 1)}°`,
+    },
+    {
+      type: 'slider',
+      id: 'depth',
+      label: 'Depth',
+      min: 1,
+      max: 5,
+      step: 1,
+      value: 4,
+      format: v => String(Math.round(v)),
+    },
+    {
+      type: 'segmented',
+      id: 'preset',
+      label: 'Word',
+      options: [
+        { value: 'ABa',  label: DM.tex('ABA^{-1}') },
+        { value: 'ABab', label: DM.tex('[A,B]') },
+        { value: 'AAB',  label: DM.tex('A^2B') },
+        { value: 'bAb',  label: DM.tex('B^{-1}AB') },
+      ],
+      value: 'ABa',
+      onChange: (val, a) => {
+        if (PRESETS[val]) {
+          currentWord = PRESETS[val].slice();
+          animPhase = 0;
+          a.tween(Math.max(700, currentWord.length * 360), u => {
+            animPhase = DM.ease(u);
+          }, { key: 'bounce' });
+        }
+      },
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Four disjoint half-disks $D_{A^\\pm}, D_{B^\\pm}$ carve a fundamental octagon $\\mathcal{F}$ inside the Poincaré disk $\\mathbb{D}.$'),
+      enter: a => {
+        a.pause();
+        a.set('alpha', 32, { silent: true });
+        a.set('beta', 32, { silent: true });
+        a.set('depth', 4, { silent: true });
+        z0 = [0.06, -0.05];
+        setWord(PRESETS.ABa, 'ABa');
+        animPhase = 1;
+      },
+    },
+    {
+      text: DM.texify('Applying $w = ABA^{-1}$ bounces $z_0$ into nested sub-disks inside $D_{A^+},$ proving $w \\neq I.$'),
+      enter: a => {
+        a.pause();
+        a.set('alpha', 32, { silent: true });
+        a.set('beta', 32, { silent: true });
+        a.set('depth', 4, { silent: true });
+        z0 = [0.06, -0.05];
+        setWord(PRESETS.ABa, 'ABa');
+        a.pulse('preset');
+        animPhase = 0;
+        a.tween(1200, u => { animPhase = DM.ease(u); }, { key: 'bounce' });
+      },
+    },
+    {
+      text: DM.texify('Expanding $\\alpha + \\beta \\to 90^\\circ$ makes the four half-disks kiss at a parabolic cusp where $\\operatorname{tr}[A,B] = -2.$'),
+      enter: a => {
+        a.pause();
+        const a0 = a.get('alpha'), b0 = a.get('beta');
+        z0 = [0.04, -0.04];
+        setWord(PRESETS.ABab, 'ABab');
+        animPhase = 1;
+        a.pulse('alpha');
+        a.tween(900, u => {
+          const e = DM.ease(u);
+          a.set('alpha', DM.lerp(a0, 45, e), { silent: true });
+          a.set('beta',  DM.lerp(b0, 45, e), { silent: true });
+        }, { key: 'cusp' });
+      },
+    },
+    {
+      text: DM.texify('Shrinking the tables back reveals the fractal Cantor limit set $\\Lambda(\\Gamma) \\subset \\partial\\mathbb{D}$ surviving infinite nesting.'),
+      enter: a => {
+        a.pause();
+        const a0 = a.get('alpha'), b0 = a.get('beta');
+        z0 = [0.06, -0.05];
+        setWord(PRESETS.ABab, 'ABab');
+        a.set('depth', 5, { silent: true });
+        a.pulse('depth');
+        animPhase = 1;
+        a.tween(900, u => {
+          const e = DM.ease(u);
+          a.set('alpha', DM.lerp(a0, 26, e), { silent: true });
+          a.set('beta',  DM.lerp(b0, 26, e), { silent: true });
+        }, { key: 'cantor' });
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>Felix Klein (1883)</b> and <b>Jacques Tits (1972)</b> established the <b>Ping-Pong Lemma</b>: if generators $A, B \\in \\mathrm{PSU}(1,1)$ pair four disjoint half-disks $D_{A^\\pm}, D_{B^\\pm} \\subset \\mathbb{D}$ via $A(\\mathbb{D} \\setminus \\overline{D_{A^-}}) = D_{A^+}$ and $B(\\mathbb{D} \\setminus \\overline{D_{B^-}}) = D_{B^+}$, then $\\Gamma = \\langle A, B \\rangle$ is a free group $F_2$.</p>
+    <p>Any nonempty reduced word $w = \\ell_1 \\cdots \\ell_k$ bounces $z_0 \\in \\mathcal{F}$ into the nested sub-disk $w(D_{\\ell_k}) \\subset D_{\\ell_1}$, so $w(z_0) \\neq z_0$. When $\\alpha + \\beta = 90^\\circ$, the four half-disks kiss at a parabolic cusp with $\\operatorname{tr}[A,B] = -2$, turning the 1-holed torus into a finite-area punctured torus.</p>
+    <p class="ref">Plate 019 · Daily Math Atelier · Geometric Group Theory &amp; Hyperbolic Geometry.</p>
+  `),
+  setup: a => {
+    texLabels = DM.texLabels(a);
+  },
+  step: dt => {
+    const k = Math.max(1, currentWord.length);
+    animPhase += dt / (0.65 * k);
+    if (animPhase > 1.25) animPhase = 0;
+  },
+  draw,
+});
+
+app.onResize(a => {
+  geom = a.fitCircle(a.W <= 560 ? 32 : 46);
+});
+
+function hitTestHandles(p) {
+  const alphaDeg = app.get('alpha');
+  const betaDeg  = app.get('beta');
+  const [z0x, z0y] = toScreen(z0);
+  if (Math.hypot(p.x - z0x, p.y - z0y) < 18) return 'z0';
+  const [ahx, ahy] = toScreen([Math.cos(alphaDeg * DEG), Math.sin(alphaDeg * DEG)]);
+  if (Math.hypot(p.x - ahx, p.y - ahy) < 18) return 'alpha';
+  const [bhx, bhy] = toScreen([Math.cos(Math.PI / 2 - betaDeg * DEG), Math.sin(Math.PI / 2 - betaDeg * DEG)]);
+  if (Math.hypot(p.x - bhx, p.y - bhy) < 18) return 'beta';
+  return null;
+}
+
+app.pointer({
+  hover(p) {
+    const h = hitTestHandles(p);
+    if (h !== hoverKind) {
+      hoverKind = h;
+      app.cursor(h ? 'grab' : '');
+      app.redraw();
+    }
+  },
+  leave() {
+    if (hoverKind) {
+      hoverKind = null;
+      app.cursor('');
+      app.redraw();
+    }
+  },
+  down(p) {
+    dragging = hitTestHandles(p);
+    if (dragging) app.cursor('grabbing');
+  },
+  drag(p) {
+    if (!dragging) return;
+    if (dragging === 'z0') {
+      z0 = clampZ0(toWorld(p.x, p.y));
+      animPhase = 1;
+      return;
+    }
+    const w = toWorld(p.x, p.y);
+    const betaDeg = app.get('beta');
+    const alphaDeg = app.get('alpha');
+    if (dragging === 'alpha') {
+      let deg = Math.abs(Math.atan2(w[1], w[0])) / DEG;
+      deg = DM.clamp(deg, 14, 52);
+      if (Math.abs(deg + betaDeg - 90) < 1.1) deg = 90 - betaDeg;
+      app.set('alpha', Math.round(deg * 2) / 2, { silent: true });
+    } else if (dragging === 'beta') {
+      let deg = Math.abs(Math.PI / 2 - Math.abs(Math.atan2(w[1], w[0]))) / DEG;
+      deg = DM.clamp(deg, 14, 52);
+      if (Math.abs(alphaDeg + deg - 90) < 1.1) deg = 90 - alphaDeg;
+      app.set('beta', Math.round(deg * 2) / 2, { silent: true });
+    }
+  },
+  tap(p) {
+    if (dragging) return;
+    const w = toWorld(p.x, p.y);
+    if (cx.abs2(w) >= 1) return;
+    const alphaDeg = app.get('alpha');
+    const betaDeg  = app.get('beta');
+    const baseDisks = makeBaseDisks(alphaDeg * DEG, betaDeg * DEG);
+    for (const g of GENS) {
+      if (pointInHalfDisk(w, baseDisks[g], 0)) {
+        const next = reduceWord([g].concat(currentWord));
+        setWord(next);
+        animPhase = 0;
+        app.tween(480, u => { animPhase = DM.ease(u); }, { key: 'bounce' });
+        return;
+      }
+    }
+    // Tapping in the fundamental domain moves z_0 directly
+    z0 = clampZ0(w);
+    animPhase = 1;
+  },
+  up() {
+    dragging = null;
+    app.cursor(hoverKind ? 'grab' : '');
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('Schottky half-disks are orthogonal to dD and generators pair exteriors to interiors', () => {
+  const cases = [[22, 28], [32, 32], [45, 45]];
+  for (const [ad, bd] of cases) {
+    const a = ad * DEG, b = bd * DEG;
+    const gens = makeGenerators(a, b);
+    const disks = makeBaseDisks(a, b);
+    for (const g of GENS) {
+      const d = disks[g];
+      const ortho = Math.hypot(d.center[0], d.center[1]) ** 2 - d.r * d.r;
+      if (Math.abs(ortho - 1) > 1e-12) return `disk ${g} not orthogonal to unit circle`;
+      const img0 = mob.apply(gens[g], [0, 0]);
+      if (!pointInHalfDisk(img0, d)) return `generator ${g} did not map 0 into ${g}`;
+      // Boundary circle of inverse disk maps onto boundary circle of target disk
+      const invDisk = disks[INV_GEN[g]];
+      const imgCircle = mob.circleImage(gens[g], { center: invDisk.center, r: invDisk.r });
+      if (Math.hypot(imgCircle.center[0] - d.center[0], imgCircle.center[1] - d.center[1]) > 1e-10) {
+        return `circle pairing center mismatch for ${g}`;
+      }
+      if (Math.abs(imgCircle.r - d.r) > 1e-10) return `circle pairing radius mismatch for ${g}`;
+    }
+  }
+  return true;
+});
+
+DM.test('Ping-Pong Lemma: every nonempty reduced word up to length 4 moves z0 into D_{l1} and away from F', () => {
+  const a = 30 * DEG, b = 34 * DEG;
+  const gens = makeGenerators(a, b);
+  const disks = makeBaseDisks(a, b);
+  const baseZ = [0.08, -0.07];
+  if (!pointInFundamentalDomain(baseZ, disks)) return 'basepoint not in fundamental domain';
+
+  let words = GENS.map(g => [g]);
+  let checked = 0;
+  for (let len = 1; len <= 4; len++) {
+    for (const w of words) {
+      const orb = computeOrbit(baseZ, w, gens, disks);
+      if (!pointInHalfDisk(orb.final, disks[w[0]])) {
+        return `word ${w.join('')} landed outside target disk ${w[0]}`;
+      }
+      if (pointInFundamentalDomain(orb.final, disks)) {
+        return `word ${w.join('')} stayed in fundamental domain`;
+      }
+      if (Math.hypot(orb.final[0] - baseZ[0], orb.final[1] - baseZ[1]) < 1e-6) {
+        return `word ${w.join('')} fixed basepoint`;
+      }
+      checked++;
+    }
+    const next = [];
+    for (const w of words) {
+      for (const g of GENS) {
+        if (g !== INV_GEN[w[w.length - 1]]) next.push(w.concat([g]));
+      }
+    }
+    words = next;
+  }
+  return checked === 4 + 12 + 36 + 108;
+});
+
+DM.test('Fricke commutator trace matches matrix trace and hits parabolic -2 at alpha + beta = 90 deg', () => {
+  const cases = [[25, 30], [32, 32], [45, 45], [37, 53], [48, 48]];
+  for (const [ad, bd] of cases) {
+    const a = ad * DEG, b = bd * DEG;
+    const gens = makeGenerators(a, b);
+    const trM = commutatorTraceMatrix(gens);
+    const trF = commutatorTraceFormula(a, b);
+    if (Math.abs(trM - trF) > 1e-11) return `trace mismatch at (${ad}, ${bd}): ${trM} vs ${trF}`;
+    if (ad + bd < 90 && trM >= -2) return `expected hyperbolic commutator at (${ad}, ${bd}), got ${trM}`;
+    if (ad + bd === 90 && Math.abs(trM + 2) > 1e-11) return `expected parabolic trace -2 at (${ad}, ${bd}), got ${trM}`;
+    if (ad + bd > 90 && Math.abs(trM) >= 2) return `expected elliptic commutator at (${ad}, ${bd}), got ${trM}`;
+  }
+  return true;
+});
+
+DM.test('Cantor boundary intervals are pairwise disjoint when alpha+beta < 90 and cover 2*pi at cusp', () => {
+  const treeDisjoint = buildSchottkyTree(30, 30, 3);
+  const nodes = treeDisjoint.byDepth[3];
+  const intervals = nodes.map(n => {
+    const a1 = wrapPos2Pi(n.disk.a1);
+    return [a1, a1 + n.disk.span];
+  });
+  let totalMeasure = 0;
+  for (const [s, e] of intervals) totalMeasure += (e - s);
+  if (totalMeasure >= 2 * Math.PI - 0.5) return `expected Cantor measure < 2pi, got ${totalMeasure}`;
+
+  // Check pairwise disjointness of normalized intervals on S^1
+  for (let i = 0; i < intervals.length; i++) {
+    for (let j = i + 1; j < intervals.length; j++) {
+      const [s1, e1] = intervals[i];
+      const [s2, e2] = intervals[j];
+      const overlap = (a, b, c, d) => Math.max(0, Math.min(b, d) - Math.max(a, c));
+      if (overlap(s1, e1, s2, e2) > 1e-9 || overlap(s1, e1, s2 + 2 * Math.PI, e2 + 2 * Math.PI) > 1e-9 || overlap(s1 + 2 * Math.PI, e1 + 2 * Math.PI, s2, e2) > 1e-9) {
+        return `Cantor intervals overlap at depth 3 (${i}, ${j})`;
+      }
+    }
+  }
+
+  const treeCusp = buildSchottkyTree(40, 50, 2);
+  const cuspMeasure = treeCusp.byDepth[1].reduce((acc, n) => acc + n.disk.span, 0);
+  if (Math.abs(cuspMeasure - 2 * Math.PI) > 1e-12) return `cusp measure != 2pi: ${cuspMeasure}`;
+  return true;
+});
+</script>
+</body>
+</html>
