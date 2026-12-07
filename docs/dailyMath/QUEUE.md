@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## The Apollonian Gasket & Lorentz Reflections
-- topics: groups, numbers · form: WebGL2 dual-circle inversion packing · theme: dark · modules: `gl`, `math-exact`, `tex`
-- idea: four mutually tangent circles with integer bends $(b_1, b_2, b_3, b_4)$ obey Descartes' quadratic form $(b_1+b_2+b_3+b_4)^2 = 2(b_1^2+b_2^2+b_3^2+b_4^2)$, whose Vieta reflections $b_i' = 2(\sum_{j\ne i} b_j) - b_i$ generate a thin Kleinian reflection group in $\mathrm{O}(3,1;\mathbb{Z})$.
-- gesture: choose an integral Descartes root tuple or tap any circle to invert across its dual tangent circle.
-- aha: every circle in the infinite fractal packing inherits an exact integer curvature because the Apollonian group preserves the Descartes Lorentz lattice.
-- live check: exact BigInt Descartes invariant $(\sum b_i)^2 = 2\sum b_i^2$ at every generation (`DM.check`).
-- tour: root quadruple $(-1, 2, 2, 3)$ -> apply first Vieta reflection $b_4' = 2(2+2-1)-3 = 3$ -> descend to depth 5 -> switch to $(-6, 11, 14, 15)$ and watch every bend stay integral.
-- math: René Descartes (1643) and Frederick Soddy (1936); the Apollonian group acts on the Descartes quadratic form of signature $(3,1)$ as an infinite-covolume thin hyperbolic reflection group.
-
 ## The Bass–Serre Tree of $\mathrm{PSL}_2(\mathbb{Z})$
 - topics: groups, hyperbolic · form: 2D Poincaré disk & dual $(2,3)$-tree · theme: light · modules: `draw`, `math-exact`, `math-complex`, `tex`
 - idea: $\mathrm{PSL}_2(\mathbb{Z}) \cong C_2 * C_3$ acts without inversions on an infinite $(2,3)$-bipartite Bass–Serre tree dual to the modular triangulation of $\mathbb{H}^2$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: exact reflection matrix orthogonality $R_i^2 = I$ and braid relation $(R_i R_j)^{m_{ij}} = I$ (`DM.check`).
 - tour: three Coxeter mirrors carving a spherical triangle on $S^2$ -> reflect the chamber across all walls to tile the sphere -> move the seed point across chamber walls for Wythoff duality -> step from $A_3$ (order 24) to $H_3$ (order 120).
 - math: H. S. M. Coxeter (1934) and Willem Wythoff (1918); finite Coxeter groups classify all spherical kaleidoscopes and govern Weyl chambers of semisimple Lie algebras.
+
+## Thurston's Earthquake Theorem & Teichmüller Geodesics
+- topics: hyperbolic, topology · form: 2D Poincaré disk & Teichmüller shear · theme: light · modules: `draw`, `math-complex`, `math-exact`, `tex`
+- idea: shearing hyperbolic tiles along a measured geodesic lamination by positive offset $t \ge 0$ deforms a punctured torus through every conformal shape in Teichmüller space $\mathbb{H}^2$.
+- gesture: choose a rational shearing slope $p/q$ or drag the earthquake shear parameter $t$ to watch the hyperbolic fundamental domain twist.
+- aha: unlike Dehn twists (integer shears), fractional earthquakes along a lamination trace real-analytic paths curving across the upper half-plane between any two hyperbolic metrics.
+- live check: invariant area $2\pi$ of the punctured torus and $\mathrm{SL}_2(\mathbb{R})$ trace length of the sheared curve (`DM.check`).
+- tour: standard square punctured torus -> apply rational shear along slope $0/1$ -> switch to slope $1/2$ and watch tiles slide past each other -> inspect the resulting Teichmüller trajectory in $\mathbb{H}^2$.
+- math: William Thurston (1986) and Steven Kerckhoff (1983); Thurston's earthquake theorem proves any two hyperbolic structures on a closed or punctured surface are joined by a unique left earthquake.

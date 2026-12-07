@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '020',
+      date: '2026-12-07',
+      file: '2026-12-07-apollonian-gasket.html',
+      title: 'The Apollonian Gasket & Lorentz Reflections',
+      hook: 'Four mutually tangent circles with integer bends pack into a fractal under Lorentz reflections.',
+      topics: ['groups', 'numbers'],
+      defaultTheme: 'dark',
+      form: 'webgl2',
+    },
+    {
       plate: '019',
       date: '2026-12-06',
       file: '2026-12-06-ping-pong-schottky.html',

@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>The Apollonian Gasket &amp; Lorentz Reflections · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+<style>.dm-tex-label{font-weight:500;text-shadow:0 0 7px var(--dm-bg),0 0 3px var(--dm-bg);}</style>
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-exact.js"></script>
+<script src="../atelier/gl.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: Descartes quadratic form, Lorentz space & Vieta reflections ---------- */
+
+const ROOT_TUPLES = {
+  '-1,2,2,3':     [-1n, 2n, 2n, 3n],
+  '-3,5,8,8':     [-3n, 5n, 8n, 8n],
+  '-6,11,14,15':  [-6n, 11n, 14n, 15n],
+  '-10,18,23,27': [-10n, 18n, 23n, 27n],
+};
+
+function lorentz(u, v) {
+  return -0.5 * (u[0] * v[3] + u[3] * v[0]) + u[1] * v[1] + u[2] * v[2];
+}
+
+function descartesResidualBig(b) {
+  const s = b[0] + b[1] + b[2] + b[3];
+  const s2 = b[0] * b[0] + b[1] * b[1] + b[2] * b[2] + b[3] * b[3];
+  return s * s - 2n * s2;
+}
+
+function vietaStepBig(b, idx) {
+  const sum = b[0] + b[1] + b[2] + b[3];
+  const next = b.slice();
+  next[idx] = 2n * (sum - b[idx]) - b[idx];
+  return next;
+}
+
+function cMul(a, b) {
+  return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+}
+
+function cSqrt(a) {
+  const r = Math.hypot(a[0], a[1]);
+  const th = Math.atan2(a[1], a[0]) * 0.5;
+  return [Math.sqrt(r) * Math.cos(th), Math.sqrt(r) * Math.sin(th)];
+}
+
+// Construct exact normalized circle coordinates (outer circle radius = 1 at origin)
+// and Lorentz 4-vectors v_i = (beta, beta*x, beta*y, beta*|z|^2 - 1/beta) plus duals d_i.
+function buildRootGeometry(bBig) {
+  const b0Abs = Number(-bBig[0]);
+  const beta = bBig.map(x => Number(x) / b0Abs);
+  const r = beta.map(x => 1 / x);
+
+  const z0 = [0, 0];
+  const z1 = [1 / beta[1] - 1, 0];
+
+  const d01 = 1 - r[1];
+  const d02 = 1 - r[2];
+  const d12 = r[1] + r[2];
+  const cosA = DM.clamp((d01 * d01 + d02 * d02 - d12 * d12) / (2 * d01 * d02), -1, 1);
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  const z2 = [-d02 * cosA, d02 * sinA];
+
+  const w1 = [beta[1] * z1[0], beta[1] * z1[1]];
+  const w2 = [beta[2] * z2[0], beta[2] * z2[1]];
+  const sq = cSqrt(cMul(w1, w2));
+  const candA = [(w1[0] + w2[0] + 2 * sq[0]) / beta[3], (w1[1] + w2[1] + 2 * sq[1]) / beta[3]];
+  const candB = [(w1[0] + w2[0] - 2 * sq[0]) / beta[3], (w1[1] + w2[1] - 2 * sq[1]) / beta[3]];
+  const tangencyErr = z =>
+    Math.abs(Math.hypot(z[0], z[1]) - (1 - r[3])) +
+    Math.abs(Math.hypot(z[0] - z1[0], z[1] - z1[1]) - (r[1] + r[3])) +
+    Math.abs(Math.hypot(z[0] - z2[0], z[1] - z2[1]) - (r[2] + r[3]));
+  const z3 = tangencyErr(candA) <= tangencyErr(candB) + 1e-10 ? candA : candB;
+
+  const centers = [z0, z1, z2, z3];
+  const v = centers.map((z, i) => [
+    beta[i],
+    beta[i] * z[0],
+    beta[i] * z[1],
+    beta[i] * (z[0] * z[0] + z[1] * z[1]) - 1 / beta[i],
+  ]);
+  const d = dualsFromV(v);
+
+  return {
+    bBig: bBig.slice(),
+    b0Abs,
+    v,
+    d,
+  };
+}
+
+function dualsFromV(v) {
+  const sum = [0, 0, 0, 0];
+  for (let i = 0; i < 4; i++) {
+    for (let k = 0; k < 4; k++) sum[k] += v[i][k];
+  }
+  return v.map(vi => [
+    0.5 * sum[0] - vi[0],
+    0.5 * sum[1] - vi[1],
+    0.5 * sum[2] - vi[2],
+    0.5 * sum[3] - vi[3],
+  ]);
+}
+
+function circleFromVec(vec, bBig) {
+  const beta = vec[0];
+  if (Math.abs(beta) < 1e-8) {
+    return { kind: 'line', a: vec[1], b: vec[2], c: -0.5 * vec[3], vec, bBig };
+  }
+  const cx = vec[1] / beta;
+  const cy = vec[2] / beta;
+  const r = Math.abs(1 / beta);
+  return { kind: 'circle', cx, cy, r, beta, vec, bBig };
+}
+
+function reflectQuad(quad, idx) {
+  const vNext = quad.v.map(vi => vi.slice());
+  const sum = [0, 0, 0, 0];
+  for (let j = 0; j < 4; j++) {
+    if (j === idx) continue;
+    for (let k = 0; k < 4; k++) sum[k] += quad.v[j][k];
+  }
+  for (let k = 0; k < 4; k++) {
+    vNext[idx][k] = 2 * sum[k] - quad.v[idx][k];
+  }
+  return {
+    bBig: vietaStepBig(quad.bBig, idx),
+    b0Abs: quad.b0Abs,
+    v: vNext,
+    d: dualsFromV(vNext),
+  };
+}
+
+function reduceReflectionWord(word) {
+  const out = [];
+  for (const idx of word) {
+    if (out.length && out[out.length - 1] === idx) out.pop();
+    else out.push(idx);
+  }
+  return out;
+}
+
+function quadAtWord(rootGeom, word) {
+  let q = {
+    bBig: rootGeom.bBig.slice(),
+    b0Abs: rootGeom.b0Abs,
+    v: rootGeom.v.map(row => row.slice()),
+    d: rootGeom.d.map(row => row.slice()),
+  };
+  for (const idx of word) q = reflectQuad(q, idx);
+  return q;
+}
+
+// Fold a point z in the disk across the root dual circles to find the exact containing circle and reflection word
+function foldPoint(rootGeom, z, maxDepth = 9) {
+  let P = [1, z[0], z[1], z[0] * z[0] + z[1] * z[1]];
+  let u = [0, 0, 0, -2];
+  const word = [];
+  for (let k = 0; k <= maxDepth; k++) {
+    for (let m = 0; m < 4; m++) {
+      if (lorentz(P, rootGeom.v[m]) > 1e-9) {
+        return {
+          depth: k,
+          m,
+          word,
+          bendReal: Math.abs(lorentz(u, rootGeom.v[m])) * rootGeom.b0Abs,
+        };
+      }
+    }
+    if (k === maxDepth) break;
+    let moved = false;
+    for (let i = 0; i < 4; i++) {
+      const s = lorentz(P, rootGeom.d[i]);
+      if (s > 1e-9) {
+        const Pn = [
+          P[0] - 2 * s * rootGeom.d[i][0],
+          P[1] - 2 * s * rootGeom.d[i][1],
+          P[2] - 2 * s * rootGeom.d[i][2],
+          P[3] - 2 * s * rootGeom.d[i][3],
+        ];
+        const inv0 = 1 / Pn[0];
+        P = [Pn[0] * inv0, Pn[1] * inv0, Pn[2] * inv0, Pn[3] * inv0];
+        const su = lorentz(u, rootGeom.d[i]);
+        u = [
+          u[0] - 2 * su * rootGeom.d[i][0],
+          u[1] - 2 * su * rootGeom.d[i][1],
+          u[2] - 2 * su * rootGeom.d[i][2],
+          u[3] - 2 * su * rootGeom.d[i][3],
+        ];
+        word.push(i);
+        moved = true;
+        break;
+      }
+    }
+    if (!moved) break;
+  }
+  return null;
+}
+
+// Enumerate largest visible circles up to depth <= 4 for crisp non-overlapping KaTeX labels
+function collectLargeCircles(rootGeom, maxDepth, minRadius = 0.055) {
+  const results = [];
+  const seen = new Set();
+  function addCircle(v, bBig, gen) {
+    if (bBig <= 0n) return;
+    const c = circleFromVec(v, bBig);
+    if (c.kind !== 'circle' || c.r < minRadius) return;
+    const key = `${Math.round(c.cx * 4000)},${Math.round(c.cy * 4000)},${bBig}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    results.push({ ...c, gen });
+  }
+
+  for (let i = 0; i < 4; i++) addCircle(rootGeom.v[i], rootGeom.bBig[i], 0);
+  if (maxDepth < 1) return results;
+
+  const queue = [{ quad: rootGeom, last: -1, gen: 0 }];
+  while (queue.length && results.length < 48) {
+    const cur = queue.shift();
+    if (cur.gen >= Math.min(maxDepth, 4)) continue;
+    for (let i = 0; i < 4; i++) {
+      if (i === cur.last) continue;
+      const nextQ = reflectQuad(cur.quad, i);
+      const nextC = circleFromVec(nextQ.v[i], nextQ.bBig[i]);
+      if (nextC.kind === 'circle' && nextC.r >= minRadius) {
+        addCircle(nextQ.v[i], nextQ.bBig[i], cur.gen + 1);
+        queue.push({ quad: nextQ, last: i, gen: cur.gen + 1 });
+      }
+    }
+  }
+  return results;
+}
+
+function wordTex(word) {
+  if (!word.length) return 'I';
+  return word.map(i => `S_${i + 1}`).join('');
+}
+
+/* ---------- WebGL2 shader ---------- */
+
+const FRAG = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+
+uniform vec4 u_v[4];
+uniform vec4 u_d[4];
+uniform float u_b0Abs;
+uniform int u_maxDepth;
+uniform vec4 u_selV;
+uniform float u_hasSel;
+//#DM_PALETTE
+
+float lorentz(vec4 a, vec4 b) {
+  return -0.5 * (a.x * b.w + a.w * b.x) + a.y * b.y + a.z * b.z;
+}
+
+vec3 gasketHue(float bend, int gen) {
+  float t = fract(0.19 * log2(max(bend, 1.0)) + 0.14 * float(gen));
+  vec3 c0 = dm_cobalt();
+  vec3 c1 = dm_verdigris();
+  vec3 c2 = dm_ochre();
+  vec3 c3 = dm_plum();
+  if (t < 0.25) return mix(c0, c1, t * 4.0);
+  if (t < 0.50) return mix(c1, c2, (t - 0.25) * 4.0);
+  if (t < 0.75) return mix(c2, c3, (t - 0.50) * 4.0);
+  return mix(c3, c0, (t - 0.75) * 4.0);
+}
+
+void main() {
+  vec2 z = (v_uv - 0.5) * 2.08;
+  float r = length(z);
+  float px = max(fwidth(z.x), fwidth(z.y));
+  vec3 bg = dm_bg();
+  vec3 bgAlt = dm_bg_alt();
+  vec3 ink = dm_ink();
+
+  if (r >= 1.0 + px * 2.0) {
+    fragColor = vec4(bg, 1.0);
+    return;
+  }
+
+  vec4 P = vec4(1.0, z.x, z.y, dot(z, z));
+  vec4 u = vec4(0.0, 0.0, 0.0, -2.0);
+  float scale = 1.0;
+
+  bool found = false;
+  int hitGen = 0;
+  int hitM = 0;
+  float hitBend = 1.0;
+  float hitRho = 1.0;
+  float minBoundDist = 1e6;
+
+  for (int k = 0; k < 18; k++) {
+    for (int m = 0; m < 4; m++) {
+      float s = lorentz(P, u_v[m]);
+      minBoundDist = min(minBoundDist, scale * abs(s));
+      if (s > 0.0) {
+        found = true;
+        hitGen = k;
+        hitM = m;
+        hitBend = abs(lorentz(u, u_v[m])) * u_b0Abs;
+        if (m == 0) {
+          hitRho = 1.0 / max(dot(P.yz, P.yz), 1.0);
+        } else {
+          hitRho = 1.0 - clamp(2.0 * u_v[m].x * s, 0.0, 1.0);
+        }
+        break;
+      }
+    }
+    if (found || k >= u_maxDepth || scale < px * 0.22) break;
+
+    bool moved = false;
+    for (int i = 0; i < 4; i++) {
+      float sd = lorentz(P, u_d[i]);
+      if (sd > 0.0) {
+        vec4 Pn = P - 2.0 * sd * u_d[i];
+        float inv0 = 1.0 / Pn.x;
+        scale *= abs(Pn.x);
+        P = Pn * inv0;
+        float su = lorentz(u, u_d[i]);
+        u = u - 2.0 * su * u_d[i];
+        moved = true;
+        break;
+      }
+    }
+    if (!moved) break;
+  }
+
+  vec3 col;
+  if (found) {
+    vec3 hue = gasketHue(hitBend, hitGen);
+    float tint = mix(0.24, 0.36, u_dark);
+    vec3 diskBase = mix(bgAlt, hue, tint);
+    // Subtle lens/parchment wash from disk center to rim
+    float centerGlow = 1.0 - clamp(hitRho, 0.0, 1.0);
+    col = mix(diskBase, mix(bg, hue, mix(0.12, 0.22, u_dark)), centerGlow * mix(0.28, 0.22, u_dark));
+  } else {
+    // Remaining curvilinear interstice or sub-pixel fractal gasket dust
+    float dust = clamp(1.0 - scale / max(px * 4.0, 1e-4), 0.0, 1.0);
+    vec3 interstice = mix(bg, bgAlt, mix(0.72, 0.85, u_dark));
+    vec3 dustCol = mix(dm_cobalt(), ink, mix(0.45, 0.28, u_dark));
+    col = mix(interstice, dustCol, dust * mix(0.42, 0.62, u_dark));
+  }
+
+  // Crisp 1px boundary lines for every resolved circle
+  float edgePx = minBoundDist / max(px, 1e-5);
+  float edge = 1.0 - smoothstep(0.0, 1.35, edgePx);
+  float edgeAlpha = mix(0.68, 0.72, u_dark) * clamp(scale / max(px * 0.8, 1e-5), 0.25, 1.0);
+  col = mix(col, mix(ink, dm_cobalt(), 0.22), edge * edgeAlpha);
+
+  // Subtle glow inside the currently inverted circle
+  if (u_hasSel > 0.5 && u_selV.x > 0.0) {
+    vec4 P0 = vec4(1.0, z.x, z.y, dot(z, z));
+    float sSel = lorentz(P0, u_selV);
+    if (sSel > 0.0) {
+      float rhoSel = 1.0 - clamp(2.0 * u_selV.x * sSel, 0.0, 1.0);
+      col = mix(col, dm_ochre(), mix(0.16, 0.24, u_dark) * (0.45 + 0.55 * rhoSel));
+    }
+  }
+
+  // Outer disk boundary mask
+  float diskMask = 1.0 - smoothstep(1.0 - px * 1.1, 1.0 + px * 0.9, r);
+  col = mix(bg, col, diskMask);
+  fragColor = vec4(col, 1.0);
+}`;
+
+/* ---------- state ---------- */
+
+let prog = null, quadProg = null, labels = null;
+let disk = { x: 200, y: 200, r: 160 };
+let glRect = { x: 40, y: 40, w: 320, h: 320 };
+
+let currentRootKey = '-1,2,2,3';
+let rootGeom = buildRootGeometry(ROOT_TUPLES[currentRootKey]);
+let activeWord = [];
+let activeQuad = quadAtWord(rootGeom, activeWord);
+let lastSwap = null; // { idx, oldB, newB, oldVec, newVec, dualVec, sumOther }
+let swapFlash = 0;   // 1 -> 0 tween on swap
+let playAccum = 0;
+let autoIdx = 0;
+
+function toScreen(w) {
+  return [disk.x + w[0] * disk.r, disk.y - w[1] * disk.r];
+}
+
+function toWorld(px, py) {
+  return [(px - disk.x) / disk.r, (disk.y - py) / disk.r];
+}
+
+function setRoot(key) {
+  if (!ROOT_TUPLES[key]) return;
+  currentRootKey = key;
+  rootGeom = buildRootGeometry(ROOT_TUPLES[key]);
+  activeWord = [];
+  activeQuad = quadAtWord(rootGeom, activeWord);
+  lastSwap = null;
+  swapFlash = 0;
+}
+
+function applyVietaReflection(idx) {
+  const prevQuad = activeQuad;
+  const oldB = prevQuad.bBig[idx];
+  const oldVec = prevQuad.v[idx].slice();
+  const dualVec = prevQuad.d[idx].slice();
+  const sumOther = prevQuad.bBig[0] + prevQuad.bBig[1] + prevQuad.bBig[2] + prevQuad.bBig[3] - oldB;
+
+  activeWord = reduceReflectionWord(activeWord.concat([idx]));
+  activeQuad = quadAtWord(rootGeom, activeWord);
+  const newB = activeQuad.bBig[idx];
+  const newVec = activeQuad.v[idx].slice();
+
+  lastSwap = { idx, oldB, newB, oldVec, newVec, dualVec, sumOther };
+  if (app.get('depth') < 1) app.set('depth', 1, { silent: true });
+  app.tween(420, u => { swapFlash = 1 - u; }, { key: 'swap' });
+}
+
+function jumpToWord(word) {
+  const clean = reduceReflectionWord(word);
+  if (!clean.length) {
+    activeWord = [];
+    activeQuad = quadAtWord(rootGeom, []);
+    lastSwap = null;
+    swapFlash = 0;
+    return;
+  }
+  const parentWord = clean.slice(0, -1);
+  const idx = clean[clean.length - 1];
+  const parentQuad = quadAtWord(rootGeom, parentWord);
+  const oldB = parentQuad.bBig[idx];
+  const oldVec = parentQuad.v[idx].slice();
+  const dualVec = parentQuad.d[idx].slice();
+  const sumOther = parentQuad.bBig[0] + parentQuad.bBig[1] + parentQuad.bBig[2] + parentQuad.bBig[3] - oldB;
+
+  activeWord = clean;
+  activeQuad = reflectQuad(parentQuad, idx);
+  const newB = activeQuad.bBig[idx];
+  const newVec = activeQuad.v[idx].slice();
+  lastSwap = { idx, oldB, newB, oldVec, newVec, dualVec, sumOther };
+  app.tween(420, u => { swapFlash = 1 - u; }, { key: 'swap' });
+}
+
+function drawLorentzCurve(ctx, vec, color, width, opts = {}) {
+  const c = circleFromVec(vec, 1n);
+  ctx.save();
+  if (opts.dash) ctx.setLineDash(opts.dash);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  if (c.kind === 'line') {
+    // Line ax + by + c = 0 clipped to unit disk
+    const n2 = c.a * c.a + c.b * c.b;
+    if (n2 < 1e-12) { ctx.restore(); return; }
+    const x0 = (-c.c * c.a) / n2;
+    const y0 = (-c.c * c.b) / n2;
+    const d2 = x0 * x0 + y0 * y0;
+    if (d2 >= 1) { ctx.restore(); return; }
+    const h = Math.sqrt(1 - d2);
+    const invN = 1 / Math.sqrt(n2);
+    const tx = -c.b * invN, ty = c.a * invN;
+    const p1 = toScreen([x0 - h * tx, y0 - h * ty]);
+    const p2 = toScreen([x0 + h * tx, y0 + h * ty]);
+    ctx.beginPath();
+    ctx.moveTo(p1[0], p1[1]);
+    ctx.lineTo(p2[0], p2[1]);
+    ctx.stroke();
+  } else {
+    const sc = toScreen([c.cx, c.cy]);
+    const sr = c.r * disk.r;
+    if (sr < 0.8) { ctx.restore(); return; }
+    ctx.beginPath();
+    ctx.arc(sc[0], sc[1], sr, 0, Math.PI * 2);
+    if (opts.fill) { ctx.fillStyle = opts.fill; ctx.fill(); }
+    if (width > 0) ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const gl = app.gl;
+  const ctx = app.octx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  const depth = Math.round(app.get('depth'));
+  const showDual = !!app.get('dual');
+
+  // 1. WebGL2 infinite Apollonian gasket
+  if (gl && prog && quadProg) {
+    const bg = DM.hexToRgb(P.bg);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0, 0, Math.round(app.W * app.dpr), Math.round(app.H * app.dpr));
+    gl.clearColor(bg[0] / 255, bg[1] / 255, bg[2] / 255, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    DM.gl.viewport(gl, app, glRect);
+    prog.use(app);
+    for (let i = 0; i < 4; i++) {
+      const vi = rootGeom.v[i];
+      const di = rootGeom.d[i];
+      prog.f4(`u_v[${i}]`, vi[0], vi[1], vi[2], vi[3]);
+      prog.f4(`u_d[${i}]`, di[0], di[1], di[2], di[3]);
+    }
+    prog.f1('u_b0Abs', rootGeom.b0Abs);
+    prog.i1('u_maxDepth', depth);
+    if (lastSwap && lastSwap.newVec[0] > 0) {
+      const sv = lastSwap.newVec;
+      prog.f4('u_selV', sv[0], sv[1], sv[2], sv[3]);
+      prog.f1('u_hasSel', 1.0);
+    } else {
+      prog.f4('u_selV', 0, 0, 0, 0);
+      prog.f1('u_hasSel', 0.0);
+    }
+    quadProg.draw();
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  // 2. 2D overlay: dual circles, active quadruple rings & KaTeX bends
+  ctx.clearRect(0, 0, app.W, app.H);
+  DM.ring(ctx, disk.x, disk.y, disk.r, P.hairlineStrong, 1.35);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(disk.x, disk.y, disk.r, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Dual reflection circles D_1..D_4 orthogonal to the active triple
+  if (showDual) {
+    for (let i = 0; i < 4; i++) {
+      const isSwappedDual = lastSwap && lastSwap.idx === i;
+      const col = isSwappedDual
+        ? DM.rgba(P.vermilion, isDark ? 0.92 : 0.88)
+        : DM.rgba(P.vermilion, isDark ? 0.42 : 0.36);
+      const w = isSwappedDual ? 2.1 + 0.8 * swapFlash : 1.05;
+      drawLorentzCurve(ctx, activeQuad.d[i], col, w, { dash: isSwappedDual ? null : [5, 4] });
+    }
+  }
+
+  // Highlight active quadruple circles (plus ghosted pre-image on swap)
+  if (lastSwap) {
+    drawLorentzCurve(
+      ctx,
+      lastSwap.oldVec,
+      DM.rgba(P.ochre, (isDark ? 0.48 : 0.42) * (0.45 + 0.55 * swapFlash)),
+      1.25,
+      { dash: [3, 4] }
+    );
+  }
+
+  for (let i = 0; i < 4; i++) {
+    if (activeQuad.bBig[i] < 0n) continue;
+    const isNew = lastSwap && lastSwap.idx === i;
+    const col = isNew ? P.ochre : DM.rgba(P.cobalt, isDark ? 0.55 : 0.48);
+    drawLorentzCurve(ctx, activeQuad.v[i], col, isNew ? 2.2 : 1.2);
+  }
+
+  ctx.restore();
+
+  // 3. Collision-free KaTeX labels inside visible large circles
+  const labelItems = [];
+  const placed = [];
+  const isMob = app.W <= 680;
+  const minRpx = isMob ? 21 : 24;
+  const maxLabels = isMob ? 8 : 9;
+
+  function tryAddLabel(key, cx, cy, rPx, bendStr, color, size) {
+    if (rPx < minRpx || labelItems.length >= maxLabels) return;
+    if (Math.hypot(cx, cy) > 0.94) return;
+    const [sx, sy] = toScreen([cx, cy]);
+    for (const p of placed) {
+      if (Math.hypot(sx - p[0], sy - p[1]) < 32) return;
+    }
+    placed.push([sx, sy]);
+    labelItems.push({ key, x: sx, y: sy, tex: bendStr, color, size });
+  }
+
+  // Prioritize active quadruple circles first
+  for (let i = 0; i < 4; i++) {
+    const c = circleFromVec(activeQuad.v[i], activeQuad.bBig[i]);
+    if (c.kind === 'circle' && c.bBig > 0n) {
+      const rPx = c.r * disk.r;
+      const isNew = lastSwap && lastSwap.idx === i;
+      tryAddLabel(
+        `act-${i}`,
+        c.cx,
+        c.cy,
+        rPx,
+        c.bBig.toString(),
+        isNew ? P.ochre : P.ink,
+        DM.clamp(rPx * 0.34, 11.5, 16)
+      );
+    }
+  }
+
+  // Fill remaining budget with large circles from shallow BFS
+  const large = collectLargeCircles(rootGeom, depth, minRpx / Math.max(1, disk.r));
+  large.sort((a, b) => b.r - a.r);
+  for (let k = 0; k < large.length && labelItems.length < maxLabels; k++) {
+    const c = large[k];
+    const rPx = c.r * disk.r;
+    tryAddLabel(
+      `c-${k}`,
+      c.cx,
+      c.cy,
+      rPx,
+      c.bBig.toString(),
+      P.ink2,
+      DM.clamp(rPx * 0.32, 11, 15)
+    );
+  }
+
+  if (labels) labels.set(labelItems);
+
+  // 4. Live exact BigInt Descartes verification & readout
+  const b = activeQuad.bBig;
+  const residual = descartesResidualBig(b);
+  const ok = residual === 0n;
+  const sumAll = b[0] + b[1] + b[2] + b[3];
+
+  const quadTex = `(${b[0]},\\,${b[1]},\\,${b[2]},\\,${b[3]})`;
+  let line2Tex;
+  if (lastSwap) {
+    const oldStr = lastSwap.oldB < 0n ? `(${lastSwap.oldB})` : String(lastSwap.oldB);
+    line2Tex = `b_${lastSwap.idx + 1}' = 2(${lastSwap.sumOther}) - ${oldStr} = ${lastSwap.newB}`;
+  } else {
+    line2Tex = `(\\textstyle\\sum b_i)^2 = 2\\textstyle\\sum b_i^2 = ${(sumAll * sumAll).toString()}`;
+  }
+
+  app.readout(
+    `<span class="big">${DM.tex(quadTex)}</span> &nbsp; ${DM.check(ok, 'Descartes = 0')}<br>` +
+    `${DM.tex(line2Tex)}<br>` +
+    `<small>${DM.tex(`w = ${wordTex(activeWord)}`)} &nbsp;&middot;&nbsp; ${DM.tex(`d = ${depth}`)}</small>`
+  );
+
+  const legendItems = [
+    { color: P.cobalt, label: 'Apollonian circles', line: true },
+  ];
+  if (showDual) legendItems.push({ color: P.vermilion, label: DM.tex('D_i'), line: true });
+  if (lastSwap) legendItems.push({ color: P.ochre, label: 'Swapped twin' });
+  app.legend(legendItems);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '020',
+  title: 'The Apollonian Gasket & Lorentz Reflections',
+  hook: 'Four mutually tangent circles with integer bends pack into a fractal under Lorentz reflections.',
+  date: '2026-12-07',
+  defaultTheme: 'dark',
+  stage: 'webgl2',
+  overlay: true,
+  hint: 'tap any circle or interstice to invert across its dual circle',
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'root',
+      label: 'Descartes root tuple',
+      value: '-1,2,2,3',
+      options: [
+        { value: '-1,2,2,3', label: '−1,2,2,3' },
+        { value: '-3,5,8,8', label: '−3,5,8,8' },
+        { value: '-6,11,14,15', label: '−6,11,14,15' },
+        { value: '-10,18,23,27', label: '−10,18,23,27' },
+      ],
+      onChange: v => setRoot(v),
+    },
+    {
+      type: 'slider',
+      id: 'depth',
+      label: 'Depth',
+      min: 0,
+      max: 9,
+      step: 1,
+      value: 6,
+      format: v => String(Math.round(v)),
+    },
+    { type: 'toggle', id: 'dual', label: 'Dual circles', value: true },
+    {
+      type: 'button',
+      id: 'reflect',
+      label: 'Reflect',
+      title: 'Apply next Vieta reflection across dual circle',
+      onClick: a => {
+        // Choose the active index with smallest bend so the orbit descends cleanly into interstices
+        let bestIdx = 0;
+        let minB = activeQuad.bBig[0];
+        for (let i = 1; i < 4; i++) {
+          if (activeQuad.bBig[i] < minB) {
+            minB = activeQuad.bBig[i];
+            bestIdx = i;
+          }
+        }
+        applyVietaReflection(bestIdx);
+        a.pulse('reflect');
+      },
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Root quadruple $(-1, 2, 2, 3)$ fills the disk under four orthogonal dual reflection circles $D_i$.'),
+      enter: a => {
+        a.pause();
+        a.set('root', '-1,2,2,3', { silent: true });
+        setRoot('-1,2,2,3');
+        a.set('depth', 6, { silent: true });
+        a.set('dual', true, { silent: true });
+      },
+    },
+    {
+      text: DM.texify('Inverting $-1$ across $D_1$ gives $b_1\' = 2(2+2+3)+1 = 15$ inside the central gap.'),
+      enter: a => {
+        a.pause();
+        a.set('root', '-1,2,2,3', { silent: true });
+        setRoot('-1,2,2,3');
+        a.set('depth', 1, { silent: true });
+        a.set('dual', true, { silent: true });
+        applyVietaReflection(0);
+        a.pulse('reflect');
+      },
+    },
+    {
+      text: DM.texify('Descending along Lorentz reflections in $\\mathrm{O}(3,1;\\mathbb{Z})$ keeps the Descartes invariant exact at every depth.'),
+      enter: a => {
+        a.pause();
+        a.set('root', '-1,2,2,3', { silent: true });
+        setRoot('-1,2,2,3');
+        a.set('depth', 7, { silent: true });
+        a.set('dual', true, { silent: true });
+        jumpToWord([0, 3]);
+        a.pulse('depth');
+      },
+    },
+    {
+      text: DM.texify('Switch to $(-6, 11, 14, 15)$: asymmetric curvatures still pack into an all-integer fractal gasket.'),
+      enter: a => {
+        a.pause();
+        a.set('root', '-6,11,14,15', { silent: true });
+        setRoot('-6,11,14,15');
+        a.set('depth', 7, { silent: true });
+        a.set('dual', true, { silent: true });
+        applyVietaReflection(0);
+        a.pulse('root');
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>René Descartes (1643)</b> proved that four mutually tangent circles with signed bends $b_i = \\pm 1/r_i$ obey $(\\sum_{i=1}^4 b_i)^2 = 2\\sum_{i=1}^4 b_i^2$. <b>Frederick Soddy (1936)</b> popularized integer quadruples, whose descendants remain integral throughout the entire fractal packing.</p>
+    <p>Each triple $\\{C_j : j \\neq i\\}$ admits a unique orthogonal <b>dual circle</b> $D_i$ passing through its three tangency points. Circle inversion across $D_i$ performs the Vieta reflection $b_i' = 2\\sum_{j \\neq i} b_j - b_i$, generating a thin Kleinian reflection group in $\\mathrm{O}(3,1;\\mathbb{Z})$ preserving the signature-$(3,1)$ Descartes Lorentz form.</p>
+    <p class="ref">Plate 020 · Daily Math Atelier · Geometric Group Theory &amp; Number Theory.</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+    if (a.gl) {
+      prog = DM.gl.program(a.gl, FRAG);
+      quadProg = DM.gl.quad(a.gl);
+    }
+  },
+  step: (dt, a) => {
+    if (a.busy()) return;
+    playAccum += dt;
+    if (playAccum >= 0.95) {
+      playAccum = 0;
+      const pattern = [0, 3, 1, 2];
+      const targetIdx = pattern[autoIdx % pattern.length];
+      autoIdx++;
+      if (activeWord.length >= 6) {
+        setRoot(currentRootKey);
+      } else {
+        applyVietaReflection(targetIdx);
+      }
+    }
+  },
+  draw,
+});
+
+app.onResize(a => {
+  disk = a.fitCircle(18);
+  const pad = disk.r * 1.04;
+  glRect = { x: disk.x - pad, y: disk.y - pad, w: pad * 2, h: pad * 2 };
+});
+
+app.pointer({
+  tap(p) {
+    const w = toWorld(p.x, p.y);
+    if (Math.hypot(w[0], w[1]) >= 0.995) return;
+    app.pause();
+
+    const P = [1, w[0], w[1], w[0] * w[0] + w[1] * w[1]];
+
+    // 1. Direct hit on one of the 4 active circles (prefer inner bounded circles first)
+    for (let i = 0; i < 4; i++) {
+      if (activeQuad.bBig[i] > 0n && lorentz(P, activeQuad.v[i]) > 0) {
+        applyVietaReflection(i);
+        return;
+      }
+    }
+
+    // 2. Fold through the rendered gasket to locate the tapped circle & reflection word
+    const depth = Math.round(app.get('depth'));
+    const hit = foldPoint(rootGeom, w, Math.max(depth, 1));
+    if (hit && hit.word.length > 0) {
+      // If the tapped circle is an immediate Vieta child of activeQuad, step directly
+      const isChild =
+        hit.word.length === activeWord.length + 1 &&
+        activeWord.every((v, k) => hit.word[k] === v);
+      if (isChild) {
+        applyVietaReflection(hit.word[hit.word.length - 1]);
+      } else {
+        jumpToWord(hit.word);
+      }
+      return;
+    }
+
+    // 3. Otherwise tapped an unfilled interstice: invert across the containing dual circle
+    for (let i = 0; i < 4; i++) {
+      if (lorentz(P, activeQuad.d[i]) > 0) {
+        applyVietaReflection(i);
+        return;
+      }
+    }
+  },
+  hover(p) {
+    const w = toWorld(p.x, p.y);
+    app.cursor(Math.hypot(w[0], w[1]) < 0.995 ? 'pointer' : '');
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('All four root tuples satisfy exact BigInt Descartes equation and Lorentz Gram matrix', () => {
+  for (const [key, b] of Object.entries(ROOT_TUPLES)) {
+    if (descartesResidualBig(b) !== 0n) return `Descartes residual nonzero for ${key}`;
+    const R = buildRootGeometry(b);
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) {
+        const expected = i === j ? 1 : -1;
+        if (Math.abs(lorentz(R.v[i], R.v[j]) - expected) > 1e-11) return `v Gram mismatch at ${key}`;
+        if (Math.abs(lorentz(R.d[i], R.d[j]) - expected) > 1e-11) return `d Gram mismatch at ${key}`;
+        if (i !== j && Math.abs(lorentz(R.d[i], R.v[j])) > 1e-11) return `dual not orthogonal at ${key}`;
+      }
+    }
+  }
+  return true;
+});
+
+DM.test('Vieta reflections in O(3,1;Z) are involutions preserving the Descartes invariant', () => {
+  for (const b0 of Object.values(ROOT_TUPLES)) {
+    let b = b0.slice();
+    const seq = [0, 1, 2, 3, 0, 2, 1, 3];
+    for (const idx of seq) {
+      const next = vietaStepBig(b, idx);
+      if (descartesResidualBig(next) !== 0n) return 'Descartes identity broken';
+      const back = vietaStepBig(next, idx);
+      if (back.some((v, k) => v !== b[k])) return 'Reflection not an involution';
+      b = next;
+    }
+  }
+  return true;
+});
+
+DM.test('Dual-circle folding reproduces exact BigInt Vieta bends across interior samples', () => {
+  const R = buildRootGeometry(ROOT_TUPLES['-6,11,14,15']);
+  let checked = 0;
+  for (let k = 1; k <= 120; k++) {
+    const rad = 0.97 * Math.sqrt((k * 0.6180339887) % 1);
+    const ang = k * 2.3999632297;
+    const hit = foldPoint(R, [rad * Math.cos(ang), rad * Math.sin(ang)], 8);
+    if (!hit) continue;
+    const q = quadAtWord(R, hit.word);
+    const exact = Number(q.bBig[hit.m]);
+    if (Math.abs(hit.bendReal - exact) > 1e-5) {
+      return `Fold bend ${hit.bendReal} != exact ${exact}`;
+    }
+    checked++;
+  }
+  return checked >= 80 ? true : `Too few hits: ${checked}`;
+});
+</script>
+</body>
+</html>
