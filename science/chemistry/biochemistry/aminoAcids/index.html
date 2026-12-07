@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Amino Acids — 20–22 Proteinogenic &amp; 500 Chemical Space</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "katex": "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="brand-group">
+      <nav aria-label="Breadcrumb">
+        <a href="../../../index.html" class="back-link">← Science</a>
+      </nav>
+      <div class="title-wrap">
+        <h1>Amino Acid Atlas</h1>
+        <span class="title-sub" id="scopeSummary">22 Earth proteinogenic amino acids</span>
+      </div>
+      <div id="atlasNav"></div>
+    </div>
+
+    <div class="scope-tabs" role="group" aria-label="Amino acid dataset scope">
+      <button type="button" class="scope-btn" data-scope="canonical20" aria-pressed="false">20 Canonical</button>
+      <button type="button" class="scope-btn" data-scope="earth22" aria-pressed="true">22 Earth Life</button>
+      <button type="button" class="scope-btn" data-scope="all500" aria-pressed="false">500 Chemical Space</button>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" class="icon-btn" id="drawerToggle" aria-expanded="true" aria-controls="exploreDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        <span>Explore</span>
+      </button>
+      <button type="button" class="icon-btn" id="orbitToggle" aria-pressed="true" title="Toggle auto-orbit (Space)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg>
+        <span>Orbit</span>
+      </button>
+      <button type="button" class="icon-btn" id="resetCamBtn" title="Reset camera view (R)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        <span>Reset</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <canvas id="stage" aria-label="Interactive 3D visualization of amino acids grouped by chemical and biological properties"></canvas>
+    <div class="label-layer" id="labelLayer" aria-hidden="true"></div>
+    <div class="hover-tip" id="hoverTip" role="status" hidden></div>
+
+    <div class="view-hint">
+      Drag to orbit · Scroll to zoom · Click any molecule to inspect · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> scope · <kbd>R</kbd> reset · <kbd>Space</kbd> orbit
+    </div>
+  </main>
+
+  <aside class="drawer" id="exploreDrawer" aria-label="Grouping and catalog controls">
+    <section class="panel-section">
+      <h2 class="section-title">Grouping &amp; Layout</h2>
+
+      <div class="field-row">
+        <label for="groupSelect">Group amino acids by</label>
+        <select id="groupSelect">
+          <option value="chemistry">Side-Chain Chemistry</option>
+          <option value="origin">Biological Origin</option>
+          <option value="backbone">Backbone Architecture</option>
+          <option value="hydropathy">Hydropathy (Water Affinity)</option>
+          <option value="charge">Charge at pH 7.4</option>
+          <option value="size">Molecular Mass</option>
+        </select>
+      </div>
+
+      <div class="field-row">
+        <span class="section-title" style="font-size:0.72rem; letter-spacing:0.08em;">3D Spatial Layout</span>
+        <div class="seg-group" role="group" aria-label="3D spatial layout">
+          <button type="button" class="seg-btn" data-layout="clusters" aria-pressed="true">Clusters</button>
+          <button type="button" class="seg-btn" data-layout="scatter" aria-pressed="false">3D Space</button>
+          <button type="button" class="seg-btn" data-layout="helix" aria-pressed="false">Helix</button>
+        </div>
+      </div>
+
+      <label class="check-row" for="highlightEarthCheck">
+        <input type="checkbox" id="highlightEarthCheck" />
+        <span>Spotlight Earth’s 22 in 500 space</span>
+      </label>
+
+      <label class="check-row" for="stageHCheck">
+        <input type="checkbox" id="stageHCheck" checked />
+        <span>Show hydrogens on 3D structures</span>
+      </label>
+    </section>
+
+    <section class="panel-section">
+      <h2 class="section-title">Property Groups <span id="activeGroupDesc" style="font-weight:400; text-transform:none; letter-spacing:0;"></span></h2>
+      <div class="legend-list" id="legendList" role="group" aria-label="Filter or isolate property group"></div>
+    </section>
+
+    <section class="panel-section">
+      <h2 class="section-title">Directory</h2>
+      <div class="field-row">
+        <label for="searchInput" class="visually-hidden">Search amino acids by name, code, or formula</label>
+        <input type="search" id="searchInput" placeholder="Search name, code (Trp, U), or formula…" autocomplete="off" />
+      </div>
+      <div class="aa-list-header">
+        <span id="listCount">Showing 22</span>
+        <button type="button" class="mini-btn" id="clearFilterBtn" hidden>Show all groups</button>
+      </div>
+      <ul class="aa-list" id="aaList"></ul>
+    </section>
+
+    <footer class="drawer-footer">
+      Science / Chemistry / Biochemistry · 20 canonical + Sec (U) &amp; Pyl (O) + 478 natural, PTM, meteoritic &amp; synthetic amino acids.
+    </footer>
+  </aside>
+
+  <aside class="inspector" id="inspectorPanel" aria-label="Selected amino acid 3D inspector">
+    <div class="insp-head">
+      <div>
+        <div class="insp-badges" id="inspBadges"></div>
+        <h2 id="inspName">Tryptophan</h2>
+        <div class="insp-sub" id="inspSub">Trp · W · C₁₁H₁₂N₂O₂</div>
+      </div>
+      <button type="button" class="icon-btn" id="closeInspBtn" aria-label="Close molecule inspector" title="Close inspector (Esc)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="6" y1="18" x2="18" y2="6"/></svg>
+      </button>
+    </div>
+
+    <div class="mol-canvas-box">
+      <canvas id="molCanvas" aria-label="Interactive 3D ball-and-stick molecular structure"></canvas>
+      <div class="mol-toolbar">
+        <button type="button" class="mini-btn" id="inspHBtn" aria-pressed="true">Hydrogens: On</button>
+        <button type="button" class="mini-btn" id="inspSpinBtn" aria-pressed="true">Spin: On</button>
+      </div>
+    </div>
+
+    <div class="cpk-key" id="cpkKey" aria-label="Element color legend"></div>
+
+    <div class="props-grid" id="inspProps"></div>
+
+    <p class="insp-note" id="inspNote"></p>
+
+    <div class="insp-actions">
+      <a class="icon-btn primary" id="editInBuilderBtn" href="#">Edit in Molecule Builder →</a>
+      <a class="icon-btn" id="foldInGeneticsBtn" href="#">Fold in Genetics &amp; Peptides →</a>
+      <a class="icon-btn" id="viewInPeriodicBtn" href="#">Elements in Periodic Table →</a>
+      <button type="button" class="icon-btn" id="focusInStageBtn">Focus in 3D Scene</button>
+    </div>
+  </aside>
+
+  <div id="liveAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

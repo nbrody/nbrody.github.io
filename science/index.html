@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Science — Interactive Matter Atlas &amp; Simulations</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #06080f;
+      --bg-glow: #0d152a;
+      --ink: #f2f5ff;
+      --muted: #b0b9d6;
+      --accent: #6ef3c4;
+      --accent-2: #8ab4ff;
+      --accent-3: #f39bd2;
+      --gold: #ffd166;
+      --card: rgba(16, 24, 46, 0.78);
+      --border: rgba(138, 180, 255, 0.28);
+      font-family: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(110, 243, 196, 0.14), transparent 70%),
+        radial-gradient(ellipse 65% 45% at 85% 20%, rgba(138, 180, 255, 0.12), transparent 65%),
+        linear-gradient(180deg, var(--bg-glow) 0%, var(--bg) 55%);
+      color: var(--ink);
+      line-height: 1.55;
+    }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    :where(a):focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+    .page {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 2rem 1.4rem 3.5rem;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.6rem;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .back-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      background: rgba(16, 24, 48, 0.8);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .back-pill:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+
+    .hero {
+      margin-bottom: 2rem;
+    }
+    .eyebrow {
+      display: inline-block;
+      padding: 0.22rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: rgba(110, 243, 196, 0.14);
+      border: 1px solid rgba(110, 243, 196, 0.45);
+      color: var(--accent);
+      margin-bottom: 0.65rem;
+    }
+    h1 {
+      margin: 0 0 0.55rem;
+      font-size: clamp(1.9rem, 4vw, 2.75rem);
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+    .hero p {
+      margin: 0;
+      max-width: 72ch;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    /* 7-Stage Connected Matter Atlas Strip */
+    .atlas-strip-wrap {
+      margin: 1.8rem 0 2.5rem;
+      padding: 1.15rem 1.25rem;
+      border-radius: 16px;
+      background: rgba(12, 18, 36, 0.85);
+      border: 1px solid rgba(110, 243, 196, 0.34);
+      box-shadow: 0 18px 44px rgba(2, 5, 16, 0.55);
+    }
+    .atlas-strip-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.9rem;
+    }
+    .atlas-strip-head h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      color: var(--accent);
+      letter-spacing: 0.02em;
+    }
+    .atlas-strip-head span {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .atlas-ladder {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0.6rem;
+    }
+    .atlas-step {
+      display: flex;
+      flex-direction: column;
+      gap: 0.22rem;
+      padding: 0.72rem 0.8rem;
+      border-radius: 11px;
+      background: rgba(20, 30, 58, 0.78);
+      border: 1px solid rgba(138, 180, 255, 0.28);
+      color: var(--ink);
+      text-decoration: none;
+      transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+    }
+    .atlas-step:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+      background: rgba(24, 42, 64, 0.9);
+      text-decoration: none;
+    }
+    .atlas-step__num {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--gold);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .atlas-step__title {
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    .atlas-step__scale {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    /* Categorized Sections */
+    .discipline {
+      margin-top: 2.3rem;
+    }
+    .discipline-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(138, 180, 255, 0.22);
+      padding-bottom: 0.45rem;
+      margin: 0 0 1rem;
+      font-size: 1.25rem;
+    }
+    .discipline-title span {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+      gap: 0.95rem;
+    }
+    .lab-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      padding: 1.05rem 1.1rem;
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      text-decoration: none;
+      transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+    }
+    .lab-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+      box-shadow: 0 12px 30px rgba(4, 10, 28, 0.65);
+      text-decoration: none;
+    }
+    .lab-card h3 {
+      margin: 0;
+      font-size: 1.04rem;
+      color: var(--ink);
+    }
+    .lab-card p {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+      flex: 1;
+    }
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      margin-top: 0.35rem;
+    }
+    .tag {
+      display: inline-block;
+      padding: 0.16rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.71rem;
+      font-weight: 600;
+      background: rgba(138, 180, 255, 0.14);
+      border: 1px solid rgba(138, 180, 255, 0.32);
+      color: var(--accent-2);
+    }
+    .tag.is-atlas {
+      background: rgba(110, 243, 196, 0.14);
+      border-color: rgba(110, 243, 196, 0.42);
+      color: var(--accent);
+    }
+    .tag.is-plan {
+      background: rgba(243, 155, 210, 0.14);
+      border-color: rgba(243, 155, 210, 0.42);
+      color: var(--accent-3);
+    }
+
+    footer {
+      margin-top: 3.2rem;
+      padding-top: 1.2rem;
+      border-top: 1px solid rgba(138, 180, 255, 0.18);
+      font-size: 0.82rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <nav aria-label="Site navigation">
+        <a href="../index.html" class="back-pill">← nbrody.github.io</a>
+      </nav>
+      <span>Interactive 3D Physics, Chemistry, Biology &amp; Neuroscience</span>
+    </header>
+
+    <main>
+      <section class="hero">
+        <span class="eyebrow">Science Observatory</span>
+        <h1>Interactive Science Atlas &amp; Labs</h1>
+        <p>
+          Explore reality from quarks and quantum wavefunctions up through atoms, crystals, molecules,
+          500 amino acids, DNA-to-peptide folding, emergent biosystems, and 3D neuroanatomy — every app runs natively in your browser with Three.js and KaTeX.
+        </p>
+      </section>
+
+      <section class="atlas-strip-wrap" aria-label="Connected 7-stage Matter Atlas">
+        <div class="atlas-strip-head">
+          <h2>Connected Matter Atlas (Click Any Scale to Jump &amp; Cross-Link)</h2>
+          <span class="tex-inline">$10^{-18}\;\mathrm{m} \longrightarrow \text{Life \&amp; Crystals}$</span>
+        </div>
+        <nav class="atlas-ladder" aria-label="Matter scale progression">
+          <a class="atlas-step" href="physics/particlePhysics/index.html">
+            <span class="atlas-step__num">Stage 1</span>
+            <span class="atlas-step__title">Particle Physics</span>
+            <span class="atlas-step__scale tex-inline">$10^{-18}\;\mathrm{m}$ · Quarks &amp; Nuclei</span>
+          </a>
+          <a class="atlas-step" href="physics/quantumMechanics/index.html">
+            <span class="atlas-step__num">Stage 2</span>
+            <span class="atlas-step__title">Quantum Orbitals</span>
+            <span class="atlas-step__scale tex-inline">$|\psi_{n,\ell,m}|^2$ &amp; MOs</span>
+          </a>
+          <a class="atlas-step" href="chemistry/periodicTable/index.html">
+            <span class="atlas-step__num">Stage 3</span>
+            <span class="atlas-step__title">Periodic Table</span>
+            <span class="atlas-step__scale">118 Elements &amp; Trends</span>
+          </a>
+          <a class="atlas-step" href="chemistry/moleculeBuilder/index.html">
+            <span class="atlas-step__num">Stage 4</span>
+            <span class="atlas-step__title">Molecule Builder</span>
+            <span class="atlas-step__scale">3D Bonds &amp; Nucleobases</span>
+          </a>
+          <a class="atlas-step" href="chemistry/biochemistry/aminoAcids/index.html">
+            <span class="atlas-step__num">Stage 5</span>
+            <span class="atlas-step__title">Amino Acids</span>
+            <span class="atlas-step__scale">22 Earth / 500 Space</span>
+          </a>
+          <a class="atlas-step" href="biology/genetics/index.html">
+            <span class="atlas-step__num">Stage 6</span>
+            <span class="atlas-step__title">Genetics &amp; Folding</span>
+            <span class="atlas-step__scale">DNA → 3D Peptides</span>
+          </a>
+          <a class="atlas-step" href="chemistry/physicalChemistry/iceLab/index.html">
+            <span class="atlas-step__num">Stage 7</span>
+            <span class="atlas-step__title">Ice Lab</span>
+            <span class="atlas-step__scale">Snow &amp; Ice I–XVIII</span>
+          </a>
+        </nav>
+      </section>
+
+      <!-- PHYSICS -->
+      <section class="discipline" aria-labelledby="phys-heading">
+        <h2 class="discipline-title" id="phys-heading">
+          Physics
+          <a href="physics/index.html">Open Physics Sub-Index →</a>
+        </h2>
+        <div class="cards-grid">
+          <a class="lab-card" href="physics/particlePhysics/index.html">
+            <h3>Particle Physics, QCD &amp; Nuclear Atlas</h3>
+            <p>17 physically grounded quantum-field glyphs (photon E/B waves, coiled QCD gluons, spin-0 Mexican-hat Higgs), Quark Confinement Forge, Atom Forge, and Segrè ~900 nuclides.</p>
+            <div class="tag-row"><span class="tag is-atlas">Matter Atlas · Stage 1</span><span class="tag">3D · QCD</span></div>
+          </a>
+
+          <a class="lab-card" href="physics/quantumMechanics/index.html">
+            <h3>Quantum Orbitals &amp; Bonding Lab</h3>
+            <p class="tex-inline">Hydrogenic $|\psi_{n,\ell,m}|^2$ probability clouds with octant node cutaways, $sp/sp^2/sp^3$ hybridization, LCAO molecular orbitals, and optical photon spectra.</p>
+            <div class="tag-row"><span class="tag is-atlas">Matter Atlas · Stage 2</span><span class="tag">3D · Wavefunctions</span></div>
+          </a>
+
+          <a class="lab-card" href="physics/bigBang/index.html">
+            <h3>Big Bang &amp; Cosmic Web</h3>
+            <p>Expand space-time from a hot primordial state and watch 3D N-body particle-mesh gravity collapse matter into filaments and clusters with bloom glow.</p>
+            <div class="tag-row"><span class="tag">3D Cosmology</span><span class="tag">N-Body</span></div>
+          </a>
+
+          <a class="lab-card" href="physics/navierStokes/index.html">
+            <h3>Navier–Stokes Fluid Solver</h3>
+            <p>Real-time incompressible fluid simulator based on Stam’s stable fluids. Inject velocity and dye interactively to explore vorticity.</p>
+            <div class="tag-row"><span class="tag">Fluid Dynamics</span></div>
+          </a>
+
+          <a class="lab-card" href="physics/waveEquation/index.html">
+            <h3>Wave Equation Lab</h3>
+            <p>2D hyperbolic wave solver with adjustable wave speed, damping, absorbing/periodic walls, and an interactive double-slit diffraction barrier.</p>
+            <div class="tag-row"><span class="tag">Wave PDE</span></div>
+          </a>
+        </div>
+      </section>
+
+      <!-- CHEMISTRY -->
+      <section class="discipline" aria-labelledby="chem-heading">
+        <h2 class="discipline-title" id="chem-heading">
+          Chemistry
+          <span>Elements → Crystals → Biomolecules</span>
+        </h2>
+        <div class="cards-grid">
+          <a class="lab-card" href="chemistry/periodicTable/index.html">
+            <h3>3D Periodic Table</h3>
+            <p>All 118 IUPAC elements in 3D spiral, classic, and cosmic-origin layouts with live Bohr shells, spectral lines, periodic trends, and direct Element Forge integration.</p>
+            <div class="tag-row"><span class="tag is-atlas">Matter Atlas · Stage 3</span><span class="tag">118 Elements</span></div>
+          </a>
+
+          <a class="lab-card" href="chemistry/moleculeBuilder/index.html">
+            <h3>3D Molecule Builder</h3>
+            <p>Build, stamp functional groups, relax 3D covalent geometry, inspect partial charges/dipoles, load nucleobases &amp; pharmaceuticals, and auto-detect amino acids.</p>
+            <div class="tag-row"><span class="tag is-atlas">Matter Atlas · Stage 4</span><span class="tag">3D Chemistry</span></div>
+          </a>
+
+          <a class="lab-card" href="chemistry/biochemistry/aminoAcids/index.html">
+            <h3>500 Amino Acids Atlas</h3>
+            <p>Inspect Earth’s 20+2 genetically encoded monomers alongside 478 non-proteinogenic, D-isomer, PTM, meteoritic, and synthetic amino acids in 3D.</p>
+            <div class="tag-row"><span class="tag is-atlas">Matter Atlas · Stage 5</span><span class="tag">500 Structures</span></div>
+          </a>
+
+          <a class="lab-card" href="chemistry/physicalChemistry/iceLab/index.html">
+            <h3>Ice Lab: Snowflakes, Cubes &amp; Ice I–XVIII</h3>
+            <p class="tex-inline">Grow 6-fold Nakaya snowflakes, compare clear vs. cloudy ice-cube buoyancy, explore 16 atomic crystal polymorphs (through superionic $\mathrm{XVIII}$), and click the $(T,P)$ phase map.</p>
+            <div class="tag-row"><span class="tag is-atlas">Matter Atlas · Stage 7</span><span class="tag">Crystallography</span></div>
+          </a>
+        </div>
+      </section>
+
+      <!-- BIOLOGY -->
+      <section class="discipline" aria-labelledby="bio-heading">
+        <h2 class="discipline-title" id="bio-heading">
+          Biology &amp; Complex Systems
+          <span>DNA → Folding → Ecosystems</span>
+        </h2>
+        <div class="cards-grid">
+          <a class="lab-card" href="biology/genetics/index.html">
+            <h3>Genetics, Codons &amp; 3D Peptide Folding</h3>
+            <p>3D B-DNA double helix, clickable 64-codon wheel (with Amber/Opal expansion into all 500 amino acids), Ramachandran folding physics, and Sickle-Cell mutation lab.</p>
+            <div class="tag-row"><span class="tag is-atlas">Matter Atlas · Stage 6</span><span class="tag">Central Dogma</span></div>
+          </a>
+
+          <a class="lab-card" href="biology/biosims/index.html">
+            <h3>BioSims — Artificial Life</h3>
+            <p>Classic emergent dynamical systems: Craig Reynolds Boids flocking, Conway’s Game of Life, and Ant Colony pheromone stigmergy.</p>
+            <div class="tag-row"><span class="tag">Artificial Life</span></div>
+          </a>
+
+          <a class="lab-card" href="biology/cellBiology/VIRTUAL_CELL_PLAN.md">
+            <h3>Virtual Cell Architecture Plan</h3>
+            <p>Blueprint bridging all existing apps through Biomolecules, Membranes, Molecular Machines, and Metabolic Networks up to a decomposable 3D Virtual Cell.</p>
+            <div class="tag-row"><span class="tag is-plan">Roadmap · Stages 7–11</span></div>
+          </a>
+        </div>
+      </section>
+
+      <!-- PSYCHOLOGY & NEUROSCIENCE -->
+      <section class="discipline" aria-labelledby="psych-heading">
+        <h2 class="discipline-title" id="psych-heading">
+          Psychology &amp; Neuroscience
+          <span>3D Neuroanatomy</span>
+        </h2>
+        <div class="cards-grid">
+          <a class="lab-card" href="psychology/index.html">
+            <h3>3D Brain Explorer</h3>
+            <p>Interactive 3D anatomical atlas of human cortex, cerebellum, and brainstem structures derived from Z-Anatomy and BodyParts3D.</p>
+            <div class="tag-row"><span class="tag">3D Anatomy</span><span class="tag">Neuroscience</span></div>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>nbrody.github.io / science</span>
+      <span>Built with Three.js, KaTeX &amp; zero-dependency ES engines.</span>
+    </footer>
+  </div>
+
+  <script type="module">
+    import katex from 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.mjs';
+    document.querySelectorAll('.tex-inline').forEach((el) => {
+      el.innerHTML = el.innerHTML.replace(/\$([^$]+)\$/g, (_, tex) =>
+        katex.renderToString(tex, { throwOnError: false, strict: 'ignore' })
+      );
+    });
+  </script>
+</body>
+</html>

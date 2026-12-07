@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Periodic Table &amp; Quantum Orbitals — 118 Elements</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "katex": "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="brand-group">
+      <nav aria-label="Breadcrumb">
+        <a href="../../index.html" class="back-link">← Science</a>
+      </nav>
+      <div class="title-wrap">
+        <h1>Periodic Table</h1>
+        <span class="title-sub" id="tableSubtitle">118 Elements · Atomic &amp; Quantum Atlas</span>
+      </div>
+      <div id="atlasNav"></div>
+    </div>
+
+    <div class="scope-tabs" role="group" aria-label="Periodic table 3D layout">
+      <button type="button" class="scope-btn" data-layout="table" aria-pressed="true">Standard Table</button>
+      <button type="button" class="scope-btn" data-layout="spiral" aria-pressed="false">3D Spiral</button>
+      <button type="button" class="scope-btn" data-layout="cylinder" aria-pressed="false">3D Cylinder</button>
+      <button type="button" class="scope-btn" data-layout="scatter" aria-pressed="false">3D Space</button>
+      <button type="button" class="scope-btn" data-layout="origin" aria-pressed="false">Cosmic Origin</button>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" class="icon-btn" id="drawerToggle" aria-expanded="true" aria-controls="ptDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        <span>Explore</span>
+      </button>
+      <button type="button" class="icon-btn" id="orbitToggle" aria-pressed="false" title="Toggle auto-orbit (Space)">Orbit</button>
+      <button type="button" class="icon-btn" id="resetCamBtn" title="Reset camera (R)">Reset</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <canvas id="stage" aria-label="Interactive 3D Periodic Table of all 118 elements"></canvas>
+    <div class="label-layer" id="labelLayer" aria-hidden="true"></div>
+    <div class="hover-tip" id="hoverTip" role="status" hidden></div>
+
+    <div class="view-hint">
+      Click any element to inspect Bohr shells, 3D quantum orbitals &amp; spectra · Drag to orbit · <kbd>R</kbd> reset
+    </div>
+  </main>
+
+  <aside class="drawer" id="ptDrawer" aria-label="Periodic table filters, temperature phase, and builder palette">
+    <section class="panel-section">
+      <h2 class="section-title">Color &amp; 3D Height</h2>
+      <div class="field-row">
+        <label for="colorModeSelect">Color elements by</label>
+        <select id="colorModeSelect">
+          <option value="category">Element Family</option>
+          <option value="origin">Cosmic Origin (Nucleosynthesis)</option>
+          <option value="block">Electron Orbital Block (s / p / d / f)</option>
+          <option value="phase">Phase at Temperature T</option>
+          <option value="life">Life &amp; Amino Acids (Earth 22 / 500)</option>
+          <option value="en">Electronegativity Heatmap</option>
+          <option value="crystal">Crystal Lattice</option>
+        </select>
+      </div>
+      <div class="field-row">
+        <label for="heightPropSelect">3D tile elevation (Table / Cylinder)</label>
+        <select id="heightPropSelect">
+          <option value="en">Electronegativity (Pauling)</option>
+          <option value="ie">First Ionization Energy (eV)</option>
+          <option value="radius">Covalent Radius (Å)</option>
+          <option value="mass">Atomic Mass (Da)</option>
+          <option value="mp">Melting Point (K)</option>
+          <option value="density">Density (g/cm³)</option>
+          <option value="flat">Flat (Uniform Height)</option>
+        </select>
+      </div>
+      <div class="temp-box">
+        <label for="tempSlider" style="display:flex; justify-content:space-between; font-size:0.8rem; color:var(--muted);">
+          <span>Temperature</span>
+          <strong id="tempReadout" style="color:var(--accent);">298 K (25 °C)</strong>
+        </label>
+        <input type="range" id="tempSlider" min="0" max="6000" step="10" value="298" />
+        <div class="temp-presets">
+          <button type="button" class="mini-chip" data-temp="4">4 K</button>
+          <button type="button" class="mini-chip" data-temp="77">77 K</button>
+          <button type="button" class="mini-chip" data-temp="298">298 K</button>
+          <button type="button" class="mini-chip" data-temp="1500">1500 K</button>
+          <button type="button" class="mini-chip" data-temp="5778">5778 K</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <h2 class="section-title">Groups</h2>
+      <div class="legend-list" id="legendList"></div>
+    </section>
+
+    <section class="panel-section">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 class="section-title">Builder Palette</h2>
+        <span style="font-size:0.72rem; color:var(--muted);">Synced with Molecule Builder</span>
+      </div>
+      <div class="palette-tray" id="paletteTray"></div>
+      <a class="icon-btn primary" id="openBuilderLink" href="#" style="justify-content:center; margin-top:0.2rem;">Build Molecules with Palette →</a>
+    </section>
+
+    <section class="panel-section">
+      <h2 class="section-title">Element Directory</h2>
+      <div class="field-row">
+        <label for="searchInput" class="visually-hidden">Search elements by name, symbol, or atomic number</label>
+        <input type="search" id="searchInput" placeholder="Search Carbon, Se, 79…" autocomplete="off" />
+      </div>
+      <ul class="elem-list" id="elemList"></ul>
+    </section>
+
+    <footer class="drawer-footer">
+      Chemistry / Periodic Table · Forge elements in Particle Physics or assemble molecules from your palette.
+    </footer>
+  </aside>
+
+  <aside class="inspector" id="inspPanel" aria-label="Selected element quantum inspector">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem;">
+      <div>
+        <div class="badge-row" id="inspBadges"></div>
+        <h2 id="inspName" style="margin:0.25rem 0 0; font-size:1.2rem;">Carbon</h2>
+        <div id="inspSub" style="font-size:0.81rem; color:var(--muted);"></div>
+      </div>
+      <button type="button" class="icon-btn" id="closeInspBtn" aria-label="Close inspector">✕</button>
+    </div>
+
+    <div class="atom-canvas-box">
+      <canvas id="atomCanvas" aria-label="3D Bohr shells and quantum orbital wavefunction viewer"></canvas>
+      <div class="atom-mode-bar">
+        <div style="display:flex; gap:0.25rem;">
+          <button type="button" class="mini-chip" id="atomViewBohr" aria-pressed="true">Bohr Shells</button>
+          <button type="button" class="mini-chip" id="atomViewOrbital" aria-pressed="false">3D Orbital</button>
+        </div>
+        <div style="display:flex; gap:0.2rem;" id="orbitalPicker" hidden>
+          <button type="button" class="mini-chip" data-orb="1s" aria-pressed="false"></button>
+          <button type="button" class="mini-chip" data-orb="2pz" aria-pressed="true"></button>
+          <button type="button" class="mini-chip" data-orb="3dz2" aria-pressed="false"></button>
+          <button type="button" class="mini-chip" data-orb="3dx2y2" aria-pressed="false"></button>
+          <button type="button" class="mini-chip" data-orb="4fz3" aria-pressed="false"></button>
+        </div>
+      </div>
+      <div class="atom-overlay-meta">
+        <span id="inspConfig"></span>
+        <span id="inspShells"></span>
+      </div>
+    </div>
+
+    <div class="spec-box">
+      <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:var(--muted);">
+        <span>Optical Emission Spectrum</span>
+        <span id="specLinesLabel"></span>
+      </div>
+      <canvas id="specCanvas" width="320" height="36" aria-label="Visible optical emission spectral lines"></canvas>
+    </div>
+
+    <div class="props-grid" id="inspProps"></div>
+
+    <div class="panel-section" style="padding-bottom:0.45rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 class="section-title">Compare &amp; Bond Predictor</h3>
+        <button type="button" class="mini-chip" id="pinCompareBtn">Pin as A</button>
+      </div>
+      <div class="field-row">
+        <label for="compareSelect" class="visually-hidden">Compare with element</label>
+        <select id="compareSelect"><option value="">Select second element to compare…</option></select>
+      </div>
+      <div class="compare-box" id="compareBox" hidden></div>
+    </div>
+
+    <div class="panel-section" style="padding-bottom:0.45rem;" id="isotopesSection">
+      <h3 class="section-title">Notable Isotopes</h3>
+      <div class="legend-list" id="isotopesList"></div>
+    </div>
+
+    <p class="insp-note" id="inspNote"></p>
+
+    <div class="action-stack" id="inspActions"></div>
+  </aside>
+
+  <div id="liveAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

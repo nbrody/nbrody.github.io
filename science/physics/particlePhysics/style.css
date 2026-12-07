@@ -1,0 +1,183 @@
+@import "../../shared/theme.css";
+
+.mol-label, .cluster-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  padding: 0.16rem 0.48rem;
+  border-radius: 7px;
+  background: rgba(8, 12, 24, 0.84);
+  border: 1px solid rgba(138, 180, 255, 0.36);
+  color: var(--ink);
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.mol-label:hover { border-color: var(--accent); }
+.mol-label.is-selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(16, 40, 44, 0.94);
+}
+
+.cluster-label {
+  border-radius: 999px;
+  font-size: 0.71rem;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+}
+
+.counter-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 10px;
+  background: rgba(8, 13, 28, 0.7);
+  border: 1px solid rgba(138, 180, 255, 0.22);
+}
+.counter-label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.82rem;
+}
+.counter-label strong { color: var(--ink); }
+.counter-label span { font-size: 0.72rem; color: var(--muted); }
+.counter-ctrls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+.step-btn {
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  border-radius: 7px;
+  border: 1px solid rgba(138, 180, 255, 0.4);
+  background: rgba(20, 30, 56, 0.82);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.step-btn:hover { border-color: var(--accent); color: var(--accent); }
+.step-val {
+  min-width: 2.2rem;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.mini-chip {
+  min-block-size: 28px;
+  padding: 0.2rem 0.5rem;
+  border-radius: 8px;
+  border: 1px solid rgba(138, 180, 255, 0.34);
+  background: rgba(10, 16, 32, 0.82);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.76rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+.mini-chip:hover { border-color: var(--accent); color: var(--accent); }
+.mini-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: rgba(110, 243, 196, 0.16);
+  color: var(--accent);
+}
+
+.hadron-scroll {
+  max-height: 180px;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+
+.quark-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+.q-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.14rem 0.46rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(12, 18, 36, 0.85);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.insp-canvas-box {
+  position: relative;
+  height: 195px;
+  border-radius: 12px;
+  border: 1px solid rgba(138, 180, 255, 0.3);
+  background: radial-gradient(circle at 50% 45%, #16213d 0%, #070b16 80%);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+#particleCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.canvas-overlay-bar {
+  position: absolute;
+  bottom: 0.45rem;
+  left: 0.45rem;
+  right: 0.45rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.35rem;
+  pointer-events: none;
+}
+.canvas-overlay-bar > * { pointer-events: auto; }
+
+.eq-box {
+  padding: 0.5rem 0.62rem;
+  border-radius: 9px;
+  background: rgba(7, 11, 22, 0.74);
+  border: 1px solid rgba(138, 180, 255, 0.24);
+  font-size: 0.8rem;
+  color: var(--ink);
+  overflow-x: auto;
+}
+.eq-box .eq-meta {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-top: 0.2rem;
+}
+
+.action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: auto;
+}
+.action-stack .icon-btn {
+  justify-content: center;
+  width: 100%;
+}
+
+.insp-note {
+  margin: 0;
+  font-size: 0.83rem;
+  color: var(--muted);
+  line-height: 1.5;
+}

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Genetics, Codons &amp; 3D Peptide Folding — Science</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "katex": "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="brand-group">
+      <nav aria-label="Breadcrumb">
+        <a href="../../index.html" class="back-link">← Science</a>
+      </nav>
+      <div class="title-wrap">
+        <h1>Genetics &amp; Folding</h1>
+        <span class="title-sub" id="modeSubtitle">DNA Double Helix → Peptide Chain</span>
+      </div>
+      <div id="atlasNav"></div>
+    </div>
+
+    <div class="scope-tabs" role="group" aria-label="Genetics & folding view mode">
+      <button type="button" class="scope-btn" data-mode="dna" aria-pressed="true">DNA Helix</button>
+      <button type="button" class="scope-btn" data-mode="codon" aria-pressed="false">Codon Wheel</button>
+      <button type="button" class="scope-btn" data-mode="fold" aria-pressed="false">Peptide Fold</button>
+      <button type="button" class="scope-btn" data-mode="mutation" aria-pressed="false">Mutation Lab</button>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" class="icon-btn" id="drawerToggle" aria-expanded="true" aria-controls="ctrlDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        <span>Controls</span>
+      </button>
+      <button type="button" class="icon-btn" id="orbitToggle" aria-pressed="true" title="Toggle auto-orbit (Space)">Orbit</button>
+      <button type="button" class="icon-btn" id="resetCamBtn" title="Reset camera (R)">Reset</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <canvas id="stage" aria-label="Interactive 3D DNA double helix, mRNA codon translation, folded peptide backbone, and mutation overlay"></canvas>
+    <div class="label-layer" id="labelLayer"></div>
+    <div class="hover-tip" id="hoverTip" role="status" hidden></div>
+
+    <div class="view-hint">
+      Drag to orbit · Scroll to zoom · Click base/residue · <kbd>1</kbd> DNA · <kbd>2</kbd> Codons · <kbd>3</kbd> Fold · <kbd>4</kbd> Mutation · <kbd>Space</kbd> orbit
+    </div>
+  </main>
+
+  <aside class="drawer" id="ctrlDrawer" aria-label="Genetics and peptide folding controls">
+    <section class="panel-section">
+      <h2 class="section-title">Gene &amp; Peptide Preset</h2>
+      <div class="field-row">
+        <label for="presetSelect">Load curated sequence</label>
+        <select id="presetSelect"></select>
+      </div>
+      <div class="field-row">
+        <label for="dnaInput">Coding DNA ($5' \to 3'$)</label>
+        <textarea id="dnaInput" class="dna-textarea" spellcheck="false" autocomplete="off"></textarea>
+      </div>
+      <div style="display:flex; gap:0.3rem;">
+        <button type="button" class="mini-chip" data-addbase="A" style="flex:1;">+A</button>
+        <button type="button" class="mini-chip" data-addbase="T" style="flex:1;">+T</button>
+        <button type="button" class="mini-chip" data-addbase="C" style="flex:1;">+C</button>
+        <button type="button" class="mini-chip" data-addbase="G" style="flex:1;">+G</button>
+        <button type="button" class="mini-chip" id="resetWtBtn">Reset WT</button>
+      </div>
+      <div class="codon-strip" id="codonStrip" aria-label="Translated codons"></div>
+    </section>
+
+    <section class="panel-section">
+      <h2 class="section-title">Expanded Genetic Code (500-AA Bridge)</h2>
+      <div class="field-row">
+        <label for="amberSelect">UAG (Amber Codon) Assignment</label>
+        <select id="amberSelect"></select>
+      </div>
+      <div class="field-row">
+        <label for="opalSelect">UGA (Opal Codon) Assignment</label>
+        <select id="opalSelect"></select>
+      </div>
+      <div class="field-row">
+        <label for="aaAppendSelect">Append Any of 500 Amino Acids Directly</label>
+        <div style="display:flex; gap:0.35rem;">
+          <select id="aaAppendSelect" style="flex:1; min-width:0;"></select>
+          <button type="button" class="icon-btn primary" id="appendAaBtn">+ Add</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <h2 class="section-title">3D Peptide Folding &amp; Dihedrals</h2>
+      <div class="chip-grid" id="motifButtons"></div>
+      <div style="display:flex; gap:0.4rem;">
+        <button type="button" class="icon-btn primary" id="foldToggleBtn" aria-pressed="false" style="flex:1; justify-content:center;">▶ Run Folding Physics</button>
+        <button type="button" class="icon-btn" id="stepFoldBtn">Step ×10</button>
+      </div>
+      <div class="field-row">
+        <label for="colorModeSelect">Color Residues By</label>
+        <select id="colorModeSelect">
+          <option value="hydropathy">Hydropathy (Amber Hydrophobic ↔ Blue Polar)</option>
+          <option value="charge">Net Charge (+ Blue / − Rose)</option>
+          <option value="origin">Canonical (20) vs Rare/500-AA (Gold/Magenta)</option>
+        </select>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Selected Residue $\phi$</span><strong id="phiVal">-57°</strong></div>
+        <label for="phiSlider" class="visually-hidden">Backbone phi torsion angle</label>
+        <input id="phiSlider" type="range" min="-180" max="180" step="1" value="-57" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Selected Residue $\psi$</span><strong id="psiVal">-47°</strong></div>
+        <label for="psiSlider" class="visually-hidden">Backbone psi torsion angle</label>
+        <input id="psiSlider" type="range" min="-180" max="180" step="1" value="-47" />
+      </div>
+    </section>
+
+    <section class="panel-section" id="mutationControls" hidden>
+      <h2 class="section-title">Mutation Analysis Controls</h2>
+      <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+        <button type="button" class="icon-btn primary" id="sickleMutBtn" style="flex:1; justify-content:center;">Apply Sickle-Cell E6V (GAG→GTG)</button>
+        <button type="button" class="icon-btn" id="pointMutBtn">Point Mutate Active Codon</button>
+      </div>
+    </section>
+
+    <footer class="drawer-footer">
+      Science / Biology / Genetics · Central Dogma (DNA → mRNA → 500-AA Folding) synced across the Matter Atlas.
+    </footer>
+  </aside>
+
+  <aside class="inspector" id="inspectorPanel" aria-label="Sequence and peptide structure inspector">
+    <div class="insp-head">
+      <div>
+        <div class="insp-badges" id="inspBadges"></div>
+        <h2 id="inspTitle">Trp-Cage Mini-Protein</h2>
+        <div class="insp-sub" id="inspSub">20 residues · 60 nt</div>
+      </div>
+      <button type="button" class="icon-btn" id="closeInspBtn" aria-label="Close genetics inspector" title="Close inspector (Esc)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="6" y1="18" x2="18" y2="6"/></svg>
+      </button>
+    </div>
+
+    <div class="plot-box">
+      <canvas id="bioPlotCanvas" aria-label="Interactive Ramachandran plot or 64-codon genetic code wheel"></canvas>
+      <div class="mol-canvas-tag" id="plotTag">Ramachandran (φ, ψ) Map</div>
+    </div>
+
+    <div class="eq-box" id="inspEqBox"></div>
+
+    <div class="props-grid" id="inspProps"></div>
+
+    <p class="insp-note" id="inspNote"></p>
+
+    <div class="insp-actions" id="inspActions"></div>
+  </aside>
+
+  <div id="liveAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

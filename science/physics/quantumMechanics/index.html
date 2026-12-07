@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quantum Orbitals &amp; Molecular Bonding Lab — Science</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "katex": "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="brand-group">
+      <nav aria-label="Breadcrumb">
+        <a href="../../index.html" class="back-link">← Science</a>
+      </nav>
+      <div class="title-wrap">
+        <h1>Quantum Orbitals</h1>
+        <span class="title-sub" id="modeSubtitle">Wavefunctions $|\psi_{n,\ell,m}|^2$</span>
+      </div>
+      <div id="atlasNav"></div>
+    </div>
+
+    <div class="scope-tabs" role="group" aria-label="Quantum simulation mode">
+      <button type="button" class="scope-btn" data-mode="orbital" aria-pressed="true">Atomic Orbitals</button>
+      <button type="button" class="scope-btn" data-mode="hybrid" aria-pressed="false">Hybridization</button>
+      <button type="button" class="scope-btn" data-mode="mo" aria-pressed="false">Molecular Orbitals</button>
+      <button type="button" class="scope-btn" data-mode="spectra" aria-pressed="false">Photon Spectra</button>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" class="icon-btn" id="drawerToggle" aria-expanded="true" aria-controls="ctrlDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        <span>Controls</span>
+      </button>
+      <button type="button" class="icon-btn" id="orbitToggle" aria-pressed="true" title="Toggle auto-orbit (Space)">Orbit</button>
+      <button type="button" class="icon-btn" id="resetCamBtn" title="Reset camera (R)">Reset</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <canvas id="stage" aria-label="Interactive 3D quantum probability cloud, orbital hybridization, molecular orbitals, and optical photon emission"></canvas>
+    <div class="label-layer" id="labelLayer" aria-hidden="true"></div>
+
+    <div class="view-hint">
+      Drag to orbit · Scroll to zoom · <kbd>1</kbd> Orbitals · <kbd>2</kbd> Hybridization · <kbd>3</kbd> Molecular Orbitals · <kbd>4</kbd> Photon Spectra · <kbd>Space</kbd> orbit
+    </div>
+  </main>
+
+  <aside class="drawer" id="ctrlDrawer" aria-label="Quantum controls">
+    <section class="panel-section">
+      <h2 class="section-title">Element Context (1–118)</h2>
+      <div class="field-row">
+        <label for="elemSelect">Atomic Species (Slater $Z_{\mathrm{eff}}$ &amp; Spectra)</label>
+        <select id="elemSelect"></select>
+      </div>
+      <div class="phase-legend">
+        <span><i class="phase-dot" style="background:#6ef3c4;"></i>Phase $\psi &gt; 0$</span>
+        <span><i class="phase-dot" style="background:#ff6b8b;"></i>Phase $\psi &lt; 0$</span>
+      </div>
+    </section>
+
+    <!-- Mode 1: Atomic Orbitals -->
+    <section class="panel-section" id="orbitalControls">
+      <h2 class="section-title">Quantum Numbers $(n, \ell, m)$</h2>
+      <div class="field-row">
+        <label for="nSlider">Principal Quantum Number ($n$)</label>
+        <div class="slider-row">
+          <div class="slider-head"><span>Shell $n$</span><strong id="nVal">2</strong></div>
+          <input id="nSlider" type="range" min="1" max="5" step="1" value="2" />
+        </div>
+      </div>
+      <div class="field-row">
+        <label for="lSelect">Azimuthal Subshell ($\ell$)</label>
+        <select id="lSelect"></select>
+      </div>
+      <div class="field-row">
+        <label>Magnetic Orientation ($m$)</label>
+        <div class="chip-grid" id="mButtons"></div>
+      </div>
+      <button type="button" class="toggle-chip" id="cutawayBtn" aria-pressed="false">
+        <span>Octant Cutaway (Expose Inner Nodes)</span>
+        <span id="cutawayTag">Off</span>
+      </button>
+      <button type="button" class="toggle-chip" id="nodesBtn" aria-pressed="true">
+        <span>Show Nodal Spheres / Planes</span>
+        <span id="nodesTag">On</span>
+      </button>
+    </section>
+
+    <!-- Mode 2: Hybridization -->
+    <section class="panel-section" id="hybridControls" hidden>
+      <h2 class="section-title">Valence Orbital Mixing</h2>
+      <p style="margin:0; font-size:0.79rem; color:var(--muted);">Linear combinations of valence $s, p, d$ states generating directed covalent bonding geometries.</p>
+      <div class="chip-grid" id="hybridButtons"></div>
+      <button type="button" class="toggle-chip" id="hybridAxesBtn" aria-pressed="true">
+        <span>Show Bond Axis Vectors</span>
+        <span id="hybridAxesTag">On</span>
+      </button>
+    </section>
+
+    <!-- Mode 3: Molecular Orbitals -->
+    <section class="panel-section" id="moControls" hidden>
+      <h2 class="section-title">LCAO Molecular Orbitals</h2>
+      <div class="chip-grid" id="moButtons"></div>
+      <div class="slider-row" style="margin-top:0.25rem;">
+        <div class="slider-head"><span>Internuclear Distance ($R$)</span><strong id="bondDistVal">1.60 Å</strong></div>
+        <label for="bondDistSlider" class="visually-hidden">Internuclear Distance</label>
+        <input id="bondDistSlider" type="range" min="0.8" max="3.4" step="0.05" value="1.6" />
+      </div>
+    </section>
+
+    <!-- Mode 4: Photon Spectra -->
+    <section class="panel-section" id="spectraControls" hidden>
+      <h2 class="section-title">Electron Quantum Jump</h2>
+      <div class="slider-row">
+        <div class="slider-head"><span>Upper State ($n_2$)</span><strong id="nHiVal">3</strong></div>
+        <label for="nHiSlider" class="visually-hidden">Upper principal level</label>
+        <input id="nHiSlider" type="range" min="2" max="6" step="1" value="3" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Lower State ($n_1$)</span><strong id="nLoVal">2</strong></div>
+        <label for="nLoSlider" class="visually-hidden">Lower principal level</label>
+        <input id="nLoSlider" type="range" min="1" max="5" step="1" value="2" />
+      </div>
+      <button type="button" class="icon-btn primary" id="emitPhotonBtn" style="justify-content:center; margin-top:0.25rem;">Emit Photon ($n_2 \to n_1$)</button>
+    </section>
+
+    <footer class="drawer-footer">
+      Science / Physics / Quantum Mechanics · Exact Hydrogenic Wavefunctions, Hybridization &amp; LCAO Bonding.
+    </footer>
+  </aside>
+
+  <aside class="inspector" id="inspectorPanel" aria-label="Quantum wavefunction inspector">
+    <div class="insp-head">
+      <div>
+        <div class="insp-badges" id="inspBadges"></div>
+        <h2 id="inspTitle">Carbon Valence 2p</h2>
+        <div class="insp-sub" id="inspSub">C (Z=6)</div>
+      </div>
+      <button type="button" class="icon-btn" id="closeInspBtn" aria-label="Close quantum inspector" title="Close inspector (Esc)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="6" y1="18" x2="18" y2="6"/></svg>
+      </button>
+    </div>
+
+    <div class="plot-box">
+      <canvas id="plotCanvas" aria-label="Quantum radial distribution, molecular orbital diagram, or atomic spectrum plot"></canvas>
+      <div class="mol-canvas-tag" id="plotTag">Radial Density 4πr²|R|²</div>
+    </div>
+
+    <div class="eq-box" id="inspEqBox"></div>
+
+    <div class="props-grid" id="inspProps"></div>
+
+    <p class="insp-note" id="inspNote"></p>
+
+    <div class="insp-actions" id="inspActions"></div>
+  </aside>
+
+  <div id="liveAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

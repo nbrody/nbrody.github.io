@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Molecule Builder &amp; Peptide Workbench — Science</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "katex": "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="brand-group">
+      <nav aria-label="Breadcrumb">
+        <a href="../../index.html" class="back-link">← Science</a>
+      </nav>
+      <div class="title-wrap">
+        <h1>Molecule Builder</h1>
+        <span class="title-sub" id="builderSubtitle">3D Covalent &amp; Peptide Workbench</span>
+      </div>
+      <div id="atlasNav"></div>
+    </div>
+
+    <div class="scope-tabs" role="toolbar" focusgroup="toolbar wrap" aria-label="Molecule editing tool">
+      <button type="button" class="scope-btn" data-tool="add" aria-pressed="true">Add &amp; Bond</button>
+      <button type="button" class="scope-btn" data-tool="stamp" aria-pressed="false">Stamp Group</button>
+      <button type="button" class="scope-btn" data-tool="connect" aria-pressed="false">Connect</button>
+      <button type="button" class="scope-btn" data-tool="replace" aria-pressed="false">Transmute</button>
+      <button type="button" class="scope-btn" data-tool="measure" aria-pressed="false">Measure</button>
+      <button type="button" class="scope-btn" data-tool="delete" aria-pressed="false">Delete</button>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" class="icon-btn" id="drawerToggle" aria-expanded="true" aria-controls="buildDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        <span>Kit</span>
+      </button>
+      <button type="button" class="icon-btn" id="orbitToggle" aria-pressed="false" title="Toggle auto-orbit (Space)">Orbit</button>
+      <button type="button" class="icon-btn" id="resetCamBtn" title="Reset view (R)">Reset</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <canvas id="stage" aria-label="Interactive 3D molecular construction canvas"></canvas>
+    <div class="label-layer" id="labelLayer" aria-hidden="true"></div>
+    <div class="hover-tip" id="hoverTip" role="status" hidden></div>
+
+    <div class="view-hint" id="modeHint">
+      Click any atom to bond from your Element Palette · Drag to orbit · Scroll to zoom
+    </div>
+  </main>
+
+  <aside class="drawer" id="buildDrawer" aria-label="Element palette, functional groups, presets, and geometry tools">
+    <section class="panel-section">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 class="section-title">Element Palette</h2>
+        <a id="pickMoreLink" href="#" style="font-size:0.74rem;">+ Pick in Periodic Table</a>
+      </div>
+      <div class="palette-grid" id="paletteGrid" role="group" aria-label="Active element brush"></div>
+      <div class="field-row" style="margin-top:0.2rem;">
+        <span class="section-title" style="font-size:0.7rem;">Bond Order</span>
+        <div class="seg-group">
+          <button type="button" class="seg-btn" data-order="1" aria-pressed="true">Single (—)</button>
+          <button type="button" class="seg-btn" data-order="2" aria-pressed="false">Double (=)</button>
+          <button type="button" class="seg-btn" data-order="3" aria-pressed="false">Triple (≡)</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <h2 class="section-title">Functional Group Stamps (14)</h2>
+      <div class="palette-grid" id="stampGrid" role="group" aria-label="Functional group stamp brush"></div>
+    </section>
+
+    <section class="panel-section">
+      <h2 class="section-title">3D Render &amp; Geometry</h2>
+      <div class="field-row">
+        <label for="renderStyleSelect">Visual style</label>
+        <select id="renderStyleSelect">
+          <option value="ballStick">Ball &amp; Stick (CPK)</option>
+          <option value="vdw">Space-Filling (van der Waals)</option>
+          <option value="sticks">Licorice / Sticks</option>
+          <option value="charge">Electrostatic Charge Map (δ⁺ / δ⁻)</option>
+        </select>
+      </div>
+      <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.81rem; cursor:pointer;">
+        <input type="checkbox" id="dipoleToggle" />
+        <span>Show 3D Dipole Moment Vector</span>
+      </label>
+      <div class="tool-ribbon">
+        <button type="button" class="tool-btn" id="fillHBtn">Fill H</button>
+        <button type="button" class="tool-btn" id="stripHBtn">Strip H</button>
+        <button type="button" class="tool-btn" id="relaxBtn">Optimize 3D</button>
+        <button type="button" class="tool-btn" id="undoBtn">Undo</button>
+        <button type="button" class="tool-btn" id="clearBtn">Clear</button>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <h2 class="section-title">Presets &amp; Peptide Chaining</h2>
+      <div class="field-row">
+        <label for="presetSelect">Load preset molecule (24)</label>
+        <select id="presetSelect"></select>
+      </div>
+      <div class="field-row">
+        <label for="aaPresetSelect">Import or condense amino acid (500)</label>
+        <select id="aaPresetSelect"></select>
+      </div>
+      <div style="display:flex; gap:0.35rem;">
+        <button type="button" class="icon-btn" id="importAABtn" style="flex:1; justify-content:center;">Replace Canvas</button>
+        <button type="button" class="icon-btn primary" id="condenseAABtn" style="flex:1; justify-content:center;">+ Peptide Bond</button>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <h2 class="section-title">Save &amp; Export</h2>
+      <div style="display:flex; gap:0.35rem;">
+        <label for="saveNameInput" class="visually-hidden">Molecule name</label>
+        <input type="text" id="saveNameInput" placeholder="Custom molecule name…" />
+        <button type="button" class="icon-btn primary" id="saveMolBtn">Save</button>
+      </div>
+      <button type="button" class="icon-btn" id="copyXyzBtn" style="justify-content:center;">Copy XYZ Coordinates</button>
+      <ul class="saved-list" id="savedList"></ul>
+    </section>
+
+    <footer class="drawer-footer">
+      Chemistry / Molecule Builder · Assemble, functionalize, measure, or condense peptides.
+    </footer>
+  </aside>
+
+  <aside class="inspector" id="inspPanel" aria-label="Live physical-chemistry inspector">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem;">
+      <div>
+        <div class="badge-row" id="inspBadges"></div>
+        <h2 id="inspTitle" style="margin:0.25rem 0 0; font-size:1.2rem;">Glycine</h2>
+        <div id="inspFormula" style="font-size:0.88rem; color:var(--accent); font-weight:600;"></div>
+      </div>
+      <button type="button" class="icon-btn" id="closeInspBtn" aria-label="Close inspector">✕</button>
+    </div>
+
+    <div class="props-grid" id="inspProps"></div>
+
+    <div class="measure-box" id="measureBox" hidden></div>
+
+    <div id="aaMatchContainer"></div>
+
+    <div class="panel-section" style="padding-bottom:0.4rem;">
+      <h3 class="section-title">Element Composition</h3>
+      <div class="palette-grid" id="elemBreakdown"></div>
+    </div>
+
+    <div class="panel-section" style="padding-bottom:0.4rem;">
+      <h3 class="section-title">Valence Diagnostics</h3>
+      <div id="valenceDiag" style="font-size:0.8rem; color:var(--muted);"></div>
+    </div>
+
+    <div class="action-stack" id="inspActions"></div>
+  </aside>
+
+  <div id="liveAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ice Lab: Snowflakes, Ice Cubes &amp; Ice I–XVIII — Science</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "katex": "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="brand-group">
+      <nav aria-label="Breadcrumb">
+        <a href="../../../index.html" class="back-link">← Science</a>
+      </nav>
+      <div class="title-wrap">
+        <h1>Ice Lab</h1>
+        <span class="title-sub" id="modeSubtitle">Snowflakes, Ice Cubes &amp; Crystalline $\mathrm{H_2O}$</span>
+      </div>
+      <div id="atlasNav"></div>
+    </div>
+
+    <div class="scope-tabs" role="group" aria-label="Ice Lab study mode">
+      <button type="button" class="scope-btn" data-mode="snowflake" aria-pressed="true">Snowflakes</button>
+      <button type="button" class="scope-btn" data-mode="cube" aria-pressed="false">Ice Cube Lab</button>
+      <button type="button" class="scope-btn" data-mode="polymorphs" aria-pressed="false">Ice I–XVIII</button>
+      <button type="button" class="scope-btn" data-mode="phase" aria-pressed="false">Phase Diagram</button>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" class="icon-btn" id="drawerToggle" aria-expanded="true" aria-controls="ctrlDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        <span>Controls</span>
+      </button>
+      <button type="button" class="icon-btn" id="orbitToggle" aria-pressed="true" title="Toggle auto-orbit (Space)">Orbit</button>
+      <button type="button" class="icon-btn" id="resetCamBtn" title="Reset camera (R)">Reset</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <canvas id="stage" aria-label="Interactive 3D snowflake crystal growth, floating ice cube tank, and crystalline Ice I through XVIII lattices"></canvas>
+    <div class="label-layer" id="labelLayer"></div>
+    <div class="hover-tip" id="hoverTip" role="status" hidden></div>
+
+    <div class="view-hint">
+      Drag to orbit · Scroll to zoom · <kbd>1</kbd> Snowflakes · <kbd>2</kbd> Ice Cube Lab · <kbd>3</kbd> Ice I–XVIII · <kbd>4</kbd> Phase Diagram · <kbd>Space</kbd> orbit
+    </div>
+  </main>
+
+  <aside class="drawer" id="ctrlDrawer" aria-label="Ice Lab simulation controls">
+    <!-- Mode 1: Snowflakes -->
+    <section class="panel-section" id="snowControls">
+      <h2 class="section-title">Nakaya Snowflake Growth</h2>
+      <div class="slider-row">
+        <div class="slider-head"><span>Air Temperature ($T$)</span><strong id="snowTempVal">-15 °C</strong></div>
+        <label for="snowTempSlider" class="visually-hidden">Cloud air temperature in Celsius</label>
+        <input id="snowTempSlider" type="range" min="-40" max="-1" step="0.5" value="-15" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Supersaturation ($\sigma$)</span><strong id="snowSatVal">0.24 g/m³</strong></div>
+        <label for="snowSatSlider" class="visually-hidden">Water vapor supersaturation</label>
+        <input id="snowSatSlider" type="range" min="0.02" max="0.32" step="0.01" value="0.24" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Diffusion Growth Steps</span><strong id="snowStepsVal">46</strong></div>
+        <label for="snowStepsSlider" class="visually-hidden">Crystal growth simulation steps</label>
+        <input id="snowStepsSlider" type="range" min="12" max="76" step="2" value="46" />
+      </div>
+      <div style="display:flex; gap:0.35rem;">
+        <button type="button" class="icon-btn primary" id="snowGrowBtn" aria-pressed="false" style="flex:1; justify-content:center;">▶ Grow Live</button>
+        <button type="button" class="icon-btn" id="snowSeedBtn">New Seed</button>
+      </div>
+      <button type="button" class="toggle-chip" id="snowCloudBtn" aria-pressed="false">
+        <span>Cloud Layer Journey (Mixed Layers)</span>
+        <span id="snowCloudTag">Off</span>
+      </button>
+      <button type="button" class="toggle-chip" id="snowAxesBtn" aria-pressed="true">
+        <span>Show Ice $\mathrm{I_h}$ $a_1, a_2, a_3$ Axes</span>
+        <span id="snowAxesTag">On</span>
+      </button>
+    </section>
+
+    <!-- Mode 2: Ice Cube Lab -->
+    <section class="panel-section" id="cubeControls" hidden>
+      <h2 class="section-title">Freezing &amp; Buoyancy Tank</h2>
+      <div class="field-row">
+        <label for="freezeModeSelect">Freezing Method</label>
+        <select id="freezeModeSelect">
+          <option value="directional">Directional Top-Down (Crystal Clear)</option>
+          <option value="allSides">All-Sides Freezer Tray (Cloudy Core)</option>
+          <option value="flash">Cryogenic Flash Freeze (Micro-Bubbles)</option>
+        </select>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Freezing Front Progress</span><strong id="freezeProgVal">100%</strong></div>
+        <label for="freezeProgSlider" class="visually-hidden">Freezing progress percentage</label>
+        <input id="freezeProgSlider" type="range" min="15" max="100" step="5" value="100" />
+      </div>
+      <div class="field-row">
+        <label for="cubePolySelect">Ice Polymorph Drop-In</label>
+        <select id="cubePolySelect"></select>
+      </div>
+      <div class="field-row">
+        <label for="liquidSelect">Tank Liquid Medium</label>
+        <select id="liquidSelect"></select>
+      </div>
+      <button type="button" class="toggle-chip" id="tyndallBtn" aria-pressed="false">
+        <span>Tyndall Internal Melt Flowers</span>
+        <span id="tyndallTag">Off</span>
+      </button>
+    </section>
+
+    <!-- Mode 3: Ice I - XVIII -->
+    <section class="panel-section" id="polyControls" hidden>
+      <h2 class="section-title">16 Crystalline Ice Polymorphs</h2>
+      <div class="poly-grid" id="polyGrid"></div>
+      <button type="button" class="toggle-chip" id="hbondsBtn" aria-pressed="true">
+        <span>Show Hydrogen Bonds ($\mathrm{O\cdots H}$)</span>
+        <span id="hbondsTag">On</span>
+      </button>
+      <button type="button" class="toggle-chip" id="sublatticeBtn" aria-pressed="true">
+        <span>Highlight Interpenetrating Sublattices</span>
+        <span id="sublatticeTag">On</span>
+      </button>
+      <button type="button" class="toggle-chip" id="thermalBtn" aria-pressed="true">
+        <span>Thermal Motion / Superionic $\mathrm{H}^+$</span>
+        <span id="thermalTag">On</span>
+      </button>
+    </section>
+
+    <!-- Mode 4: Phase Diagram -->
+    <section class="panel-section" id="phaseControls" hidden>
+      <h2 class="section-title">Water $(T, P)$ Thermodynamics</h2>
+      <div class="field-row">
+        <label for="planetSelect">Planetary &amp; Lab Preset</label>
+        <select id="planetSelect"></select>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Temperature ($T$)</span><strong id="phaseTempVal">255 K</strong></div>
+        <label for="phaseTempSlider" class="visually-hidden">Temperature in Kelvin</label>
+        <input id="phaseTempSlider" type="range" min="50" max="3600" step="5" value="255" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Pressure ($\log_{10} P$)</span><strong id="phasePressVal">0.10 MPa</strong></div>
+        <label for="phasePressSlider" class="visually-hidden">Logarithmic pressure slider</label>
+        <input id="phasePressSlider" type="range" min="-4" max="5.4" step="0.05" value="-1" />
+      </div>
+    </section>
+
+    <footer class="drawer-footer">
+      Science / Chemistry / Physical Chemistry · Snowflakes, Ice Buoyancy, 16 Ice Polymorphs &amp; Water Thermodynamics.
+    </footer>
+  </aside>
+
+  <aside class="inspector" id="inspectorPanel" aria-label="Ice structure and thermodynamics inspector">
+    <div class="insp-head">
+      <div>
+        <div class="insp-badges" id="inspBadges"></div>
+        <h2 id="inspTitle">Stellar Fern Dendrite</h2>
+        <div class="insp-sub" id="inspSub">Hexagonal Ice Iₕ</div>
+      </div>
+      <button type="button" class="icon-btn" id="closeInspBtn" aria-label="Close ice inspector" title="Close inspector (Esc)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="6" y1="18" x2="18" y2="6"/></svg>
+      </button>
+    </div>
+
+    <div class="plot-box">
+      <canvas id="icePlotCanvas" aria-label="Interactive Nakaya morphology diagram, ice buoyancy chart, or water pressure-temperature phase diagram"></canvas>
+      <div class="mol-canvas-tag" id="plotTag">Nakaya Habit Diagram (T, σ)</div>
+    </div>
+
+    <div class="eq-box" id="inspEqBox"></div>
+
+    <div class="props-grid" id="inspProps"></div>
+
+    <p class="insp-note" id="inspNote"></p>
+
+    <div class="insp-actions" id="inspActions"></div>
+  </aside>
+
+  <div id="liveAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

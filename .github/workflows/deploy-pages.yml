@@ -51,6 +51,11 @@ jobs:
       # They remain in the repository; the browser uses the separate data/ weights.
       - name: Exclude training checkpoints from site
         run: rm -rf ./docs/forFun/miscGames/khet/training/checkpoints
+      - name: Publish science directory to site
+        run: |
+          rm -rf ./docs/science
+          cp -R ./science ./docs/science
+          find ./docs/science -name '.DS_Store' -delete
       - name: Build website
         uses: actions/jekyll-build-pages@v1
         with:

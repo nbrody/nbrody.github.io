@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Particle Physics, QCD &amp; Nuclear Atlas — Science</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "katex": "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="brand-group">
+      <nav aria-label="Breadcrumb">
+        <a href="../../index.html" class="back-link">← Science</a>
+      </nav>
+      <div class="title-wrap">
+        <h1>Particle Physics</h1>
+        <span class="title-sub" id="modeSubtitle">17 Fundamental Standard Model Particles</span>
+      </div>
+      <div id="atlasNav"></div>
+    </div>
+
+    <div class="scope-tabs" role="group" aria-label="Particle physics simulation mode">
+      <button type="button" class="scope-btn" data-mode="standard" aria-pressed="true">Standard Model (17)</button>
+      <button type="button" class="scope-btn" data-mode="hadron" aria-pressed="false">Quark Forge</button>
+      <button type="button" class="scope-btn" data-mode="forge" aria-pressed="false">Atom Forge</button>
+      <button type="button" class="scope-btn" data-mode="chart" aria-pressed="false">Segrè Chart (~900)</button>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" class="icon-btn" id="drawerToggle" aria-expanded="true" aria-controls="ctrlDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        <span>Controls</span>
+      </button>
+      <button type="button" class="icon-btn" id="orbitToggle" aria-pressed="true" title="Toggle auto-orbit (Space)">Orbit</button>
+      <button type="button" class="icon-btn" id="resetCamBtn" title="Reset camera (R)">Reset</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <canvas id="stage" aria-label="Interactive 3D particle physics, hadron confinement, nuclear forge, and Segre nuclide chart"></canvas>
+    <div class="label-layer" id="labelLayer" aria-hidden="true"></div>
+    <div class="hover-tip" id="hoverTip" role="status" hidden></div>
+
+    <div class="view-hint">
+      Drag to orbit · Scroll to zoom · <kbd>1</kbd> Standard Model · <kbd>2</kbd> Quark Forge · <kbd>3</kbd> Atom Forge · <kbd>4</kbd> Segrè Chart · <kbd>Space</kbd> orbit
+    </div>
+  </main>
+
+  <aside class="drawer" id="ctrlDrawer" aria-label="Simulation controls">
+    <!-- 1. Standard Model Controls -->
+    <section class="panel-section" id="smControls">
+      <h2 class="section-title">Standard Model Grouping</h2>
+      <div class="field-row">
+        <label for="smLayoutSelect">Arrange 17 particles by</label>
+        <select id="smLayoutSelect">
+          <option value="family">Particle Family (Quarks / Leptons / Bosons)</option>
+          <option value="mass">Rest Mass Spectrum (Logarithmic)</option>
+          <option value="force">Fundamental Interaction</option>
+        </select>
+      </div>
+      <div class="chip-grid" id="smList"></div>
+    </section>
+
+    <!-- 2. Hadron Forge Controls -->
+    <section class="panel-section" id="hadronControls" hidden>
+      <h2 class="section-title">Quark Confinement Chamber</h2>
+      <p style="margin:0; font-size:0.79rem; color:var(--muted);">Combine quarks &amp; antiquarks inside the QCD bag to assemble color-neutral baryons, mesons, or exotic multiquarks.</p>
+      <div class="chip-grid" id="quarkButtons"></div>
+      <div class="quark-pills" id="activeQuarkPills"></div>
+      <div style="display:flex; gap:0.35rem;">
+        <button type="button" class="icon-btn" id="popQuarkBtn" style="flex:1; justify-content:center;">Remove Last</button>
+        <button type="button" class="icon-btn" id="clearQuarksBtn" style="flex:1; justify-content:center;">Clear</button>
+      </div>
+      <h3 class="section-title" style="margin-top:0.25rem;">Hadron Recipes (28)</h3>
+      <div class="chip-grid hadron-scroll" id="hadronPresets"></div>
+      <button type="button" class="icon-btn primary" id="pushHadronToAtomBtn" style="justify-content:center; margin-top:0.25rem;">Add Nucleon to Atom Forge →</button>
+    </section>
+
+    <!-- 3. Atom Forge Controls -->
+    <section class="panel-section" id="forgeControls" hidden>
+      <h2 class="section-title">Nucleus &amp; Orbital Forge</h2>
+      <div class="counter-row">
+        <div class="counter-label"><strong>Protons (Z)</strong><span>2u + 1d quarks each</span></div>
+        <div class="counter-ctrls">
+          <button type="button" class="step-btn" id="pMinus" aria-label="Remove proton">−</button>
+          <span class="step-val" id="pVal">6</span>
+          <button type="button" class="step-btn" id="pPlus" aria-label="Add proton">+</button>
+        </div>
+      </div>
+      <div class="counter-row">
+        <div class="counter-label"><strong>Neutrons (N)</strong><span>1u + 2d quarks each</span></div>
+        <div class="counter-ctrls">
+          <button type="button" class="step-btn" id="nMinus" aria-label="Remove neutron">−</button>
+          <span class="step-val" id="nVal">6</span>
+          <button type="button" class="step-btn" id="nPlus" aria-label="Add neutron">+</button>
+        </div>
+      </div>
+      <div class="counter-row">
+        <div class="counter-label"><strong>Electrons (e⁻)</strong><span>Leptons in shells</span></div>
+        <div class="counter-ctrls">
+          <button type="button" class="step-btn" id="eMinus" aria-label="Remove electron">−</button>
+          <span class="step-val" id="eVal">6</span>
+          <button type="button" class="step-btn" id="ePlus" aria-label="Add electron">+</button>
+        </div>
+      </div>
+      <div style="display:flex; gap:0.32rem; flex-wrap:wrap;">
+        <button type="button" class="icon-btn" id="fuseAlphaBtn" style="flex:1; justify-content:center;">+ Alpha</button>
+        <button type="button" class="icon-btn" id="balanceBtn" style="flex:1; justify-content:center;">Balance</button>
+        <button type="button" class="icon-btn primary" id="decayNuclideBtn" style="flex:1; justify-content:center;">Decay Step</button>
+      </div>
+
+      <h3 class="section-title" style="margin-top:0.25rem;">Stellar Fusion Stepper</h3>
+      <div class="field-row">
+        <label for="fusionChainSelect" class="visually-hidden">Stellar fusion reaction chain</label>
+        <select id="fusionChainSelect"></select>
+      </div>
+      <div class="eq-box" id="fusionStepBox"></div>
+      <div style="display:flex; gap:0.35rem;">
+        <button type="button" class="icon-btn" id="fusionPrevBtn" style="flex:1; justify-content:center;">← Prev Step</button>
+        <button type="button" class="icon-btn primary" id="fusionNextBtn" style="flex:1; justify-content:center;">Fuse Next →</button>
+      </div>
+
+      <h3 class="section-title" style="margin-top:0.25rem;">Nuclide Presets</h3>
+      <div class="chip-grid" id="nuclidePresets"></div>
+    </section>
+
+    <!-- 4. Segrè Chart Controls -->
+    <section class="panel-section" id="chartControls" hidden>
+      <h2 class="section-title">Segrè Valley of Stability</h2>
+      <p style="margin:0; font-size:0.79rem; color:var(--muted);">3D terrain of ~900 nuclides (X = N neutrons, Z = Z protons, Y = Binding Energy per nucleon). Glowing lines mark magic numbers 2, 8, 20, 28, 50, 82, 126.</p>
+      <div class="chip-grid" id="chartLegend"></div>
+      <div class="eq-box" id="chartSelectedEq">Click any nuclide pillar in 3D to inspect or trigger its decay cascade.</div>
+      <div style="display:flex; gap:0.35rem;">
+        <button type="button" class="icon-btn primary" id="chartDecayBtn" style="flex:1; justify-content:center;">Step Decay</button>
+        <button type="button" class="icon-btn" id="chartToForgeBtn" style="flex:1; justify-content:center;">Open in Forge →</button>
+      </div>
+    </section>
+
+    <footer class="drawer-footer">
+      Physics / Particle Physics · Quarks → Hadrons → Nuclides → Elements → Molecules.
+    </footer>
+  </aside>
+
+  <aside class="inspector" id="inspPanel" aria-label="Active particle or nuclide inspector">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem;">
+      <div>
+        <div class="badge-row" id="inspBadges"></div>
+        <h2 id="inspTitle" style="margin:0.25rem 0 0; font-size:1.2rem;">Up Quark</h2>
+        <div id="inspSub" style="font-size:0.82rem; color:var(--muted);"></div>
+      </div>
+      <button type="button" class="icon-btn" id="closeInspBtn" aria-label="Close inspector">✕</button>
+    </div>
+
+    <div class="insp-canvas-box">
+      <canvas id="particleCanvas" aria-label="Interactive 3D quantum inspector and decay visualizer"></canvas>
+      <div class="canvas-overlay-bar">
+        <span id="particleCanvasTag" style="font-size:0.72rem; color:var(--muted);">Quantum Field View</span>
+        <button type="button" class="mini-chip" id="triggerBurstBtn">Trigger Decay Burst</button>
+      </div>
+    </div>
+
+    <div class="eq-box" id="inspEqBox"></div>
+
+    <div class="props-grid" id="inspProps"></div>
+
+    <p class="insp-note" id="inspNote"></p>
+
+    <div class="action-stack" id="inspActions"></div>
+  </aside>
+
+  <div id="liveAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
