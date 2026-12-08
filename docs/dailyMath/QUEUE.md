@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## The Bass–Serre Tree of $\mathrm{PSL}_2(\mathbb{Z})$
-- topics: groups, hyperbolic · form: 2D Poincaré disk & dual $(2,3)$-tree · theme: light · modules: `draw`, `math-exact`, `math-complex`, `tex`
-- idea: $\mathrm{PSL}_2(\mathbb{Z}) \cong C_2 * C_3$ acts without inversions on an infinite $(2,3)$-bipartite Bass–Serre tree dual to the modular triangulation of $\mathbb{H}^2$.
-- gesture: tap vertices or edges of the $(2,3)$-tree to apply $S$ (order $2$) and $ST$ (order $3$) and watch the unique reduced word build an exact $\mathrm{SL}_2(\mathbb{Z})$ matrix.
-- aha: because $\mathrm{PSL}_2(\mathbb{Z})$ acts freely on the edges of its Bass–Serre tree, every nontrivial word in $C_2 * C_3$ walks a unique non-backtracking path and can never return to the base edge.
-- live check: exact BigInt $\det(M) = 1$, $S^2 = -I$, and $(ST)^3 = -I$ (`DM.check`).
-- tour: base edge linking order-2 vertex $i$ and order-3 vertex $\rho$ -> rotate by $S$ and $ST$ -> walk a non-backtracking path in the $(2,3)$-tree -> read off the corresponding hyperbolic isometry in $\mathbb{D}$.
-- math: Hyman Bass and Jean-Pierre Serre (1977); the amalgamated free product $C_2 * C_3$ acts on its bipartite $(2,3)$-tree with quotient a single edge, giving an algebraic proof of the modular group structure.
-
 ## The Seifert–Weber Dodecahedral Space
 - topics: hyperbolic, topology · form: 3D Klein-ball dodecahedron & edge cycles · theme: dark · modules: `space3d`, `draw`, `math-linalg`, `tex`
 - idea: gluing opposite faces of a regular dodecahedron by a $3\pi/5$ twist groups the 30 edges into six 5-cycles, forcing dihedral angle $2\pi/5$ and a curved hyperbolic 3-manifold.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: invariant area $2\pi$ of the punctured torus and $\mathrm{SL}_2(\mathbb{R})$ trace length of the sheared curve (`DM.check`).
 - tour: standard square punctured torus -> apply rational shear along slope $0/1$ -> switch to slope $1/2$ and watch tiles slide past each other -> inspect the resulting Teichmüller trajectory in $\mathbb{H}^2$.
 - math: William Thurston (1986) and Steven Kerckhoff (1983); Thurston's earthquake theorem proves any two hyperbolic structures on a closed or punctured surface are joined by a unique left earthquake.
+
+## Horocycles & Modular Equidistribution
+- topics: dynamics, hyperbolic · form: webgl2 (modular fundamental domain & folded horocycles) · theme: dark · modules: `gl`, `draw`, `math-exact`, `math-complex`, `tex`
+- idea: expanding a closed horocycle $y = \varepsilon \to 0$ in $\mathbb{H}^2$ folds back into the modular fundamental domain $\mathcal{F}$ and equidistributes uniformly under hyperbolic area $\frac{dx\,dy}{y^2}$.
+- gesture: drag the horocycle height $\varepsilon$ downward toward the real axis or scrub the hyperbolic geodesic flow parameter.
+- aha: while a periodic geodesic stays trapped on one closed loop, expanding horocycles wrap densely through every corner of $\mathcal{F}$ with uniform hyperbolic density.
+- live check: modular fundamental area $\operatorname{Area}(\mathcal{F}) = \pi/3$ and horocycle arc length $L(\varepsilon) = 1/\varepsilon$ (`DM.check`).
+- tour: high horocycle $y = 1.2$ circling the cusp -> lower $y$ below $1$ to see segments fold via $S$ and $T^k$ -> reach $y = 0.05$ where the folded curve fills $\mathcal{F}$ -> compare empirical measure against $dx\,dy/y^2$.
+- math: Peter Sarnak (1981) and Marina Ratner (1991); expanding horocycles on finite-volume hyperbolic surfaces equidistribute uniformly, with Zagier linking convergence on $\mathrm{PSL}_2(\mathbb{Z})\backslash\mathbb{H}^2$ to Riemann zeta zeros.

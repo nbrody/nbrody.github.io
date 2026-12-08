@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>The Bass–Serre Tree of the Modular Group · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-exact.js"></script>
+<script src="../atelier/math-complex.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: PSL2(Z) = C2 * C3, exact BigInt matrices, Farey tiling & Bass-Serre (2,3)-tree ---------- */
+
+const ex = DM.ex;
+const cx = DM.cx;
+const hyp = DM.hyp;
+
+const SQRT3 = Math.sqrt(3);
+const SQRT3_2 = SQRT3 * 0.5;
+const EDGE_HYP_LEN = Math.log(SQRT3); // exact d_H(i, rho)
+
+// Generators in SL2(Z): S (order 2 in PSL2(Z)) and U = ST (order 3 in PSL2(Z))
+const MAT_I  = ex.mat2.id();
+const MAT_S  = ex.mat2.of(0, -1, 1, 0);
+const MAT_T  = ex.mat2.of(1, 1, 0, 1);
+const MAT_U  = ex.mat2.mul(MAT_S, MAT_T);   // [[0, -1], [1, 1]]
+const MAT_U2 = ex.mat2.mul(MAT_U, MAT_U);   // [[-1, -1], [1, 0]]
+
+const TOKEN_MAT = { S: MAT_S, U: MAT_U, U2: MAT_U2 };
+
+const PRESETS = {
+  I:    [],
+  SU:   ['S', 'U'],
+  USU:  ['U', 'S', 'U2'],
+  walk: ['S', 'U', 'S', 'U2', 'S'],
+};
+
+function appendToken(tokens, tok) {
+  const out = tokens.slice();
+  const last = out[out.length - 1];
+  if (tok === 'S') {
+    if (last === 'S') out.pop();
+    else out.push('S');
+    return out;
+  }
+  if (tok === 'U') {
+    if (last === 'U') out[out.length - 1] = 'U2';
+    else if (last === 'U2') out.pop();
+    else out.push('U');
+    return out;
+  }
+  if (tok === 'U2') {
+    if (last === 'U2') out[out.length - 1] = 'U';
+    else if (last === 'U') out.pop();
+    else out.push('U2');
+    return out;
+  }
+  return out;
+}
+
+function reduceTokens(raw) {
+  let out = [];
+  for (const tok of raw) out = appendToken(out, tok);
+  return out;
+}
+
+function tokensToMatrix(tokens) {
+  let M = MAT_I;
+  for (const tok of tokens) M = ex.mat2.mul(M, TOKEN_MAT[tok]);
+  return M;
+}
+
+function wordKey(tokens) {
+  return tokens.join('.');
+}
+
+function canonicalPSLKey(M) {
+  const arr = [M[0], M[1], M[2], M[3]];
+  let sign = 1n;
+  for (const v of arr) {
+    if (v !== 0n) {
+      if (v < 0n) sign = -1n;
+      break;
+    }
+  }
+  return `${arr[0] * sign},${arr[1] * sign},${arr[2] * sign},${arr[3] * sign}`;
+}
+
+function wordTex(tokens) {
+  if (!tokens.length) return 'I';
+  return tokens.map(t => {
+    if (t === 'S') return 'S';
+    if (t === 'U') return '(ST)';
+    return '(ST)^2';
+  }).join('');
+}
+
+function matrixTex(M) {
+  return `\\begin{pmatrix} ${M[0]} & ${M[1]} \\\\ ${M[2]} & ${M[3]} \\end{pmatrix}`;
+}
+
+// Rotated Cayley transform H^2 -> D: w_rot(z) = i * (z - i) / (z + i)
+// Maps: oo -> (0, 1), 0 -> (0, -1), 1 -> (1, 0), -1 -> (-1, 0), i -> (0, 0), rho -> (-(2-sqrt3), 0)
+function uhpToDisk(x, y) {
+  const den = x * x + (y + 1) * (y + 1);
+  return [(2 * x) / den, (x * x + y * y - 1) / den];
+}
+
+function slopeToDisk(p, q) {
+  if (q === 0n) return [0, 1];
+  const pn = Number(p), qn = Number(q);
+  const den = pn * pn + qn * qn;
+  return [(2 * pn * qn) / den, (pn * pn - qn * qn) / den];
+}
+
+// Exact image of i in H^2 under M = [a, b, c, d] in SL2(Z)
+function matImageI_UHP(M) {
+  const a = Number(M[0]), b = Number(M[1]), c = Number(M[2]), d = Number(M[3]);
+  const den = c * c + d * d;
+  return [(a * c + b * d) / den, 1 / den];
+}
+
+// Exact image of rho = -1/2 + i*sqrt(3)/2 in H^2 under M = [a, b, c, d] in SL2(Z)
+function matImageRho_UHP(M) {
+  const a = Number(M[0]), b = Number(M[1]), c = Number(M[2]), d = Number(M[3]);
+  const den = c * c - c * d + d * d;
+  return [(a * c + b * d - b * c - 0.5) / den, SQRT3_2 / den];
+}
+
+function matImageI_Disk(M) {
+  const [x, y] = matImageI_UHP(M);
+  return uhpToDisk(x, y);
+}
+
+function matImageRho_Disk(M) {
+  const [x, y] = matImageRho_UHP(M);
+  return uhpToDisk(x, y);
+}
+
+function matImageCusp_Disk(M) {
+  return slopeToDisk(M[0], M[2]);
+}
+
+function matImagePoint_Disk(M, x, y) {
+  const a = Number(M[0]), b = Number(M[1]), c = Number(M[2]), d = Number(M[3]);
+  // (a*z + b) / (c*z + d) for z = x + i*y
+  const rx = c * x + d;
+  const ry = c * y;
+  const den = rx * rx + ry * ry;
+  const nx = a * x + b;
+  const ny = a * y;
+  const zx = (nx * rx + ny * ry) / den;
+  const zy = (ny * rx - nx * ry) / den;
+  return uhpToDisk(zx, zy);
+}
+
+// Sample geodesic in D between z1 and z2
+function sampleGeodesicDisk(z1, z2, nSeg = 24) {
+  const g = hyp.diskGeodesic(z1, z2);
+  const pts = [];
+  if (g.kind === 'line') {
+    for (let i = 0; i <= nSeg; i++) {
+      const t = i / nSeg;
+      pts.push([z1[0] + (z2[0] - z1[0]) * t, z1[1] + (z2[1] - z1[1]) * t]);
+    }
+    return pts;
+  }
+  for (let i = 0; i <= nSeg; i++) {
+    const t = i / nSeg;
+    const ang = g.a1 + (g.a2 - g.a1) * t;
+    pts.push([g.cx + g.r * Math.cos(ang), g.cy + g.r * Math.sin(ang)]);
+  }
+  return pts;
+}
+
+// Fundamental domain g(F) polygon in D: vertices g(rho), g(S(rho)), g(oo)
+function fundamentalDomainPolygon(M, nSeg = 22) {
+  const pRho = matImageRho_Disk(M);
+  const pSRho = matImageRho_Disk(ex.mat2.mul(M, MAT_S));
+  const pCusp = matImageCusp_Disk(M);
+  const s1 = sampleGeodesicDisk(pRho, pSRho, nSeg);
+  const s2 = sampleGeodesicDisk(pSRho, pCusp, nSeg);
+  const s3 = sampleGeodesicDisk(pCusp, pRho, nSeg);
+  return s1.concat(s2.slice(1), s3.slice(1, -1));
+}
+
+// Build the Bass-Serre (2,3)-tree up to maxDepth alternating tokens
+function buildBassSerreTree(maxDepth = 12) {
+  const edges = [];
+  const byKey = new Map();
+  const v2Map = new Map(); // order-2 vertices g(i)
+  const v3Map = new Map(); // order-3 vertices g(rho)
+
+  function registerV2(M, tokens) {
+    // Canonicalize coset g<S>: pick shorter token list between w and w*S
+    const alt = appendToken(tokens, 'S');
+    const canon = alt.length < tokens.length ? alt : tokens;
+    const wAlt = tokensToMatrix(canon);
+    const k = canonicalPSLKey(wAlt);
+    if (!v2Map.has(k)) {
+      v2Map.set(k, {
+        key: k,
+        pos: matImageI_Disk(M),
+        uhp: matImageI_UHP(M),
+        tokens: canon,
+        depth: canon.length,
+        degree: 2,
+        maxChord: 0,
+      });
+    }
+    return v2Map.get(k);
+  }
+
+  function registerV3(M, tokens) {
+    // Canonicalize coset g<U>: pick shortest among w, w*U, w*U2
+    const cands = [tokens, appendToken(tokens, 'U'), appendToken(tokens, 'U2')];
+    cands.sort((a, b) => a.length - b.length);
+    const canon = cands[0];
+    const mCanon = tokensToMatrix(canon);
+    const k = canonicalPSLKey(mCanon);
+    if (!v3Map.has(k)) {
+      v3Map.set(k, {
+        key: k,
+        pos: matImageRho_Disk(M),
+        uhp: matImageRho_UHP(M),
+        tokens: canon,
+        depth: canon.length,
+        degree: 3,
+        maxChord: 0,
+      });
+    }
+    return v3Map.get(k);
+  }
+
+  const queue = [{ tokens: [], M: MAT_I }];
+  while (queue.length) {
+    const cur = queue.shift();
+    const d = cur.tokens.length;
+    const p2 = matImageI_Disk(cur.M);
+    const p3 = matImageRho_Disk(cur.M);
+    const chord = Math.hypot(p2[0] - p3[0], p2[1] - p3[1]);
+
+    // Prune tiny sub-pixel boundary branches beyond depth 5
+    if (d > 5 && chord < 0.012) continue;
+
+    const v2 = registerV2(cur.M, cur.tokens);
+    const v3 = registerV3(cur.M, cur.tokens);
+    if (chord > v2.maxChord) v2.maxChord = chord;
+    if (chord > v3.maxChord) v3.maxChord = chord;
+    const edge = {
+      tokens: cur.tokens,
+      key: wordKey(cur.tokens),
+      depth: d,
+      M: cur.M,
+      p2,
+      p3,
+      mid: [(p2[0] + p3[0]) * 0.5, (p2[1] + p3[1]) * 0.5],
+      chord,
+      pts: sampleGeodesicDisk(p2, p3, d <= 4 ? 20 : 10),
+      v2,
+      v3,
+    };
+    edges.push(edge);
+    byKey.set(edge.key, edge);
+
+    if (d >= maxDepth) continue;
+    const last = cur.tokens[cur.tokens.length - 1];
+    if (d === 0) {
+      for (const tok of ['S', 'U', 'U2']) {
+        queue.push({ tokens: [tok], M: ex.mat2.mul(cur.M, TOKEN_MAT[tok]) });
+      }
+    } else if (last === 'S') {
+      for (const tok of ['U', 'U2']) {
+        queue.push({ tokens: cur.tokens.concat([tok]), M: ex.mat2.mul(cur.M, TOKEN_MAT[tok]) });
+      }
+    } else {
+      queue.push({ tokens: cur.tokens.concat(['S']), M: ex.mat2.mul(cur.M, MAT_S) });
+    }
+  }
+
+  return {
+    edges,
+    byKey,
+    v2List: Array.from(v2Map.values()),
+    v3List: Array.from(v3Map.values()),
+  };
+}
+
+// Build Farey ideal triangulation arcs in D down to chord threshold
+function buildFareyArcs(minChord = 0.045, maxDepth = 7) {
+  const arcs = [];
+  const seen = new Set();
+
+  function addArc(p1, q1, p2, q2) {
+    const a = p1 < 0n || (p1 === 0n && q1 < 0n) ? [-p1, -q1] : [p1, q1];
+    const k1 = `${p1}/${q1}`;
+    const k2 = `${p2}/${q2}`;
+    const key = k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const z1 = slopeToDisk(p1, q1);
+    const z2 = slopeToDisk(p2, q2);
+    arcs.push({ pts: sampleGeodesicDisk(z1, z2, 24), z1, z2, chord: Math.hypot(z1[0] - z2[0], z1[1] - z2[1]) });
+    void a;
+  }
+
+  function subdiv(p1, q1, p2, q2, depth) {
+    const z1 = slopeToDisk(p1, q1);
+    const z2 = slopeToDisk(p2, q2);
+    const chord = Math.hypot(z1[0] - z2[0], z1[1] - z2[1]);
+    if (depth >= maxDepth || chord < minChord) return;
+    const pm = p1 + p2;
+    const qm = q1 + q2;
+    addArc(p1, q1, pm, qm);
+    addArc(pm, qm, p2, q2);
+    subdiv(p1, q1, pm, qm, depth + 1);
+    subdiv(pm, qm, p2, q2, depth + 1);
+  }
+
+  // Central diameter (0/1, 1/0) and boundary sectors
+  addArc(0n, 1n, 1n, 0n);
+  subdiv(0n, 1n, 1n, 0n, 0);
+  subdiv(-1n, 0n, 0n, 1n, 0);
+  return arcs;
+}
+
+// Compute the non-backtracking path of edges from e_0 to e(tokens)
+function computePathData(tokens) {
+  const steps = [];
+  let M = MAT_I;
+  steps.push({
+    tokens: [],
+    M,
+    p2: matImageI_Disk(M),
+    p3: matImageRho_Disk(M),
+    pivotKind: null,
+  });
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    M = ex.mat2.mul(M, TOKEN_MAT[tok]);
+    const p2 = matImageI_Disk(M);
+    const p3 = matImageRho_Disk(M);
+    const prev = steps[steps.length - 1];
+    // Directed segment along this edge: from shared vertex to far vertex
+    const fromPt = tok === 'S' ? prev.p2 : prev.p3;
+    const toPt   = tok === 'S' ? p3 : p2;
+    steps.push({
+      tokens: tokens.slice(0, i + 1),
+      tok,
+      M,
+      p2,
+      p3,
+      fromPt,
+      toPt,
+      pivotKind: tok === 'S' ? 'V2' : 'V3',
+      pts: sampleGeodesicDisk(fromPt, toPt, 20),
+    });
+  }
+  return steps;
+}
+
+/* ---------- state ---------- */
+
+const TREE = buildBassSerreTree(11);
+const FAREY_ARCS = buildFareyArcs(0.04, 7);
+
+let geom = { x: 0, y: 0, r: 160 };
+let currentTokens = PRESETS.SU.slice();
+let pulseAlpha = 1;
+let hoverTarget = null; // { kind: 'edge'|'v2'|'v3', obj }
+let texLabels = null;
+let autoAccum = 0;
+
+function toScreen(w) {
+  return [geom.x + geom.r * w[0], geom.y - geom.r * w[1]];
+}
+
+function toWorld(px, py) {
+  return [(px - geom.x) / geom.r, (geom.y - py) / geom.r];
+}
+
+function syncPresetControl() {
+  const k = wordKey(currentTokens);
+  const match = Object.entries(PRESETS).find(([, v]) => wordKey(v) === k);
+  app.set('preset', match ? match[0] : null, { silent: true });
+}
+
+function setTokens(nextTokens, animate = true) {
+  currentTokens = reduceTokens(nextTokens).slice(0, 11);
+  syncPresetControl();
+  if (animate) {
+    pulseAlpha = 0;
+    app.tween(340, u => { pulseAlpha = DM.ease(u); }, { key: 'step' });
+  } else {
+    pulseAlpha = 1;
+  }
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  const showFarey = app.get('showFarey');
+  DM.clear(app);
+
+  // Poincare disk ground
+  DM.circle(ctx, geom.x, geom.y, geom.r, null, 0, { fill: P.surface });
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(geom.x, geom.y, geom.r, 0, Math.PI * 2);
+  ctx.clip();
+
+  // 1. Optional Farey ideal triangulation arcs (fine engraving background)
+  if (showFarey) {
+    for (const arc of FAREY_ARCS) {
+      const a = DM.clamp(0.09 + 0.16 * arc.chord, 0.08, 0.25);
+      const col = DM.rgba(P.slate, isDark ? a * 1.15 : a);
+      DM.polyline(ctx, arc.pts.map(toScreen), col, arc.chord > 0.6 ? 1.05 : 0.75);
+    }
+  }
+
+  // 2. Reference fundamental domain F = I(F) (subtle ghost keyhole)
+  const baseTilePts = fundamentalDomainPolygon(MAT_I, 20).map(toScreen);
+  DM.polygon(
+    ctx,
+    baseTilePts,
+    DM.rgba(P.ochre, isDark ? 0.08 : 0.065),
+    DM.rgba(P.ochre, isDark ? 0.42 : 0.36),
+    1.1,
+    { dash: [4, 4] }
+  );
+
+  // 3. Active fundamental domain g(F)
+  const curM = tokensToMatrix(currentTokens);
+  if (currentTokens.length > 0) {
+    const activeTilePts = fundamentalDomainPolygon(curM, 24).map(toScreen);
+    DM.polygon(
+      ctx,
+      activeTilePts,
+      DM.rgba(P.verdigris, isDark ? 0.18 : 0.12),
+      DM.rgba(P.verdigris, isDark ? 0.80 : 0.72),
+      1.6
+    );
+  }
+
+  // 4. Full Bass-Serre (2,3)-tree edges (smoothly feathered toward dD)
+  for (const e of TREE.edges) {
+    const wScale = DM.clamp(e.chord / 0.28, 0.14, 1);
+    const alpha = isDark ? (0.12 + 0.44 * wScale) : (0.12 + 0.44 * wScale);
+    const lw = 0.55 + 1.0 * wScale;
+    const isHov = hoverTarget && hoverTarget.kind === 'edge' && hoverTarget.obj.key === e.key;
+    DM.polyline(
+      ctx,
+      e.pts.map(toScreen),
+      isHov ? P.ink : DM.rgba(P.ink2, alpha),
+      isHov ? lw + 1.2 : lw
+    );
+  }
+
+  // 5. Base edge e_0 = [i, rho] highlight
+  const baseEdge = TREE.byKey.get('');
+  if (baseEdge) {
+    DM.polyline(ctx, baseEdge.pts.map(toScreen), P.ochre, 2.7, { glow: isDark ? 6 : 0 });
+  }
+
+  // 6. Non-backtracking path from e_0 to g * e_0
+  const pathSteps = computePathData(currentTokens);
+  for (let i = 1; i < pathSteps.length; i++) {
+    const st = pathSteps[i];
+    const isLast = i === pathSteps.length - 1;
+    const sPts = st.pts.map(toScreen);
+    const col = isLast ? P.verdigris : DM.rgba(P.verdigris, isDark ? 0.78 : 0.72);
+    const width = isLast ? 2.8 + 0.8 * (1 - pulseAlpha) : 2.3;
+    DM.polyline(ctx, sPts, col, width, { glow: isLast && isDark ? 8 : 0 });
+
+    // Subtle directional chevron at midpoint of each walked edge
+    if (sPts.length >= 4 && Math.hypot(sPts[sPts.length - 1][0] - sPts[0][0], sPts[sPts.length - 1][1] - sPts[0][1]) > 14) {
+      const midIdx = Math.floor(sPts.length * 0.56);
+      const tip = sPts[midIdx];
+      const tail = sPts[midIdx - 2];
+      const ang = Math.atan2(tip[1] - tail[1], tip[0] - tail[0]);
+      const head = 5.6;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(tip[0], tip[1]);
+      ctx.lineTo(tip[0] - head * Math.cos(ang - 0.45), tip[1] - head * Math.sin(ang - 0.45));
+      ctx.lineTo(tip[0] - head * Math.cos(ang + 0.45), tip[1] - head * Math.sin(ang + 0.45));
+      ctx.closePath();
+      ctx.fillStyle = P.verdigris;
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // 7. Bipartite vertices: V2 (order 2, cobalt rings) & V3 (order 3, vermilion dots)
+  const activeV2Key = canonicalPSLKey(curM);
+  const activeV2Pos = matImageI_Disk(curM);
+  const activeV3Pos = matImageRho_Disk(curM);
+
+  for (const v of TREE.v2List) {
+    const chordPx = v.maxChord * geom.r;
+    const isHov = hoverTarget && hoverTarget.kind === 'v2' && hoverTarget.obj.key === v.key;
+    const isBase = v.depth === 0;
+    const isAct = Math.hypot(v.pos[0] - activeV2Pos[0], v.pos[1] - activeV2Pos[1]) < 1e-4;
+    if (chordPx < 8 && !isHov && !isAct) continue;
+    const [sx, sy] = toScreen(v.pos);
+    const rDot = DM.clamp(1.2 + chordPx * 0.05, 1.3, 3.6);
+    const fade = DM.clamp((chordPx - 7) / 14, 0.35, 1);
+    const col = isHov || isAct || isBase ? P.cobalt : DM.rgba(P.cobalt, fade);
+    DM.dot(
+      ctx, sx, sy,
+      isHov || isAct ? rDot + 1.5 : rDot,
+      isBase || isAct ? P.cobalt : P.surface,
+      { stroke: col, strokeWidth: isBase || isAct ? 1.8 : 1.2 }
+    );
+  }
+
+  for (const v of TREE.v3List) {
+    const chordPx = v.maxChord * geom.r;
+    const isHov = hoverTarget && hoverTarget.kind === 'v3' && hoverTarget.obj.key === v.key;
+    const isBase = v.depth === 0;
+    const isAct = Math.hypot(v.pos[0] - activeV3Pos[0], v.pos[1] - activeV3Pos[1]) < 1e-4;
+    if (chordPx < 8 && !isHov && !isAct) continue;
+    const [sx, sy] = toScreen(v.pos);
+    const rDot = DM.clamp(1.3 + chordPx * 0.055, 1.4, 4.1);
+    const fade = DM.clamp((chordPx - 7) / 14, 0.35, 1);
+    const col = isHov || isAct || isBase ? P.vermilion : DM.rgba(P.vermilion, fade);
+    DM.dot(
+      ctx, sx, sy,
+      isHov || isAct ? rDot + 1.5 : rDot,
+      col,
+      { stroke: isBase || isAct ? P.surface : null, strokeWidth: 1.4, glow: isAct && isDark ? 8 : 0 }
+    );
+  }
+
+  // 8. Highlight ring around active endpoints g(i) and g(rho)
+  const [ax2, ay2] = toScreen(activeV2Pos);
+  const [ax3, ay3] = toScreen(activeV3Pos);
+  DM.ring(ctx, ax2, ay2, 8.5, DM.rgba(P.cobalt, 0.45 + 0.35 * (1 - pulseAlpha)), 1.3);
+  DM.ring(ctx, ax3, ay3, 9.0, DM.rgba(P.vermilion, 0.45 + 0.35 * (1 - pulseAlpha)), 1.3);
+  void activeV2Key;
+
+  ctx.restore(); // end Poincare disk clip
+
+  // Outer boundary circle of Poincare disk
+  DM.ring(ctx, geom.x, geom.y, geom.r, P.hairlineStrong, 1.45);
+
+  // KaTeX pinned stage labels
+  if (texLabels) {
+    const items = [];
+    const rimR = geom.r + (app.W <= 560 ? 13 : 16);
+    const cusps = [
+      { key: 'c-inf', tex: '\\infty', x: geom.x, y: geom.y - rimR },
+      { key: 'c-0',   tex: '0',      x: geom.x, y: geom.y + rimR },
+      { key: 'c-1',   tex: '1',      x: geom.x + rimR, y: geom.y },
+      { key: 'c-m1',  tex: '-1',     x: geom.x - rimR, y: geom.y },
+    ];
+    for (const c of cusps) {
+      items.push({ key: c.key, x: c.x, y: c.y, tex: c.tex, color: P.muted, size: 12.5 });
+    }
+
+    // Landmark labels: i and rho
+    const [ix, iy] = toScreen([0, 0]);
+    const [rx, ry] = toScreen(matImageRho_Disk(MAT_I));
+    items.push({ key: 'v-i',   x: ix + 13, y: iy + 13, tex: 'i',     color: P.cobalt,    size: 13.5 });
+    items.push({ key: 'v-rho', x: rx - 14, y: ry + 13, tex: '\\rho', color: P.vermilion, size: 13.5 });
+    items.push({ key: 'e0',    x: (ix + rx) * 0.5, y: iy - 14, tex: 'e_0', color: P.ochre, size: 13 });
+
+    // Active fundamental domain label g(F) inside its open interior, clear of tree vertices
+    if (currentTokens.length > 0) {
+      const tileCenter = matImagePoint_Disk(curM, 0, 1.52);
+      const [fx, fy] = toScreen(tileCenter);
+      const baseSpan = Math.hypot(activeV3Pos[0] - activeV2Pos[0], activeV3Pos[1] - activeV2Pos[1]) * geom.r;
+      if (baseSpan > 18) {
+        items.push({
+          key: 'g-active',
+          x: fx,
+          y: fy,
+          tex: 'g(\\mathcal{F})',
+          color: P.verdigris,
+          size: baseSpan > 32 ? 12.5 : 11,
+        });
+      } else {
+        // For tiny peripheral tiles near dD, place g*e0 slightly inward along the radius
+        const [mx, my] = toScreen([(activeV2Pos[0] + activeV3Pos[0]) * 0.5, (activeV2Pos[1] + activeV3Pos[1]) * 0.5]);
+        const rLen = Math.hypot(mx - geom.x, my - geom.y) || 1;
+        items.push({
+          key: 'g-active',
+          x: mx - ((mx - geom.x) / rLen) * 18,
+          y: my - ((my - geom.y) / rLen) * 18,
+          tex: 'g \\cdot e_0',
+          color: P.verdigris,
+          size: 11.5,
+        });
+      }
+    } else {
+      const [fx, fy] = toScreen(matImagePoint_Disk(MAT_I, 0, 1.65));
+      items.push({ key: 'g-F', x: fx, y: fy, tex: '\\mathcal{F}', color: P.ochre, size: 13.5 });
+    }
+
+    texLabels.set(items);
+  }
+
+  // Live exact BigInt verification readout
+  const det = ex.mat2.det(curM);
+  const s2 = ex.mat2.mul(MAT_S, MAT_S);
+  const u3 = ex.mat2.mul(MAT_U, MAT_U2);
+  const relOk =
+    s2[0] === -1n && s2[1] === 0n && s2[2] === 0n && s2[3] === -1n &&
+    u3[0] === -1n && u3[1] === 0n && u3[2] === 0n && u3[3] === -1n;
+  const k = currentTokens.length;
+  const nonTrivOk = k === 0 || canonicalPSLKey(curM) !== canonicalPSLKey(MAT_I);
+
+  app.readout(
+    `<span class="big">${DM.tex(`w = ${wordTex(currentTokens)}`)}</span><br>` +
+    `${DM.tex(`M = ${matrixTex(curM)}`)} &nbsp;${DM.check(det === 1n, DM.tex('\\det M = 1'))}<br>` +
+    `${DM.check(relOk, DM.tex('S^2=(ST)^3=-I'))} &nbsp;` +
+    `${DM.check(nonTrivOk, k === 0 ? DM.tex('e_0 \\; (k = 0)') : DM.tex(`k = ${k} \\implies w \\neq I`))}`
+  );
+
+  app.legend([
+    { color: P.cobalt,    label: DM.tex('V_2 \\; (i)') },
+    { color: P.vermilion, label: DM.tex('V_3 \\; (\\rho)') },
+    { color: P.ochre,     label: DM.tex('e_0'), line: true },
+    { color: P.verdigris, label: DM.tex('g(\\mathcal{F})'), line: true },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '021',
+  title: 'The Bass–Serre Tree of the Modular Group',
+  hook: 'The modular group acts freely on a bipartite tree dual to the hyperbolic Farey triangulation.',
+  date: '2026-12-08',
+  defaultTheme: 'light',
+  hint: 'tap any vertex or edge of the (2,3)-tree',
+  controls: [
+    { type: 'play' },
+    {
+      type: 'button',
+      id: 'stepS',
+      label: DM.tex('\\cdot S'),
+      title: 'Apply S (order 2 flip around V2)',
+      onClick: () => setTokens(appendToken(currentTokens, 'S')),
+    },
+    {
+      type: 'button',
+      id: 'stepU',
+      label: DM.tex('\\cdot ST'),
+      title: 'Apply ST (order 3 rotation around V3)',
+      onClick: () => setTokens(appendToken(currentTokens, 'U')),
+    },
+    {
+      type: 'segmented',
+      id: 'preset',
+      label: 'Word',
+      options: [
+        { value: 'I',    label: DM.tex('I') },
+        { value: 'SU',   label: DM.tex('S(ST)') },
+        { value: 'USU',  label: DM.tex('(ST)S(ST)^2') },
+        { value: 'walk', label: DM.tex('S(ST)S(ST)^2S') },
+      ],
+      value: 'SU',
+      onChange: val => {
+        if (PRESETS[val]) setTokens(PRESETS[val]);
+      },
+    },
+    {
+      type: 'toggle',
+      id: 'showFarey',
+      label: 'Farey grid',
+      value: true,
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('The base edge $e_0$ links the order-$2$ vertex $i$ to the order-$3$ vertex $\\rho$ inside $\\mathbb{D}.$'),
+      enter: a => {
+        a.pause();
+        a.set('showFarey', true, { silent: true });
+        setTokens(PRESETS.I, false);
+      },
+    },
+    {
+      text: DM.texify('Generator $S$ flips $e_0$ by $180^\\circ$ around $i,$ while $ST$ rotates it $120^\\circ$ around $\\rho.$'),
+      enter: a => {
+        a.pause();
+        a.set('showFarey', true, { silent: true });
+        setTokens(['S'], true);
+        a.pulse('stepS');
+      },
+    },
+    {
+      text: DM.texify('Alternating $S$ and $ST$ walks a unique non-backtracking path in the $(2,3)$-tree, never returning to $e_0.$'),
+      enter: a => {
+        a.pause();
+        a.set('showFarey', true, { silent: true });
+        setTokens(PRESETS.walk, true);
+        a.pulse('preset');
+      },
+    },
+    {
+      text: DM.texify('Each edge reads off an exact $\\mathrm{SL}_2(\\mathbb{Z})$ matrix sending the modular domain $\\mathcal{F}$ to $g(\\mathcal{F}).$'),
+      enter: a => {
+        a.pause();
+        a.set('showFarey', true, { silent: true });
+        setTokens(PRESETS.USU, true);
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>Hyman Bass</b> and <b>Jean-Pierre Serre (1977)</b> proved that an amalgamated free product acts on a tree whose quotient captures its algebraic structure. For $\\mathrm{PSL}_2(\\mathbb{Z}) \\cong C_2 * C_3$, generated by $S(z) = -1/z$ of order $2$ and $ST(z) = -1/(z+1)$ of order $3$, the <b>Bass–Serre tree</b> is an infinite $(2,3)$-bipartite tree dual to the Farey triangulation of $\\mathbb{H}^2$.</p>
+    <p>Order-$2$ vertices sit at $\\mathrm{PSL}_2(\\mathbb{Z})$-images of $i$, order-$3$ vertices at images of $\\rho = e^{2\\pi i/3}$, and edges correspond bijectively to group elements $g$. Because the action on edges is free, every nonempty reduced word walks a unique non-backtracking path from $e_0$.</p>
+    <p class="ref">Plate 021 · Daily Math Atelier · Geometric Group Theory &amp; Hyperbolic Geometry.</p>
+  `),
+  setup: a => {
+    texLabels = DM.texLabels(a);
+  },
+  step: dt => {
+    autoAccum += dt;
+    if (autoAccum >= 0.85) {
+      autoAccum = 0;
+      const last = currentTokens[currentTokens.length - 1];
+      let nextTok;
+      if (currentTokens.length >= 7) {
+        nextTok = last === 'S' ? 'S' : (last === 'U' ? 'U2' : 'U'); // backtrack one step or reset cleanly
+        setTokens([], true);
+        return;
+      }
+      if (!currentTokens.length) nextTok = 'S';
+      else if (last === 'S') nextTok = (currentTokens.length % 4 === 1) ? 'U' : 'U2';
+      else nextTok = 'S';
+      setTokens(appendToken(currentTokens, nextTok), true);
+    }
+  },
+  draw,
+});
+
+app.onResize(a => {
+  geom = a.fitCircle(a.W <= 560 ? 30 : 42);
+});
+
+function hitTestTree(p) {
+  const w = toWorld(p.x, p.y);
+  if (Math.hypot(w[0], w[1]) > 1.04) return null;
+
+  let bestV2 = null, bd2 = 15;
+  for (const v of TREE.v2List) {
+    const [sx, sy] = toScreen(v.pos);
+    const d = Math.hypot(p.x - sx, p.y - sy);
+    if (d < bd2) { bd2 = d; bestV2 = v; }
+  }
+  let bestV3 = null, bd3 = 15;
+  for (const v of TREE.v3List) {
+    const [sx, sy] = toScreen(v.pos);
+    const d = Math.hypot(p.x - sx, p.y - sy);
+    if (d < bd3) { bd3 = d; bestV3 = v; }
+  }
+  if (bestV2 && (!bestV3 || bd2 <= bd3)) return { kind: 'v2', obj: bestV2 };
+  if (bestV3) return { kind: 'v3', obj: bestV3 };
+
+  let bestEdge = null, bde = 14;
+  for (const e of TREE.edges) {
+    for (let i = 0; i < e.pts.length - 1; i++) {
+      const [ax, ay] = toScreen(e.pts[i]);
+      const [bx, by] = toScreen(e.pts[i + 1]);
+      const dx = bx - ax, dy = by - ay;
+      const len2 = dx * dx + dy * dy || 1;
+      const t = DM.clamp(((p.x - ax) * dx + (p.y - ay) * dy) / len2, 0, 1);
+      const d = Math.hypot(p.x - (ax + t * dx), p.y - (ay + t * dy));
+      if (d < bde) { bde = d; bestEdge = e; }
+    }
+  }
+  return bestEdge ? { kind: 'edge', obj: bestEdge } : null;
+}
+
+app.pointer({
+  hover(p) {
+    const h = hitTestTree(p);
+    const prevK = hoverTarget ? `${hoverTarget.kind}:${hoverTarget.obj.key}` : null;
+    const nextK = h ? `${h.kind}:${h.obj.key}` : null;
+    if (prevK !== nextK) {
+      hoverTarget = h;
+      app.cursor(h ? 'pointer' : '');
+      app.redraw();
+    }
+  },
+  leave() {
+    if (hoverTarget) {
+      hoverTarget = null;
+      app.cursor('');
+      app.redraw();
+    }
+  },
+  tap(p) {
+    const h = hitTestTree(p);
+    if (!h) return;
+    const curM = tokensToMatrix(currentTokens);
+    if (h.kind === 'edge') {
+      setTokens(h.obj.tokens, true);
+    } else if (h.kind === 'v2') {
+      const curV2Key = canonicalPSLKey(curM);
+      if (h.obj.key === curV2Key) {
+        setTokens(appendToken(currentTokens, 'S'), true);
+      } else {
+        setTokens(h.obj.tokens, true);
+      }
+    } else if (h.kind === 'v3') {
+      const curV3Pos = matImageRho_Disk(curM);
+      if (Math.hypot(h.obj.pos[0] - curV3Pos[0], h.obj.pos[1] - curV3Pos[1]) < 1e-5) {
+        setTokens(appendToken(currentTokens, 'U'), true);
+      } else {
+        setTokens(h.obj.tokens, true);
+      }
+    }
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('Exact BigInt relations: det(M) = 1, S^2 = -I, and (ST)^3 = -I', () => {
+  if (ex.mat2.det(MAT_S) !== 1n || ex.mat2.det(MAT_T) !== 1n || ex.mat2.det(MAT_U) !== 1n) {
+    return 'generator determinant != 1';
+  }
+  const s2 = ex.mat2.mul(MAT_S, MAT_S);
+  const u3 = ex.mat2.mul(MAT_U, MAT_U2);
+  const negI = [-1n, 0n, 0n, -1n];
+  for (let i = 0; i < 4; i++) {
+    if (s2[i] !== negI[i]) return 'S^2 != -I';
+    if (u3[i] !== negI[i]) return '(ST)^3 != -I';
+  }
+  const prod = tokensToMatrix(['S', 'U', 'S', 'U2', 'S', 'U']);
+  if (ex.mat2.det(prod) !== 1n) return 'word determinant != 1';
+  return true;
+});
+
+DM.test('Fixed points and hyperbolic edge length: S(i) = i, ST(rho) = rho, d_H(g(i), g(rho)) = ln(sqrt(3))', () => {
+  const si = matImageI_UHP(MAT_S);
+  if (Math.hypot(si[0] - 0, si[1] - 1) > 1e-12) return 'S did not fix i';
+  const uRho = matImageRho_UHP(MAT_U);
+  if (Math.hypot(uRho[0] - (-0.5), uRho[1] - SQRT3_2) > 1e-12) return 'ST did not fix rho';
+
+  const testWords = [[], ['S'], ['U'], ['S', 'U'], ['U2', 'S', 'U'], ['S', 'U', 'S', 'U2', 'S']];
+  for (const w of testWords) {
+    const M = tokensToMatrix(w);
+    const zi = matImageI_UHP(M);
+    const zrho = matImageRho_UHP(M);
+    const dUHP = hyp.uhpDist(zi, zrho);
+    const dDisk = hyp.diskDist(uhpToDisk(zi[0], zi[1]), uhpToDisk(zrho[0], zrho[1]));
+    if (Math.abs(dUHP - EDGE_HYP_LEN) > 1e-10) return `UHP edge length drift at ${w.join('.')}: ${dUHP}`;
+    if (Math.abs(dDisk - EDGE_HYP_LEN) > 1e-10) return `Disk edge length drift at ${w.join('.')}: ${dDisk}`;
+  }
+  return true;
+});
+
+DM.test('Free product C2 * C3 uniqueness: all 34 reduced words up to depth 5 map to distinct PSL2(Z) edges', () => {
+  const seen = new Set();
+  const edges = TREE.edges.filter(e => e.depth <= 5);
+  if (edges.length !== 34) return `expected 34 edges up to depth 5, got ${edges.length}`;
+  for (const e of edges) {
+    const k = canonicalPSLKey(e.M);
+    if (seen.has(k)) return `duplicate PSL2(Z) element at ${e.key}`;
+    seen.add(k);
+    if (e.depth > 0 && k === canonicalPSLKey(MAT_I)) return `nontrivial word ${e.key} returned to identity`;
+  }
+  return true;
+});
+
+DM.test('Non-backtracking path strictly alternates V2 and V3 pivots without repeating vertices', () => {
+  const steps = computePathData(['S', 'U', 'S', 'U2', 'S', 'U']);
+  for (let i = 1; i < steps.length; i++) {
+    if (i > 1 && steps[i].pivotKind === steps[i - 1].pivotKind) {
+      return `consecutive pivots had same type at step ${i}`;
+    }
+    const d = hyp.diskDist(steps[i].p2, steps[i].p3);
+    if (Math.abs(d - EDGE_HYP_LEN) > 1e-10) return `edge ${i} hyperbolic length wrong: ${d}`;
+  }
+  return true;
+});
+</script>
+</body>
+</html>

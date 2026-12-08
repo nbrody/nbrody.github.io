@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '021',
+      date: '2026-12-08',
+      file: '2026-12-08-bass-serre-tree.html',
+      title: 'The Bass–Serre Tree of the Modular Group',
+      hook: 'The modular group acts freely on a bipartite tree dual to the hyperbolic Farey triangulation.',
+      topics: ['groups', 'hyperbolic'],
+      defaultTheme: 'light',
+      form: '2d',
+    },
+    {
       plate: '020',
       date: '2026-12-07',
       file: '2026-12-07-apollonian-gasket.html',
