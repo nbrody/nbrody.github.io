@@ -57,6 +57,7 @@ let bc = null;
 try {
   if (typeof BroadcastChannel !== 'undefined') {
     bc = new BroadcastChannel(CHANNEL_NAME);
+    if (typeof bc.unref === 'function') bc.unref();
   }
 } catch {
   bc = null;
