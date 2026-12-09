@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '022',
+      date: '2026-12-09',
+      file: '2026-12-09-seifert-weber-dodecahedral-space.html',
+      title: 'The Seifert–Weber Dodecahedral Space',
+      hook: 'Opposite pentagonal faces glue with a twist, packing five hyperbolic dodecahedra around every edge.',
+      topics: ['hyperbolic', 'topology'],
+      defaultTheme: 'dark',
+      form: '3d',
+    },
+    {
       plate: '021',
       date: '2026-12-08',
       file: '2026-12-08-bass-serre-tree.html',

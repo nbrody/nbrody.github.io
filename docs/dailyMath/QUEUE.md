@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## The Seifert–Weber Dodecahedral Space
-- topics: hyperbolic, topology · form: 3D Klein-ball dodecahedron & edge cycles · theme: dark · modules: `space3d`, `draw`, `math-linalg`, `tex`
-- idea: gluing opposite faces of a regular dodecahedron by a $3\pi/5$ twist groups the 30 edges into six 5-cycles, forcing dihedral angle $2\pi/5$ and a curved hyperbolic 3-manifold.
-- gesture: drag to orbit the 3D dodecahedron or sweep the dihedral angle from Euclidean ($116.57^\circ$) to hyperbolic ($72^\circ$).
-- aha: five dodecahedra must pack around each edge cycle ($5 \times 72^\circ = 360^\circ$), curving the faces inward inside the Klein ball model of $\mathbb{H}^3$.
-- live check: edge-cycle dihedral sum $5 \cdot (2\pi/5) = 2\pi$ and Euler characteristic $\chi = V - E + F = 0$ (`DM.check`).
-- tour: Euclidean dodecahedron whose dihedral angles fail to pack five per edge -> shrink into hyperbolic Klein ball to reach $72^\circ$ -> highlight one 5-edge gluing cycle -> inspect the closed 3-manifold cell decomposition.
-- math: Herbert Seifert and Constantin Weber (1933); the Seifert–Weber space is one of the earliest closed hyperbolic 3-manifolds, obtained from $\{5, 3, 5\}$ dodecahedral tessellation of $\mathbb{H}^3$.
-
 ## Poincaré's Polygon Theorem & Triangle Groups
 - topics: groups, hyperbolic · form: 2D Poincaré disk & reflection group · theme: light · modules: `draw`, `math-complex`, `tex`
 - idea: reflecting a geodesic triangle with angles $\pi/p, \pi/q, \pi/r$ generates a discrete tiling of $S^2$, $\mathbb{E}^2$, or $\mathbb{H}^2$ according to $\frac{1}{p}+\frac{1}{q}+\frac{1}{r} \gtreqless 1$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: modular fundamental area $\operatorname{Area}(\mathcal{F}) = \pi/3$ and horocycle arc length $L(\varepsilon) = 1/\varepsilon$ (`DM.check`).
 - tour: high horocycle $y = 1.2$ circling the cusp -> lower $y$ below $1$ to see segments fold via $S$ and $T^k$ -> reach $y = 0.05$ where the folded curve fills $\mathcal{F}$ -> compare empirical measure against $dx\,dy/y^2$.
 - math: Peter Sarnak (1981) and Marina Ratner (1991); expanding horocycles on finite-volume hyperbolic surfaces equidistribute uniformly, with Zagier linking convergence on $\mathrm{PSL}_2(\mathbb{Z})\backslash\mathbb{H}^2$ to Riemann zeta zeros.
+
+## Fenchel–Nielsen Coordinates & Hyperbolic Pants
+- topics: hyperbolic, topology · form: panes+plot (right-angled hexagons in Poincaré disk | collar length & twist parameter) · theme: light · modules: `draw`, `plot`, `math-complex`, `tex`
+- idea: any hyperbolic pair of pants splits along three geodesic seams into two identical right-angled hexagons uniquely determined by the three boundary cuff lengths $(\ell_1, \ell_2, \ell_3)$.
+- gesture: drag cuff lengths $\ell_1, \ell_2, \ell_3$ or adjust the twist angle $\tau$ gluing two pants into a genus-2 surface.
+- aha: as a cuff shrinks ($\ell \to 0$), the Collar Lemma forces a wide hyperbolic collar around it to blow up logarithmically like $2\operatorname{arsinh}(1/\sinh(\ell/2))$.
+- live check: hyperbolic hexagon law $\cosh(c) = \frac{\cosh a \cosh b + \cosh c'}{\sinh a \sinh b}$ and pants area $2\pi$ (`DM.check`).
+- tour: right-angled hyperbolic hexagon in $\mathbb{D}^2$ -> mirror two hexagons to form one hyperbolic pair of pants -> shrink one cuff to watch the Collar Lemma neighborhood swell -> glue two pants with twist $\tau$.
+- math: Werner Fenchel and Jakob Nielsen (1940s); decomposing a genus-$g$ surface into $2g-2$ hyperbolic pants parametrizes Teichmüller space $\mathcal{T}_g \cong \mathbb{R}_+^{3g-3} \times \mathbb{R}^{3g-3}$.

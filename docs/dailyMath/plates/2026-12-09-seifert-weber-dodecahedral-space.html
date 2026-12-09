@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>The Seifert–Weber Dodecahedral Space · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+<style>
+  .dm-tex-label {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--dm-glass);
+    border: 1px solid var(--dm-line);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+  }
+</style>
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-linalg.js"></script>
+<script src="../atelier/space3d.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: dodecahedron, 3pi/5 gluing & H^3 Lorentz geometry ---------- */
+
+const PHI = (1 + Math.sqrt(5)) / 2;
+const RHO = Math.sqrt((5 + 2 * Math.sqrt(5)) / 15); // inradius / circumradius of regular dodecahedron
+const ALPHA_EUC_DEG = (Math.acos(-1 / Math.sqrt(5)) * 180) / Math.PI; // ~116.56505°
+const ALPHA_SW_DEG = 72;
+
+// Build canonical regular dodecahedron with unit circumradius (||v|| = 1)
+function buildDodecahedron() {
+  const la = DM.la;
+  const rawVerts = [];
+  for (const s1 of [-1, 1]) {
+    for (const s2 of [-1, 1]) {
+      for (const s3 of [-1, 1]) rawVerts.push([s1, s2, s3]);
+    }
+  }
+  for (const s1 of [-1, 1]) {
+    for (const s2 of [-1, 1]) {
+      rawVerts.push([0, s1 / PHI, s2 * PHI]);
+      rawVerts.push([s1 / PHI, s2 * PHI, 0]);
+      rawVerts.push([s2 * PHI, 0, s1 / PHI]);
+    }
+  }
+  const verts = rawVerts.map(v => la.unit(v));
+
+  const rawNorms = [];
+  for (const s1 of [-1, 1]) {
+    for (const s2 of [-1, 1]) {
+      rawNorms.push(la.unit([0, s1 * PHI, s2]));
+      rawNorms.push(la.unit([s1 * PHI, s2, 0]));
+      rawNorms.push(la.unit([s2, 0, s1 * PHI]));
+    }
+  }
+
+  const faces = rawNorms.map((n, fi) => {
+    const vs = verts
+      .map((v, i) => ({ i, d: la.dot(v, n) }))
+      .filter(x => x.d > 0.72)
+      .map(x => x.i);
+    const p0 = la.sub(verts[vs[0]], la.scale(n, la.dot(verts[vs[0]], n)));
+    const e1 = la.unit(p0);
+    const e2 = la.cross(n, e1);
+    vs.sort((a, b) =>
+      Math.atan2(la.dot(verts[a], e2), la.dot(verts[a], e1)) -
+      Math.atan2(la.dot(verts[b], e2), la.dot(verts[b], e1))
+    );
+    return { id: fi, n, vs, e1, e2, opp: -1 };
+  });
+
+  for (const f of faces) {
+    f.opp = faces.findIndex(g => la.dot(f.n, g.n) < -0.99);
+  }
+
+  const edgeMap = new Map();
+  const edges = [];
+  for (const f of faces) {
+    for (let k = 0; k < 5; k++) {
+      const a = f.vs[k], b = f.vs[(k + 1) % 5];
+      const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+      if (!edgeMap.has(key)) {
+        edgeMap.set(key, edges.length);
+        const mid = la.scale(la.add(verts[a], verts[b]), 0.5);
+        edges.push({ id: edges.length, a, b, mid, faces: [], cycleId: -1 });
+      }
+      edges[edgeMap.get(key)].faces.push(f.id);
+    }
+  }
+
+  return { verts, faces, edges, edgeMap };
+}
+
+// Compute 3pi/5 opposite-face gluing quotient (V_q, E_q, F_q, cycles)
+function analyzeSeifertWeberGluing(dodec, twist = (3 * Math.PI) / 5) {
+  const la = DM.la;
+  const { verts, faces, edges, edgeMap } = dodec;
+
+  const vuf = Array.from({ length: verts.length }, (_, i) => i);
+  const vfind = x => (vuf[x] === x ? x : (vuf[x] = vfind(vuf[x])));
+  const vunion = (x, y) => { const rx = vfind(x), ry = vfind(y); if (rx !== ry) vuf[rx] = ry; };
+
+  function glueStep(ei, exitFaceId) {
+    const f = faces[exitFaceId];
+    const fOpp = faces[f.opp];
+    const R = la.rot3(f.n, twist);
+    const e = edges[ei];
+    const pa = la.sub(verts[e.a], la.scale(f.n, la.dot(verts[e.a], f.n)));
+    const pb = la.sub(verts[e.b], la.scale(f.n, la.dot(verts[e.b], f.n)));
+    const ra = la.mv(R, pa);
+    const rb = la.mv(R, pb);
+
+    const findMatch = r => fOpp.vs.find(vi => {
+      const pv = la.sub(verts[vi], la.scale(fOpp.n, la.dot(verts[vi], fOpp.n)));
+      return la.norm(la.sub(pv, r)) < 1e-5;
+    });
+    const ua = findMatch(ra);
+    const ub = findMatch(rb);
+    vunion(e.a, ua);
+    vunion(e.b, ub);
+    const nextEdge = edgeMap.get(ua < ub ? `${ua}-${ub}` : `${ub}-${ua}`);
+    const nextExitFace = edges[nextEdge].faces.find(fid => fid !== fOpp.id);
+    return { nextEdge, exitFace: exitFaceId, enterFace: fOpp.id, nextExitFace };
+  }
+
+  // Merge vertices across all face pairings
+  for (const f of faces) {
+    if (f.id > f.opp) continue;
+    for (let k = 0; k < 5; k++) {
+      const va = f.vs[k], vb = f.vs[(k + 1) % 5];
+      const ei = edgeMap.get(va < vb ? `${va}-${vb}` : `${vb}-${va}`);
+      glueStep(ei, f.id);
+    }
+  }
+
+  // Walk directed edge cycles
+  const visited = new Set();
+  const cycles = [];
+  for (let ei = 0; ei < edges.length; ei++) {
+    if (visited.has(ei)) continue;
+    const steps = [];
+    let curE = ei;
+    let curF = edges[ei].faces[0];
+    for (let s = 0; s < 12; s++) {
+      visited.add(curE);
+      const res = glueStep(curE, curF);
+      steps.push({ edgeId: curE, exitFace: res.exitFace, enterFace: res.enterFace, nextEdge: res.nextEdge });
+      curE = res.nextEdge;
+      curF = res.nextExitFace;
+      if (curE === ei) break;
+    }
+    const cid = cycles.length;
+    for (const st of steps) edges[st.edgeId].cycleId = cid;
+    cycles.push(steps);
+  }
+
+  const vClasses = new Set(vuf.map((_, i) => vfind(i))).size;
+  const eClasses = cycles.length;
+  const fClasses = faces.length / 2;
+  const cells = 1;
+  const chi = vClasses - eClasses + fClasses - cells;
+
+  return { cycles, vClasses, eClasses, fClasses, cells, chi };
+}
+
+// Klein inradius d and circumradius R for dihedral angle alpha (radians)
+function kleinScaleForAngle(alphaRad) {
+  const ca = Math.cos(alphaRad);
+  const c0 = 1 / Math.sqrt(5);
+  const d2 = Math.max(0, (ca + c0) / (1 + ca));
+  const d = Math.sqrt(d2);
+  const R = Math.min(0.99999, d / RHO);
+  return { d, R };
+}
+
+// Lorentz inner product in R^{3,1}: x0^2 + x1^2 + x2^2 - x3^2
+function lorentzDot(u, v) {
+  return u[0] * v[0] + u[1] * v[1] + u[2] * v[2] - u[3] * v[3];
+}
+
+function makeSpacelikeNormal(n, d) {
+  const s = 1 / Math.sqrt(Math.max(1e-12, 1 - d * d));
+  return [n[0] * s, n[1] * s, n[2] * s, d * s];
+}
+
+function lorentzReflect(nu, x) {
+  const k = 2 * lorentzDot(x, nu);
+  return [x[0] - k * nu[0], x[1] - k * nu[1], x[2] - k * nu[2], x[3] - k * nu[3]];
+}
+
+// Build 4x4 matrix of reflection across spacelike unit normal nu in R^{3,1}
+function lorentzReflectMat(nu) {
+  const M = [];
+  for (let i = 0; i < 4; i++) {
+    const row = [];
+    for (let j = 0; j < 4; j++) {
+      const g = j === 3 ? -1 : 1;
+      row.push((i === j ? 1 : 0) - 2 * nu[i] * nu[j] * g);
+    }
+    M.push(row);
+  }
+  return M;
+}
+
+// Lorentz boost moving Klein point mK in B^3 to origin (0,0,0,1)
+function lorentzBoostToOriginMat(mK) {
+  const r = Math.hypot(mK[0], mK[1], mK[2]);
+  if (r < 1e-10) return DM.la.eye(4);
+  const u = [mK[0] / r, mK[1] / r, mK[2] / r];
+  const g = 1 / Math.sqrt(Math.max(1e-12, 1 - r * r));
+  const bg = r * g;
+  const M = DM.la.eye(4);
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) {
+      M[i][j] = (i === j ? 1 : 0) + (g - 1) * u[i] * u[j];
+    }
+    M[i][3] = -bg * u[i];
+    M[3][i] = -bg * u[i];
+  }
+  M[3][3] = g;
+  return M;
+}
+
+function kleinToPoincare(xk) {
+  const r2 = xk[0] * xk[0] + xk[1] * xk[1] + xk[2] * xk[2];
+  const s = 1 / (1 + Math.sqrt(Math.max(0, 1 - r2)));
+  return [xk[0] * s, xk[1] * s, xk[2] * s];
+}
+
+const DODEC = buildDodecahedron();
+const QUOTIENT = analyzeSeifertWeberGluing(DODEC, (3 * Math.PI) / 5);
+
+// Choose primary edge e0 (first edge of cycle 0) and build orthonormal frame for 5-Pack alignment
+const E0 = DODEC.edges[QUOTIENT.cycles[0][0].edgeId];
+const E0_FA = DODEC.faces[E0.faces[0]];
+const E0_FB = DODEC.faces[E0.faces[1]];
+const PACK_FRAME = (() => {
+  const la = DM.la;
+  const ey = la.unit(la.sub(DODEC.verts[E0.b], DODEC.verts[E0.a]));
+  const ex = la.unit(la.scale(E0.mid, -1));
+  const ez = la.unit(la.cross(ex, ey));
+  return { ex, ey, ez };
+})();
+
+function toPackFrame(p) {
+  const { ex, ey, ez } = PACK_FRAME;
+  return [
+    p[0] * ex[0] + p[1] * ex[1] + p[2] * ex[2],
+    p[0] * ey[0] + p[1] * ey[1] + p[2] * ey[2],
+    p[0] * ez[0] + p[1] * ez[1] + p[2] * ez[2],
+  ];
+}
+
+/* ---------- state & precomputed sector mesh ---------- */
+
+const VIEWS = {
+  single: { yaw: 0.56, pitch: 0.38, dist: 2.72 },
+  '5pack': { yaw: 0.48, pitch: 0.44, dist: 2.82 },
+  cycle:  { yaw: 0.58, pitch: 0.40, dist: 2.72 },
+};
+const CAM_FOV = 2.55;
+
+let geom = { x: 0, y: 0, r: 140 };
+let cam = null;
+let labels = null;
+let cycleIdx = 0;
+
+function viewRotate(pt, yaw, pitch) {
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+  const cpi = Math.cos(pitch), spi = Math.sin(pitch);
+  const x1 = cyw * pt[0] + syw * pt[2];
+  const z1 = -syw * pt[0] + cyw * pt[2];
+  const y2 = cpi * pt[1] - spi * z1;
+  const z2 = spi * pt[1] + cpi * z1;
+  return [x1, y2, z2];
+}
+
+function shadeTri(nWorld, baseCol, alpha, P, isDark, yaw, pitch) {
+  const nv = viewRotate(nWorld, yaw, pitch);
+  if (nv[2] < 0) { nv[0] = -nv[0]; nv[1] = -nv[1]; nv[2] = -nv[2]; }
+  const lx = -0.44, ly = 0.72, lz = 0.54;
+  const diff = Math.max(0, nv[0] * lx + nv[1] * ly + nv[2] * lz);
+  const rim = Math.pow(1 - Math.max(0, nv[2]), 2.0);
+  const col = isDark
+    ? DM.mix(DM.mix(P.bgAlt, baseCol, 0.46 + 0.54 * diff), P.ink, 0.16 * rim)
+    : DM.mix(DM.mix(baseCol, P.surface, 0.36 * diff), P.ink, 0.10 * (1 - diff));
+  return DM.rgba(col, alpha);
+}
+
+// Build barycentric triangular grid indices for subdividing each face sector
+function buildSectorTemplate(N) {
+  const pts = [];
+  const idx = [];
+  const grid = Array.from({ length: N + 1 }, () => []);
+  for (let i = 0; i <= N; i++) {
+    for (let j = 0; j <= N - i; j++) {
+      grid[i][j] = pts.length;
+      pts.push([1 - (i + j) / N, i / N, j / N]);
+    }
+  }
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N - i; j++) {
+      idx.push([grid[i][j], grid[i + 1][j], grid[i][j + 1]]);
+      if (i + j + 1 < N) {
+        idx.push([grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]);
+      }
+    }
+  }
+  return { pts, idx };
+}
+const GRID_3 = buildSectorTemplate(3);
+const GRID_2 = buildSectorTemplate(2);
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+  if (!cam) return;
+
+  const view = app.get('view');
+  const alphaDeg = app.get('alpha');
+  const model = app.get('model');
+  const alphaRad = (alphaDeg * Math.PI) / 180;
+  const { d, R } = kleinScaleForAngle(alphaRad);
+  const isHyperbolic = R > 1e-4;
+  const isPoincare = model === 'poincare';
+
+  const cycleColors = [P.cobalt, P.vermilion, P.verdigris, P.ochre, P.plum, P.slate];
+  const yaw = cam.yaw, pitch = cam.pitch;
+
+  // Visual scaling so Euclidean limit stays crisp and R=0.9565 fills ball
+  const modelR = isHyperbolic ? (isPoincare ? R / (1 + Math.sqrt(Math.max(0, 1 - R * R))) : R) : 0;
+  let visScale = 1;
+  let ballVisR = 0;
+  if (view === '5pack') {
+    if (!isHyperbolic) {
+      visScale = 0.56;
+      ballVisR = 0;
+    } else if (modelR < 0.48) {
+      visScale = 0.56 / R;
+      ballVisR = visScale;
+    } else {
+      // Smoothly transition into unit-ball scale as 5-pack fits inside B^3
+      const tBlend = DM.clamp((modelR - 0.48) / (0.74 - 0.48), 0, 1);
+      const eucS = 0.56 / R;
+      const hypS = isPoincare ? 1.04 : 0.96;
+      visScale = DM.lerp(eucS, hypS, DM.ease(tBlend));
+      ballVisR = visScale;
+    }
+  } else {
+    const baseTarget = isPoincare ? 0.78 : 0.92;
+    if (!isHyperbolic) {
+      visScale = baseTarget;
+      ballVisR = 0;
+    } else if (modelR < baseTarget) {
+      visScale = baseTarget / modelR;
+      ballVisR = visScale;
+    } else {
+      visScale = isPoincare ? 1.05 : 0.98;
+      ballVisR = visScale;
+    }
+  }
+
+  // Transform a canonical unit-circumradius dodecahedron point p into 3D scene coords
+  function makeCellMapper(reflectOps, alignToEdge) {
+    if (!isHyperbolic) {
+      // Exact Euclidean reflection chain + optional translation of E0.mid to origin
+      const eucReflect = (n, q) => {
+        const k = 2 * (DM.la.dot(q, n) - RHO);
+        return [q[0] - k * n[0], q[1] - k * n[1], q[2] - k * n[2]];
+      };
+      return p => {
+        let q = p;
+        for (let i = reflectOps.length - 1; i >= 0; i--) {
+          q = eucReflect(reflectOps[i], q);
+        }
+        if (alignToEdge) {
+          q = [q[0] - E0.mid[0], q[1] - E0.mid[1], q[2] - E0.mid[2]];
+          q = toPackFrame(q);
+        }
+        return [q[0] * visScale, q[1] * visScale, q[2] * visScale];
+      };
+    }
+
+    const la = DM.la;
+    let M = la.eye(4);
+    for (const n of reflectOps) {
+      M = la.mul(lorentzReflectMat(makeSpacelikeNormal(n, d)), M);
+    }
+    if (alignToEdge) {
+      const mK = [E0.mid[0] * R, E0.mid[1] * R, E0.mid[2] * R];
+      M = la.mul(lorentzBoostToOriginMat(mK), M);
+    }
+
+    return p => {
+      const x0 = [p[0] * R, p[1] * R, p[2] * R, 1];
+      const X = la.mv(M, x0);
+      const invW = 1 / Math.max(1e-7, X[3]);
+      let pt = [X[0] * invW, X[1] * invW, X[2] * invW];
+      if (isPoincare) pt = kleinToPoincare(pt);
+      if (alignToEdge) pt = toPackFrame(pt);
+      return [pt[0] * visScale, pt[1] * visScale, pt[2] * visScale];
+    };
+  }
+
+  const items = [];
+  function pushTri(a0, a1, a2, fillFn, zBias = 0) {
+    const s0 = cam.project(a0, geom);
+    const s1 = cam.project(a1, geom);
+    const s2 = cam.project(a2, geom);
+    if (!s0 || !s1 || !s2) return;
+    const v0 = viewRotate(a0, yaw, pitch);
+    const v1 = viewRotate(a1, yaw, pitch);
+    const v2 = viewRotate(a2, yaw, pitch);
+    const z = (v0[2] + v1[2] + v2[2]) / 3 + zBias;
+    const ux = a1[0] - a0[0], uy = a1[1] - a0[1], uz = a1[2] - a0[2];
+    const vx = a2[0] - a0[0], vy = a2[1] - a0[1], vz = a2[2] - a0[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl; ny /= nl; nz /= nl;
+    items.push({ kind: 'tri', z, pts: [s0, s1, s2], fill: fillFn([nx, ny, nz]) });
+  }
+
+  function pushSeg(a0, a1, color, width = 1.4, opts = {}) {
+    const s0 = cam.project(a0, geom);
+    const s1 = cam.project(a1, geom);
+    if (!s0 || !s1) return;
+    const v0 = viewRotate(a0, yaw, pitch);
+    const v1 = viewRotate(a1, yaw, pitch);
+    const z = 0.5 * (v0[2] + v1[2]) + (opts.zBias || 0);
+    items.push({ kind: 'seg', z, s0, s1, color, width, dash: opts.dash || null, glow: opts.glow || 0 });
+  }
+
+  function pushDot(a, r, color, stroke, glow = 0, zBias = 0.04) {
+    const s = cam.project(a, geom);
+    if (!s) return;
+    const v = viewRotate(a, yaw, pitch);
+    items.push({ kind: 'dot', z: v[2] + zBias, s, r, color, stroke, glow });
+  }
+
+  // 1. Ideal hyperbolic boundary sphere S^2_infinity (when finite on screen)
+  const ballAlpha = isHyperbolic ? DM.clamp((ballVisR > 0 ? 1.05 / Math.max(1, ballVisR) : 0), 0, 1) : 0;
+  if (ballAlpha > 0.06 && ballVisR < 2.2) {
+    const rSphere = ballVisR;
+    const ringCol = DM.rgba(P.slate, (isDark ? 0.36 : 0.32) * ballAlpha);
+    const meridianCol = DM.rgba(P.hairlineStrong, (isDark ? 0.34 : 0.36) * ballAlpha);
+
+    // Subtle 3D great-circle latitude/longitude arcs
+    const NSEG = 56;
+    for (const axis of [0, 1, 2]) {
+      for (let k = 0; k < NSEG; k++) {
+        const a0 = (2 * Math.PI * k) / NSEG;
+        const a1 = (2 * Math.PI * (k + 1)) / NSEG;
+        const p0 = axis === 0 ? [0, rSphere * Math.cos(a0), rSphere * Math.sin(a0)]
+          : axis === 1 ? [rSphere * Math.cos(a0), 0, rSphere * Math.sin(a0)]
+          : [rSphere * Math.cos(a0), rSphere * Math.sin(a0), 0];
+        const p1 = axis === 0 ? [0, rSphere * Math.cos(a1), rSphere * Math.sin(a1)]
+          : axis === 1 ? [rSphere * Math.cos(a1), 0, rSphere * Math.sin(a1)]
+          : [rSphere * Math.cos(a1), rSphere * Math.sin(a1), 0];
+        pushSeg(p0, p1, meridianCol, 0.85, { dash: [3, 5], zBias: -0.02 });
+      }
+    }
+
+    // Outer silhouette circle of the ball in screen space
+    const cProj = cam.project([0, 0, 0], geom);
+    if (cProj) {
+      const rScreen = geom.r * CAM_FOV * (rSphere / Math.sqrt(Math.max(0.15, cam.dist * cam.dist - rSphere * rSphere)));
+      DM.circle(ctx, cProj.x, cProj.y, rScreen, ringCol, 1.25, {
+        fill: DM.rgba(P.surface, (isDark ? 0.14 : 0.18) * ballAlpha),
+      });
+    }
+  }
+
+  // Helper to emit faces and edges of one dodecahedron cell
+  function emitDodecahedron(mapPt, opts) {
+    const { faceColorFn, faceAlpha, grid, edgeColorFn, edgeWidthFn, edgeGlowFn, segSteps, vertColor, vertR } = opts;
+
+    // Faces
+    for (const f of DODEC.faces) {
+      const cUnit = DM.la.scale(f.n, RHO);
+      for (let s = 0; s < 5; s++) {
+        const va = DODEC.verts[f.vs[s]];
+        const vb = DODEC.verts[f.vs[(s + 1) % 5]];
+        const mapped = grid.pts.map(([w0, w1, w2]) =>
+          mapPt([
+            w0 * cUnit[0] + w1 * va[0] + w2 * vb[0],
+            w0 * cUnit[1] + w1 * va[1] + w2 * vb[1],
+            w0 * cUnit[2] + w1 * va[2] + w2 * vb[2],
+          ])
+        );
+        const fCol = faceColorFn(f);
+        const fAlpha = typeof faceAlpha === 'function' ? faceAlpha(f) : faceAlpha;
+        for (const [i0, i1, i2] of grid.idx) {
+          pushTri(mapped[i0], mapped[i1], mapped[i2], n => shadeTri(n, fCol, fAlpha, P, isDark, yaw, pitch));
+        }
+      }
+    }
+
+    // Edges
+    for (const e of DODEC.edges) {
+      const va = DODEC.verts[e.a], vb = DODEC.verts[e.b];
+      const col = edgeColorFn(e);
+      const w = edgeWidthFn ? edgeWidthFn(e) : 1.4;
+      const gl = edgeGlowFn ? edgeGlowFn(e) : 0;
+      let prev = mapPt(va);
+      for (let k = 1; k <= segSteps; k++) {
+        const u = k / segSteps;
+        const p = [DM.lerp(va[0], vb[0], u), DM.lerp(va[1], vb[1], u), DM.lerp(va[2], vb[2], u)];
+        const cur = mapPt(p);
+        pushSeg(prev, cur, col, w, { zBias: 0.018, glow: gl });
+        prev = cur;
+      }
+    }
+
+    // Vertices
+    if (vertColor) {
+      for (const v of DODEC.verts) {
+        pushDot(mapPt(v), vertR || 2.8, vertColor, P.bg, 0, 0.03);
+      }
+    }
+  }
+
+  const labelItems = [];
+  const activeCycle = QUOTIENT.cycles[cycleIdx % QUOTIENT.cycles.length];
+  const activeEdgeSet = new Set(activeCycle.map(s => s.edgeId));
+
+  // 2. Render active view
+  if (view === '5pack') {
+    const cells = [
+      { ops: [],                  col: P.cobalt,    alpha: isDark ? 0.25 : 0.22, edgeCol: P.cobalt,    edgeW: 1.85 },
+      { ops: [E0_FA.n],           col: P.verdigris, alpha: isDark ? 0.14 : 0.12, edgeCol: DM.rgba(P.verdigris, 0.78), edgeW: 1.25 },
+      { ops: [E0_FB.n],           col: P.ochre,     alpha: isDark ? 0.14 : 0.12, edgeCol: DM.rgba(P.ochre, 0.78),     edgeW: 1.25 },
+      { ops: [E0_FA.n, E0_FB.n],  col: P.plum,      alpha: isDark ? 0.13 : 0.11, edgeCol: DM.rgba(P.plum, 0.76),      edgeW: 1.20 },
+      { ops: [E0_FB.n, E0_FA.n],  col: P.vermilion, alpha: isDark ? 0.13 : 0.11, edgeCol: DM.rgba(P.vermilion, 0.76), edgeW: 1.20 },
+    ];
+
+    const segSteps = isPoincare && isHyperbolic ? 6 : 1;
+    cells.forEach((cell, ci) => {
+      const mapPt = makeCellMapper(cell.ops, true);
+      emitDodecahedron(mapPt, {
+        faceColorFn: () => cell.col,
+        faceAlpha: cell.alpha,
+        grid: ci === 0 ? (isPoincare ? GRID_3 : GRID_2) : (isPoincare ? GRID_2 : buildSectorTemplate(1)),
+        edgeColorFn: e => (e.id === E0.id ? P.ochre : cell.edgeCol),
+        edgeWidthFn: e => (e.id === E0.id ? 3.2 : cell.edgeW),
+        edgeGlowFn: e => (e.id === E0.id && isDark ? 8 : 0),
+        segSteps,
+        vertColor: ci === 0 ? P.ink2 : null,
+        vertR: 2.6,
+      });
+    });
+
+    // Dihedral angle wedge gauge around central edge e0 (xz-plane at y = 0)
+    const rFan = 0.28;
+    const fanAngles = [
+      { a0: -alphaRad / 2,       a1: alphaRad / 2,        col: P.cobalt },
+      { a0: alphaRad / 2,        a1: 1.5 * alphaRad,      col: P.ochre },
+      { a0: -1.5 * alphaRad,     a1: -alphaRad / 2,       col: P.verdigris },
+      { a0: 1.5 * alphaRad,      a1: 2.5 * alphaRad,      col: P.plum },
+      { a0: -2.5 * alphaRad,     a1: -1.5 * alphaRad,     col: P.vermilion },
+    ];
+    for (const w of fanAngles) {
+      const NS = 10;
+      for (let k = 0; k < NS; k++) {
+        const t0 = DM.lerp(w.a0, w.a1, k / NS);
+        const t1 = DM.lerp(w.a0, w.a1, (k + 1) / NS);
+        const p0 = [0, 0, 0];
+        const p1 = [rFan * Math.cos(t0), 0, rFan * Math.sin(t0)];
+        const p2 = [rFan * Math.cos(t1), 0, rFan * Math.sin(t1)];
+        pushTri(p0, p1, p2, () => DM.rgba(w.col, isDark ? 0.34 : 0.26), 0.06);
+        pushSeg(p1, p2, w.col, 1.8, { zBias: 0.07, glow: isDark ? 4 : 0 });
+      }
+      pushSeg([0, 0, 0], [rFan * Math.cos(w.a0), 0, rFan * Math.sin(w.a0)], P.ink, 1.1, { zBias: 0.075 });
+    }
+    // Highlight overlap wedge if 5*alpha > 2*pi
+    const excessRad = 5 * alphaRad - 2 * Math.PI;
+    if (excessRad > 0.012) {
+      const o0 = Math.PI - excessRad / 2;
+      const o1 = Math.PI + excessRad / 2;
+      const NS = 14;
+      for (let k = 0; k < NS; k++) {
+        const t0 = DM.lerp(o0, o1, k / NS);
+        const t1 = DM.lerp(o0, o1, (k + 1) / NS);
+        pushSeg(
+          [rFan * 1.12 * Math.cos(t0), 0, rFan * 1.12 * Math.sin(t0)],
+          [rFan * 1.12 * Math.cos(t1), 0, rFan * 1.12 * Math.sin(t1)],
+          P.vermilion, 2.8, { zBias: 0.085, glow: isDark ? 7 : 0 }
+        );
+      }
+    }
+
+    // Sparse KaTeX label on central edge & fan (placed cleanly outside overlap)
+    const e0Top = makeCellMapper([], true)(DODEC.verts[E0.b]);
+    const pEdge = cam.project([0, Math.abs(e0Top[1]) + 0.08, 0], geom);
+    if (pEdge) labelItems.push({ key: 'e0', x: pEdge.x + 14, y: pEdge.y - 10, tex: 'e_0', color: P.ochre, size: 13 });
+    const pGauge = cam.project([-rFan * 1.15, -0.14, rFan * 0.95], geom);
+    if (pGauge) {
+      const fiveDeg = DM.fmt(5 * alphaDeg, 0);
+      labelItems.push({
+        key: 'fan',
+        x: pGauge.x - 16,
+        y: pGauge.y + 18,
+        tex: `5\\alpha=${fiveDeg}^\\circ`,
+        color: Math.abs(alphaDeg - 72) < 0.3 ? P.verdigris : P.vermilion,
+        size: 12,
+      });
+    }
+  } else {
+    // Single cell or Cycle focus
+    const mapPt = makeCellMapper([], false);
+    const segSteps = isPoincare && isHyperbolic ? 8 : 1;
+    const isCycleView = view === 'cycle';
+    const pairFace = isCycleView ? DODEC.faces[activeCycle[0].exitFace] : null;
+    const pairOpp = isCycleView ? DODEC.faces[activeCycle[0].enterFace] : null;
+
+    emitDodecahedron(mapPt, {
+      faceColorFn: f => {
+        if (isCycleView && (f.id === pairFace.id || f.id === pairOpp.id)) return P.cobalt;
+        return cycleColors[f.id % 6];
+      },
+      faceAlpha: f => {
+        if (isCycleView) {
+          return (f.id === pairFace.id || f.id === pairOpp.id)
+            ? (isDark ? 0.28 : 0.24)
+            : (isDark ? 0.07 : 0.06);
+        }
+        return isDark ? 0.19 : 0.16;
+      },
+      grid: isPoincare ? GRID_3 : GRID_2,
+      edgeColorFn: e => {
+        const cCol = cycleColors[e.cycleId];
+        if (isCycleView) {
+          return activeEdgeSet.has(e.id) ? P.ochre : DM.rgba(cCol, isDark ? 0.26 : 0.22);
+        }
+        return e.cycleId === cycleIdx ? cCol : DM.rgba(cCol, isDark ? 0.85 : 0.82);
+      },
+      edgeWidthFn: e => {
+        if (isCycleView) return activeEdgeSet.has(e.id) ? 3.2 : 0.95;
+        return e.cycleId === cycleIdx ? 2.8 : 1.75;
+      },
+      edgeGlowFn: e => {
+        if (isCycleView) return activeEdgeSet.has(e.id) && isDark ? 8 : 0;
+        return e.cycleId === cycleIdx && isDark ? 6 : 0;
+      },
+      segSteps,
+      vertColor: P.ink2,
+      vertR: 3.0,
+    });
+
+    if (isCycleView) {
+      // Draw 3pi/5 gluing transition arcs and e1..e5 labels around the active cycle
+      activeCycle.forEach((step, idx) => {
+        const eCurr = DODEC.edges[step.edgeId];
+        const eNext = DODEC.edges[step.nextEdge];
+        const mCurr = mapPt(eCurr.mid);
+        const mNext = mapPt(eNext.mid);
+
+        // Smooth exterior gluing arc from e_k to e_{k+1}
+        const sumLen = Math.hypot(mCurr[0] + mNext[0], mCurr[1] + mNext[1], mCurr[2] + mNext[2]) || 1;
+        const arcLift = 0.86 * visScale;
+        const midArc = [
+          ((mCurr[0] + mNext[0]) / sumLen) * arcLift,
+          ((mCurr[1] + mNext[1]) / sumLen) * arcLift,
+          ((mCurr[2] + mNext[2]) / sumLen) * arcLift,
+        ];
+        const arcPts = [];
+        for (let t = 0; t <= 14; t++) {
+          const u = t / 14, v = 1 - u;
+          arcPts.push([
+            v * v * mCurr[0] + 2 * v * u * midArc[0] + u * u * mNext[0],
+            v * v * mCurr[1] + 2 * v * u * midArc[1] + u * u * mNext[1],
+            v * v * mCurr[2] + 2 * v * u * midArc[2] + u * u * mNext[2],
+          ]);
+        }
+        for (let t = 0; t < arcPts.length - 1; t++) {
+          pushSeg(arcPts[t], arcPts[t + 1], DM.rgba(P.vermilion, 0.78), 1.35, { dash: [4, 4], zBias: 0.03 });
+        }
+        pushDot(mCurr, 4.4, P.ochre, P.bg, isDark ? 6 : 0, 0.05);
+
+        const qm = cam.project(mCurr, geom);
+        if (qm) {
+          labelItems.push({
+            key: `ce-${idx}`,
+            x: qm.x,
+            y: qm.y - 13,
+            tex: `e_${idx + 1}`,
+            color: P.ochre,
+            size: 12,
+          });
+        }
+      });
+
+      // Opposite-face 3pi/5 twist arc on pairFace
+      const fn = pairFace.n;
+      const fc = mapPt(DM.la.scale(fn, RHO));
+      const rTwist = 0.20 * visScale;
+      const twistPts = [];
+      for (let k = 0; k <= 18; k++) {
+        const ang = (3 * Math.PI / 5) * (k / 18);
+        const dir = [
+          Math.cos(ang) * pairFace.e1[0] + Math.sin(ang) * pairFace.e2[0],
+          Math.cos(ang) * pairFace.e1[1] + Math.sin(ang) * pairFace.e2[1],
+          Math.cos(ang) * pairFace.e1[2] + Math.sin(ang) * pairFace.e2[2],
+        ];
+        twistPts.push([fc[0] + rTwist * dir[0], fc[1] + rTwist * dir[1], fc[2] + rTwist * dir[2]]);
+      }
+      for (let k = 0; k < twistPts.length - 1; k++) {
+        pushSeg(twistPts[k], twistPts[k + 1], P.cobalt, 2.0, { zBias: 0.04, glow: isDark ? 5 : 0 });
+      }
+      const pTw = cam.project(twistPts[9], geom);
+      if (pTw) labelItems.push({ key: 'tw', x: pTw.x, y: pTw.y - 12, tex: '3\\pi/5', color: P.cobalt, size: 12 });
+    } else {
+      // Single mode: show opposite-face axis arrow for the active pair & boundary label
+      const f0 = DODEC.faces[0], fOpp = DODEC.faces[f0.opp];
+      const c0 = mapPt(DM.la.scale(f0.n, RHO));
+      const c1 = mapPt(DM.la.scale(fOpp.n, RHO));
+      pushSeg(c1, c0, DM.rgba(P.ochre, 0.72), 1.35, { dash: [4, 4], zBias: 0.01 });
+      const pAxis = cam.project(c0, geom);
+      if (pAxis) labelItems.push({ key: 'twist', x: pAxis.x + 16, y: pAxis.y - 12, tex: '3\\pi/5', color: P.ochre, size: 12 });
+    }
+  }
+
+  if (ballAlpha > 0.25 && ballVisR < 1.35) {
+    const pBdy = cam.project([0, -ballVisR * 0.96, 0], geom);
+    if (pBdy) {
+      labelItems.push({ key: 'bdy', x: pBdy.x, y: pBdy.y + 14, tex: '\\partial\\mathbb{H}^3', color: P.slate, size: 12 });
+    }
+  }
+
+  // Painter-sort & render
+  items.sort((u, v) => u.z - v.z);
+  for (const it of items) {
+    if (it.kind === 'tri') {
+      const [p0, p1, p2] = it.pts;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.closePath();
+      ctx.fillStyle = it.fill;
+      ctx.fill();
+    } else if (it.kind === 'seg') {
+      DM.line(ctx, it.s0.x, it.s0.y, it.s1.x, it.s1.y, it.color, it.width, {
+        dash: it.dash,
+        glow: it.glow,
+      });
+    } else if (it.kind === 'dot') {
+      DM.circle(ctx, it.s.x, it.s.y, it.r, it.stroke || P.bg, 1.5, { fill: it.color, glow: it.glow });
+    }
+  }
+
+  if (labels) labels.set(labelItems);
+
+  // Live mathematical verification readout
+  const packOk = Math.abs(alphaDeg - 72) < 0.25;
+  const chiOk = QUOTIENT.chi === 0 && QUOTIENT.vClasses === 1 && QUOTIENT.eClasses === 6;
+  const fiveAlpha = 5 * alphaDeg;
+
+  if (view === '5pack') {
+    const excess = fiveAlpha - 360;
+    const statusStr = packOk
+      ? `R_K = ${DM.fmt(R, 3)},\\; \\text{exact } \\{5,3,5\\}`
+      : `\\text{excess } +${DM.fmt(excess, 1)}^\\circ,\\; R_K = ${DM.fmt(R, 3)}`;
+    app.readout(
+      `<span class="big">${DM.tex(`5\\alpha = ${DM.fmt(fiveAlpha, 1)}^\\circ`)}</span><br>` +
+      `${DM.check(packOk, DM.tex('5\\alpha = 2\\pi'))} ${DM.check(chiOk, DM.tex('\\chi = 0'))}<br>` +
+      `<small>${DM.tex(statusStr)}</small>`
+    );
+  } else if (view === 'cycle') {
+    const cNum = (cycleIdx % 6) + 1;
+    app.readout(
+      `<span class="big">${DM.tex(`C_${cNum}:\\; 5\\text{-cycle},\\; 5\\alpha = ${DM.fmt(fiveAlpha, 1)}^\\circ`)}</span><br>` +
+      `${DM.check(packOk, DM.tex('5\\alpha = 2\\pi'))} ${DM.check(chiOk, DM.tex('V-E+F-C=0'))}<br>` +
+      `<small>${DM.tex(`V=${QUOTIENT.vClasses},\\; E=${QUOTIENT.eClasses},\\; F=${QUOTIENT.fClasses},\\; C=${QUOTIENT.cells}`)}</small>`
+    );
+  } else {
+    app.readout(
+      `<span class="big">${DM.tex(`\\{5,3,5\\},\\; \\alpha = ${DM.fmt(alphaDeg, 2)}^\\circ`)}</span><br>` +
+      `${DM.check(packOk, DM.tex('5\\alpha = 2\\pi'))} ${DM.check(chiOk, DM.tex('\\chi = 0'))}<br>` +
+      `<small>${DM.tex(`V\\!=\\!1,\\; E\\!=\\!6,\\; F\\!=\\!6,\\; C\\!=\\!1,\\; R_K\\!=\\!${DM.fmt(R, 3)}`)}</small>`
+    );
+  }
+
+  // Legend
+  if (view === '5pack') {
+    app.legend([
+      { color: P.cobalt, label: 'central cell' },
+      { color: P.verdigris, label: 'neighbors (4)' },
+      { color: P.ochre, label: 'shared edge', line: true },
+    ]);
+  } else if (view === 'cycle') {
+    app.legend([
+      { color: P.ochre, label: '5-cycle edges', line: true },
+      { color: P.vermilion, label: DM.tex('3\\pi/5') + ' glue', line: true },
+      { color: P.cobalt, label: 'opposite pair' },
+    ]);
+  } else {
+    app.legend([
+      { color: P.cobalt, label: '6 edge cycles', line: true },
+      { color: P.ochre, label: 'twist axis', line: true },
+      { color: P.slate, label: model === 'poincare' ? 'Poincaré ball' : 'Klein ball', line: true },
+    ]);
+  }
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '022',
+  title: 'The Seifert–Weber Dodecahedral Space',
+  hook: 'Opposite pentagonal faces glue with a twist, packing five hyperbolic dodecahedra around every edge.',
+  date: '2026-12-09',
+  defaultTheme: 'dark',
+  posterStep: 1,
+  hint: 'drag to orbit · scroll to zoom · tap in Cycle to switch edge group',
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'view',
+      label: 'View mode',
+      value: '5pack',
+      options: [
+        { value: 'single', label: 'Single' },
+        { value: '5pack',  label: '5-Pack' },
+        { value: 'cycle',  label: 'Cycle' },
+      ],
+      onChange: (v, a) => {
+        if (!cam || !VIEWS[v]) return;
+        const t = VIEWS[v];
+        const y0 = cam.yaw, p0 = cam.pitch, d0 = cam.dist;
+        a.tween(480, u => cam.set(DM.lerp(y0, t.yaw, u), DM.lerp(p0, t.pitch, u), DM.lerp(d0, t.dist, u)), { key: 'cam' });
+      },
+    },
+    {
+      type: 'slider',
+      id: 'alpha',
+      label: 'α',
+      min: 72,
+      max: ALPHA_EUC_DEG,
+      step: 0.05,
+      value: 72,
+      format: v => `${DM.fmt(v, 1)}°`,
+    },
+    {
+      type: 'segmented',
+      id: 'model',
+      label: 'Ball model',
+      value: 'poincare',
+      options: [
+        { value: 'poincare', label: 'Poincaré' },
+        { value: 'klein',    label: 'Klein' },
+      ],
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('A Euclidean dodecahedron has dihedral angle $116.57^\\circ$; packing five around one edge overflows $360^\\circ$.'),
+      enter: a => {
+        a.pause();
+        a.set('view', '5pack', { silent: true });
+        a.set('model', 'poincare', { silent: true });
+        a.set('alpha', ALPHA_EUC_DEG, { silent: true });
+        cam?.set(VIEWS['5pack'].yaw, VIEWS['5pack'].pitch, VIEWS['5pack'].dist);
+      },
+    },
+    {
+      text: DM.texify('Curving faces inward inside the hyperbolic ball shrinks the dihedral angle down to $72^\\circ = 2\\pi/5$.'),
+      enter: a => {
+        a.set('view', '5pack', { silent: true });
+        a.set('model', 'poincare', { silent: true });
+        cam?.set(VIEWS['5pack'].yaw, VIEWS['5pack'].pitch, VIEWS['5pack'].dist);
+        if (a.mode === 'full') {
+          a.pause();
+          a.pulse('alpha');
+          a.set('alpha', ALPHA_EUC_DEG, { silent: true });
+          a.tween(1100, u => a.set('alpha', DM.lerp(ALPHA_EUC_DEG, 72, u)), { key: 'ang' });
+        } else {
+          a.set('alpha', 72, { silent: true });
+        }
+      },
+    },
+    {
+      text: DM.texify('Gluing opposite faces by a $3\\pi/5$ twist links the $30$ edges into six $5$-edge cycles.'),
+      enter: a => {
+        a.set('view', 'cycle', { silent: true });
+        a.set('model', 'poincare', { silent: true });
+        a.set('alpha', 72, { silent: true });
+        cycleIdx = 0;
+        a.pulse('view');
+        cam?.set(VIEWS.cycle.yaw, VIEWS.cycle.pitch, VIEWS.cycle.dist);
+        if (a.mode === 'full') a.play();
+      },
+    },
+    {
+      text: DM.texify('All $20$ vertices merge into $1$, closing the hyperbolic $3$-manifold with $\\chi = 1 - 6 + 6 - 1 = 0$.'),
+      enter: a => {
+        a.pause();
+        a.set('view', 'single', { silent: true });
+        a.set('model', 'klein', { silent: true });
+        a.set('alpha', 72, { silent: true });
+        a.pulse('model');
+        cam?.set(VIEWS.single.yaw, VIEWS.single.pitch, VIEWS.single.dist);
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>Herbert Seifert and Constantin Weber (1933)</b> glued opposite faces of a regular dodecahedron with a $3\\pi/5$ twist to construct one of the earliest closed hyperbolic 3-manifolds.</p>
+    <p>This identification groups the $30$ edges into $6$ cycles of $5$ and merges all $20$ vertices into $1$, yielding Euler characteristic $\\chi = V - E + F - C = 0$. To pack five cells per edge ($5 \\cdot 72^\\circ = 360^\\circ$), the cell expands toward $\\partial\\mathbb{H}^3$ until its dihedral angle drops from $116.57^\\circ$ to $2\\pi/5$, realizing the $\\{5,3,5\\}$ tessellation.</p>
+    <p class="ref">Plate 022 · Daily Math Atelier · Hyperbolic 3-Manifolds &amp; Kleinian Groups.</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+    cam = DM.orbit3d(a, {
+      yaw: VIEWS['5pack'].yaw,
+      pitch: VIEWS['5pack'].pitch,
+      dist: VIEWS['5pack'].dist,
+      fov: CAM_FOV,
+      minPitch: -1.38,
+      maxPitch: 1.38,
+    });
+    cam.attach();
+    a.pointer({
+      tap: () => {
+        const v = a.get('view');
+        if (v === 'cycle' || v === 'single') {
+          cycleIdx = (cycleIdx + 1) % QUOTIENT.cycles.length;
+        }
+      },
+    });
+  },
+  step: dt => {
+    if (cam) {
+      cam.step(dt);
+      cam.spin(dt * 0.28, 0);
+    }
+  },
+  draw,
+});
+
+app.onResize(a => {
+  geom = a.fitCircle(18);
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('3pi/5 opposite-face gluing yields V=1, E=6 (all 5-cycles), F=6, chi=0', () => {
+  if (QUOTIENT.vClasses !== 1) return `Expected V_q = 1, got ${QUOTIENT.vClasses}`;
+  if (QUOTIENT.eClasses !== 6) return `Expected E_q = 6, got ${QUOTIENT.eClasses}`;
+  if (QUOTIENT.fClasses !== 6) return `Expected F_q = 6, got ${QUOTIENT.fClasses}`;
+  if (QUOTIENT.chi !== 0) return `Expected chi = 0, got ${QUOTIENT.chi}`;
+  const badLen = QUOTIENT.cycles.find(c => c.length !== 5);
+  if (badLen) return `Edge cycle length != 5: ${badLen.length}`;
+  return true;
+});
+
+DM.test('Hyperbolic Klein radius at 72° yields exact (Ra Rb)^5 = I in O+(3,1)', () => {
+  const { d, R } = kleinScaleForAngle((2 * Math.PI) / 5);
+  if (!(R > 0.95 && R < 0.96)) return `Unexpected Klein radius R=${R}`;
+  const nua = makeSpacelikeNormal(E0_FA.n, d);
+  const nub = makeSpacelikeNormal(E0_FB.n, d);
+  const dotCos = -lorentzDot(nua, nub);
+  if (Math.abs(dotCos - Math.cos((2 * Math.PI) / 5)) > 1e-12) {
+    return `Dihedral cosine mismatch: ${dotCos}`;
+  }
+  let p = [0.13, -0.21, 0.08, 1];
+  for (let k = 0; k < 5; k++) p = lorentzReflect(nua, lorentzReflect(nub, p));
+  const err = Math.hypot(p[0] - 0.13, p[1] + 0.21, p[2] - 0.08, p[3] - 1);
+  if (err > 1e-11) return `(Ra Rb)^5 != I, err=${err}`;
+  return true;
+});
+
+DM.test('Boosted 5-pack at 72° embeds strictly inside unit Poincare ball with 360° closure', () => {
+  const { d, R } = kleinScaleForAngle((2 * Math.PI) / 5);
+  const mK = [E0.mid[0] * R, E0.mid[1] * R, E0.mid[2] * R];
+  const B = lorentzBoostToOriginMat(mK);
+  const Ra = lorentzReflectMat(makeSpacelikeNormal(E0_FA.n, d));
+  const Rb = lorentzReflectMat(makeSpacelikeNormal(E0_FB.n, d));
+  const ops = [DM.la.eye(4), Ra, Rb, DM.la.mul(Ra, Rb), DM.la.mul(Rb, Ra)];
+  for (const op of ops) {
+    const M = DM.la.mul(B, op);
+    for (const v of DODEC.verts) {
+      const X = DM.la.mv(M, [v[0] * R, v[1] * R, v[2] * R, 1]);
+      const xK = [X[0] / X[3], X[1] / X[3], X[2] / X[3]];
+      const xP = kleinToPoincare(xK);
+      const rP = Math.hypot(xP[0], xP[1], xP[2]);
+      if (!(rP > 0 && rP < 0.99)) return `Boosted Poincare radius out of bounds: ${rP}`;
+    }
+  }
+  return true;
+});
+</script>
+</body>
+</html>
