@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Poincaré's Polygon Theorem & Triangle Groups
-- topics: groups, hyperbolic · form: 2D Poincaré disk & reflection group · theme: light · modules: `draw`, `math-complex`, `tex`
-- idea: reflecting a geodesic triangle with angles $\pi/p, \pi/q, \pi/r$ generates a discrete tiling of $S^2$, $\mathbb{E}^2$, or $\mathbb{H}^2$ according to $\frac{1}{p}+\frac{1}{q}+\frac{1}{r} \gtreqless 1$.
-- gesture: choose $(p,q,r)$ or drag the hyperbolic triangle vertex while watching the reflection tiling snap into discreteness at exact submultiples of $\pi$.
-- aha: crossing $\frac{1}{p}+\frac{1}{q}+\frac{1}{r} = 1$ flips the geometry seamlessly from spherical polyhedra to Euclidean wallpaper to infinite hyperbolic tilings.
-- live check: Gauss–Bonnet triangle area $\Delta = \pi - (\pi/p + \pi/q + \pi/r)$ and reflection word relations $(R_i R_j)^{m_{ij}} = I$ (`DM.check`).
-- tour: $(2,3,6)$ Euclidean flat grid -> step to $(2,3,7)$ hyperbolic tessellation -> inspect $(2,4,5)$ reflection mirrors -> compare triangle angle deficit $\Delta > 0$ against exact hyperbolic area.
-- math: Henri Poincaré (1882) and Walther von Dyck (1882); Poincaré's polygon theorem gives necessary and sufficient angle-cycle conditions for a polygon's side-pairings to generate a discrete Fuchsian group.
-
 ## Ramanujan Graphs & the Alon–Boppana Bound
 - topics: groups, combinatorics · form: panes+plot (LPS Cayley graph | adjacency spectrum & $2\sqrt{d-1}$ bound) · theme: dark · modules: `draw`, `plot`, `math-linalg`, `math-exact`, `tex`
 - idea: Lubotzky–Phillips–Sarnak Cayley graphs of $\mathrm{PSL}_2(\mathbb{F}_q)$ achieve the optimal expander spectrum, trapping every nontrivial eigenvalue strictly inside $[-2\sqrt{d-1}, 2\sqrt{d-1}]$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: hyperbolic hexagon law $\cosh(c) = \frac{\cosh a \cosh b + \cosh c'}{\sinh a \sinh b}$ and pants area $2\pi$ (`DM.check`).
 - tour: right-angled hyperbolic hexagon in $\mathbb{D}^2$ -> mirror two hexagons to form one hyperbolic pair of pants -> shrink one cuff to watch the Collar Lemma neighborhood swell -> glue two pants with twist $\tau$.
 - math: Werner Fenchel and Jakob Nielsen (1940s); decomposing a genus-$g$ surface into $2g-2$ hyperbolic pants parametrizes Teichmüller space $\mathcal{T}_g \cong \mathbb{R}_+^{3g-3} \times \mathbb{R}^{3g-3}$.
+
+## Seifert Surfaces & Knot Genus
+- topics: topology, geometry · form: 3D orientable spanning surface & twisted bands · theme: dark · modules: `space3d`, `draw`, `tex`
+- idea: smoothing every crossing of an oriented knot diagram yields disjoint Seifert circles connected by half-twisted bands, building a two-sided surface in $\mathbb{R}^3$ bounded by the knot.
+- gesture: drag to orbit the 3D Seifert surface, switch knot diagrams (trefoil, figure-eight, $(2,q)$ torus knots), or toggle checkerboard vs oriented band shading.
+- aha: the surface Euler characteristic $\chi = s - c$ immediately yields an upper bound on knot genus $g = \frac{1 - s + c}{2}$, matching the exact minimal genus for alternating knots.
+- live check: orientability of all band gluings and exact Euler-genus identity $2g = 1 - (s - c)$ (`DM.check`).
+- tour: trefoil Seifert circles and twisted bands -> orbit the 3D genus-1 surface -> switch to the figure-eight knot -> compare alternating $(2,q)$ torus knot genus growth.
+- math: Herbert Seifert (1934); Seifert's algorithm proves every tame knot bounds a compact orientable surface in $\mathbb{R}^3$, enabling Alexander invariants and Thurston norm bounds.

@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '023',
+      date: '2026-12-10',
+      file: '2026-12-10-poincare-triangle-groups.html',
+      title: 'Poincaré’s Polygon Theorem & Triangle Groups',
+      hook: 'Reflecting a geodesic triangle across its sides tiles the sphere, flat plane, or hyperbolic disk.',
+      topics: ['groups', 'hyperbolic'],
+      defaultTheme: 'light',
+      form: '2d',
+    },
+    {
       plate: '022',
       date: '2026-12-09',
       file: '2026-12-09-seifert-weber-dodecahedral-space.html',
