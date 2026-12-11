@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Ramanujan Graphs & the Alon–Boppana Bound
-- topics: groups, combinatorics · form: panes+plot (LPS Cayley graph | adjacency spectrum & $2\sqrt{d-1}$ bound) · theme: dark · modules: `draw`, `plot`, `math-linalg`, `math-exact`, `tex`
-- idea: Lubotzky–Phillips–Sarnak Cayley graphs of $\mathrm{PSL}_2(\mathbb{F}_q)$ achieve the optimal expander spectrum, trapping every nontrivial eigenvalue strictly inside $[-2\sqrt{d-1}, 2\sqrt{d-1}]$.
-- gesture: switch prime pairs $(p, q)$ or highlight any vertex and its BFS neighborhood balls.
-- aha: random regular graphs leak eigenvalues close to the Alon–Boppana threshold, whereas arithmetic Cayley graphs respect the Ramanujan bound $2\sqrt{p}$ with a crisp spectral gap.
-- live check: nontrivial spectral radius $\max_{|\lambda|<d} |\lambda| \le 2\sqrt{d-1}$ and $d$-regularity (`DM.check`).
-- tour: $(p+1)$-regular arithmetic Cayley graph -> expand BFS shells to witness logarithmic diameter -> inspect adjacency eigenvalues inside $[-2\sqrt{p}, 2\sqrt{p}]$ -> compare spectral gap against a random $d$-regular graph.
-- math: Alexander Lubotzky, Ralph Phillips, and Peter Sarnak (1988); using quaternion arithmetic and Deligne's proof of the Ramanujan–Petersson conjecture, their Cayley graphs saturate the asymptotic Alon–Boppana spectral bound.
-
 ## The Poincaré–Hopf Index Theorem
 - topics: topology, dynamics · form: panes+plot (stereographic / flat-torus vector field | winding index sum) · theme: light · modules: `draw`, `plot`, `tex`
 - idea: for any smooth tangent vector field with isolated zeros on a closed surface $M$, the sum of local winding indices equals the Euler characteristic $\chi(M)$ regardless of how zeros move or collide.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: orientability of all band gluings and exact Euler-genus identity $2g = 1 - (s - c)$ (`DM.check`).
 - tour: trefoil Seifert circles and twisted bands -> orbit the 3D genus-1 surface -> switch to the figure-eight knot -> compare alternating $(2,q)$ torus knot genus growth.
 - math: Herbert Seifert (1934); Seifert's algorithm proves every tame knot bounds a compact orientable surface in $\mathbb{R}^3$, enabling Alexander invariants and Thurston norm bounds.
+
+## Gromov $\delta$-Hyperbolic Thin Triangles & Dehn's Algorithm
+- topics: groups, hyperbolic · form: 2D hyperbolic geodesic triangles & Cayley word loop · theme: light · modules: `draw`, `math-complex`, `tex`
+- idea: in any $\delta$-hyperbolic metric space, every geodesic triangle is $\delta$-thin—each side stays within distance $\delta$ of the union of the other two—forcing closed word loops to contain short-cutting relators.
+- gesture: drag the three vertices of a geodesic triangle across $\mathbb{D}^2$ or compare Euclidean vs hyperbolic triangle fatness.
+- aha: while large Euclidean triangles grow arbitrarily fat in their inradius, hyperbolic triangles collapse toward an ideal tripod bounded universally by $\delta = \ln(1 + \sqrt{2})$.
+- live check: exact hyperbolic incircle radius $r \le \ln(1 + \sqrt{2})$ and side-proximity thinness $\max d(p, b \cup c) \le \delta$ (`DM.check`).
+- tour: drag a triangle in the Poincaré disk -> witness the internal tripod and inscribed circle -> expand vertices to the ideal boundary -> compare Euclidean scale-invariance against the universal $\delta$ cap.
+- math: Mikhail Gromov (1987) and Max Dehn (1911); $\delta$-thin triangles characterize hyperbolic groups geometrically and guarantee linear-time word problem solvability via Dehn's greedy shortening algorithm.

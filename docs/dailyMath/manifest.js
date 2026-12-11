@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '024',
+      date: '2026-12-11',
+      file: '2026-12-11-ramanujan-lps-graphs.html',
+      title: 'Ramanujan Graphs & the Alon–Boppana Bound',
+      hook: 'Arithmetic Cayley graphs trap every nontrivial eigenvalue strictly inside the Alon–Boppana expander bound.',
+      topics: ['groups', 'combinatorics'],
+      defaultTheme: 'dark',
+      form: 'panes',
+    },
+    {
       plate: '023',
       date: '2026-12-10',
       file: '2026-12-10-poincare-triangle-groups.html',

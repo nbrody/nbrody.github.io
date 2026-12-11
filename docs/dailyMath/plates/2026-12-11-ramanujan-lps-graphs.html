@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Ramanujan Graphs &amp; the Alon–Boppana Bound · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/plot.js"></script>
+<script src="../atelier/math-exact.js"></script>
+<script src="../atelier/math-linalg.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: LPS quaternion Cayley graphs & spectral theory ---------- */
+
+const PAIRS = {
+  '5,7':  { p: 5,  q: 7,  label: '(5, 7)',  groupTex: '\\mathrm{PGL}_2(\\mathbb{F}_7)',  defaultRandSeed: 69220 },
+  '5,11': { p: 5,  q: 11, label: '(5, 11)', groupTex: '\\mathrm{PSL}_2(\\mathbb{F}_{11})', defaultRandSeed: 18894 },
+  '13,5': { p: 13, q: 5,  label: '(13, 5)', groupTex: '\\mathrm{PGL}_2(\\mathbb{F}_5)',  defaultRandSeed: 3047 },
+  '17,5': { p: 17, q: 5,  label: '(17, 5)', groupTex: '\\mathrm{PGL}_2(\\mathbb{F}_5)',  defaultRandSeed: 4099 },
+};
+
+function mod(a, m) {
+  return ((a % m) + m) % m;
+}
+
+function invMod(a, m) {
+  const r = mod(a, m);
+  if (r === 0) return 0;
+  const g = DM.ex.egcd(r, m);
+  return Number(mod(Number(g.x), m));
+}
+
+function legendreSymbol(p, q) {
+  let a = mod(p, q);
+  if (a === 0) return 0;
+  let res = 1;
+  const exp = (q - 1) >> 1;
+  for (let i = 0; i < exp; i++) res = (res * a) % q;
+  return res === 1 ? 1 : -1;
+}
+
+function findQuaternionSplit(q) {
+  for (let x = 0; x < q; x++) {
+    for (let y = 0; y < q; y++) {
+      if ((x * x + y * y + 1) % q === 0) return [x, y];
+    }
+  }
+  throw new Error('No x^2 + y^2 = -1 mod ' + q);
+}
+
+// All p+1 Lipschitz quaternions alpha = a0 + a1 i + a2 j + a3 k with |alpha|^2 = p,
+// a0 > 0 odd, and a1, a2, a3 even (for p == 1 mod 4), mapped into M_2(F_q).
+function lpsGenerators(p, q) {
+  const [x, y] = findQuaternionSplit(q);
+  const gens = [];
+  const lim = Math.floor(Math.sqrt(p));
+  for (let a0 = 1; a0 <= lim; a0 += 2) {
+    for (let a1 = -lim; a1 <= lim; a1++) {
+      if ((a1 & 1) !== 0) continue;
+      for (let a2 = -lim; a2 <= lim; a2++) {
+        if ((a2 & 1) !== 0) continue;
+        for (let a3 = -lim; a3 <= lim; a3++) {
+          if ((a3 & 1) !== 0) continue;
+          if (a0 * a0 + a1 * a1 + a2 * a2 + a3 * a3 !== p) continue;
+          gens.push([
+            mod(a0 + a1 * x + a3 * y, q),
+            mod(-a1 * y + a2 + a3 * x, q),
+            mod(-a1 * y - a2 + a3 * x, q),
+            mod(a0 - a1 * x - a3 * y, q),
+          ]);
+        }
+      }
+    }
+  }
+  return gens;
+}
+
+function normPGL(m, q) {
+  const a = mod(m[0], q), b = mod(m[1], q), c = mod(m[2], q), d = mod(m[3], q);
+  const s = a !== 0 ? invMod(a, q) : b !== 0 ? invMod(b, q) : c !== 0 ? invMod(c, q) : invMod(d, q);
+  return `${(a * s) % q},${(b * s) % q},${(c * s) % q},${(d * s) % q}`;
+}
+
+function mulMat2Mod(A, B, q) {
+  return [
+    (A[0] * B[0] + A[1] * B[2]) % q,
+    (A[0] * B[1] + A[1] * B[3]) % q,
+    (A[2] * B[0] + A[3] * B[2]) % q,
+    (A[2] * B[1] + A[3] * B[3]) % q,
+  ];
+}
+
+// Householder tridiagonalization + implicit QL on symmetric adjacency list
+// Returns eigenvalues sorted descending: lambda_0 >= lambda_1 >= ... >= lambda_{n-1}
+function symmetricAdjacencyEigenvalues(n, adj) {
+  const z = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) {
+    const row = adj[i];
+    const off = i * n;
+    for (let k = 0; k < row.length; k++) z[off + row[k]] += 1;
+  }
+  const d = new Float64Array(n);
+  const e = new Float64Array(n);
+
+  for (let i = n - 1; i > 0; i--) {
+    const l = i - 1;
+    let h = 0;
+    let scale = 0;
+    const iOff = i * n;
+    if (l > 0) {
+      for (let k = 0; k <= l; k++) scale += Math.abs(z[iOff + k]);
+      if (scale === 0) {
+        e[i] = z[iOff + l];
+      } else {
+        const invS = 1 / scale;
+        for (let k = 0; k <= l; k++) {
+          const v = z[iOff + k] * invS;
+          z[iOff + k] = v;
+          h += v * v;
+        }
+        let f = z[iOff + l];
+        let g = f >= 0 ? -Math.sqrt(h) : Math.sqrt(h);
+        e[i] = scale * g;
+        h -= f * g;
+        z[iOff + l] = f - g;
+        f = 0;
+        const invH = 1 / h;
+        for (let j = 0; j <= l; j++) {
+          const jOff = j * n;
+          g = 0;
+          for (let k = 0; k <= j; k++) g += z[jOff + k] * z[iOff + k];
+          for (let k = j + 1; k <= l; k++) g += z[k * n + j] * z[iOff + k];
+          e[j] = g * invH;
+          f += e[j] * z[iOff + j];
+        }
+        const hh = f / (h + h);
+        for (let j = 0; j <= l; j++) {
+          const jOff = j * n;
+          f = z[iOff + j];
+          g = e[j] - hh * f;
+          e[j] = g;
+          for (let k = 0; k <= j; k++) z[jOff + k] -= (f * e[k] + g * z[iOff + k]);
+        }
+      }
+    } else {
+      e[i] = z[iOff + l];
+    }
+    d[i] = h;
+  }
+
+  e[0] = 0;
+  for (let i = 0; i < n; i++) d[i] = z[i * n + i];
+  for (let i = 1; i < n; i++) e[i - 1] = e[i];
+  e[n - 1] = 0;
+
+  for (let l = 0; l < n; l++) {
+    let iter = 0;
+    let m;
+    do {
+      for (m = l; m < n - 1; m++) {
+        if (Math.abs(e[m]) <= 1e-13 * (Math.abs(d[m]) + Math.abs(d[m + 1]))) break;
+      }
+      if (m !== l) {
+        if (iter++ === 60) break;
+        let g = (d[l + 1] - d[l]) / (2 * e[l]);
+        let r = Math.hypot(g, 1);
+        g = d[m] - d[l] + e[l] / (g + (g >= 0 ? Math.abs(r) : -Math.abs(r)));
+        let s = 1, c = 1, p = 0;
+        let i;
+        for (i = m - 1; i >= l; i--) {
+          const f = s * e[i];
+          const b = c * e[i];
+          r = Math.hypot(f, g);
+          e[i + 1] = r;
+          if (r === 0) {
+            d[i + 1] -= p;
+            e[m] = 0;
+            break;
+          }
+          s = f / r;
+          c = g / r;
+          g = d[i + 1] - p;
+          r = (d[i] - g) * s + 2 * c * b;
+          p = s * r;
+          d[i + 1] = g + p;
+          g = c * r - b;
+        }
+        if (r === 0 && i >= l) continue;
+        d[l] -= p;
+        e[l] = g;
+        e[m] = 0;
+      }
+    } while (m !== l);
+  }
+  return Array.from(d).sort((a, b) => b - a);
+}
+
+function analyzeGraphSpectrum(n, adj, d) {
+  const evals = symmetricAdjacencyEigenvalues(n, adj);
+  const bound = 2 * Math.sqrt(d - 1);
+  const nontrivial = [];
+  let maxNT = 0;
+  let bipartite = false;
+  for (const lam of evals) {
+    if (Math.abs(lam - d) < 1e-6) continue;
+    if (Math.abs(lam + d) < 1e-6) {
+      bipartite = true;
+      continue;
+    }
+    nontrivial.push(lam);
+    const a = Math.abs(lam);
+    if (a > maxNT) maxNT = a;
+  }
+  return {
+    evals,
+    nontrivial,
+    bound,
+    maxNT,
+    bipartite,
+    isRamanujan: maxNT <= bound + 1e-8,
+    spectralGap: d - maxNT,
+  };
+}
+
+function buildLPSGraph(p, q) {
+  const gens = lpsGenerators(p, q);
+  const d = gens.length;
+  const verts = new Map();
+  const elems = [[1, 0, 0, 1]];
+  verts.set(normPGL(elems[0], q), 0);
+  const adj = [];
+  for (let i = 0; i < elems.length; i++) {
+    const row = [];
+    for (let g = 0; g < gens.length; g++) {
+      const nxt = mulMat2Mod(elems[i], gens[g], q);
+      const key = normPGL(nxt, q);
+      let j = verts.get(key);
+      if (j === undefined) {
+        j = elems.length;
+        verts.set(key, j);
+        elems.push(nxt);
+      }
+      row.push(j);
+    }
+    adj.push(row);
+  }
+  const n = elems.length;
+  const edges = [];
+  for (let u = 0; u < n; u++) {
+    for (const v of adj[u]) {
+      if (u < v) edges.push([u, v]);
+    }
+  }
+  const spec = analyzeGraphSpectrum(n, adj, d);
+  return { kind: 'lps', p, q, n, d, gens, adj, edges, ...spec };
+}
+
+// Deterministic simple d-regular random graph via edge-switching Markov chain
+function buildRandomRegularGraph(n, d, seed) {
+  let st = (seed >>> 0) || 1;
+  const rng = () => {
+    st = (Math.imul(st, 1664525) + 1013904223) >>> 0;
+    return st / 4294967296;
+  };
+  const adjSet = Array.from({ length: n }, () => new Set());
+  const half = d >> 1;
+  for (let u = 0; u < n; u++) {
+    for (let s = 1; s <= half; s++) {
+      const v = (u + s) % n;
+      adjSet[u].add(v);
+      adjSet[v].add(u);
+    }
+  }
+  const edges = [];
+  for (let u = 0; u < n; u++) {
+    for (const v of adjSet[u]) {
+      if (u < v) edges.push([u, v]);
+    }
+  }
+  const swaps = Math.min(edges.length * 6, 8000);
+  for (let k = 0; k < swaps; k++) {
+    const i = Math.floor(rng() * edges.length);
+    const j = Math.floor(rng() * edges.length);
+    if (i === j) continue;
+    const [a, b] = edges[i];
+    const [c, e] = edges[j];
+    const flip = rng() < 0.5;
+    const u1 = a, v1 = flip ? e : c;
+    const u2 = b, v2 = flip ? c : e;
+    if (u1 === v1 || u2 === v2 || u1 === u2 || v1 === v2) continue;
+    if (adjSet[u1].has(v1) || adjSet[u2].has(v2)) continue;
+    adjSet[a].delete(b); adjSet[b].delete(a);
+    adjSet[c].delete(e); adjSet[e].delete(c);
+    adjSet[u1].add(v1); adjSet[v1].add(u1);
+    adjSet[u2].add(v2); adjSet[v2].add(u2);
+    edges[i] = [u1, v1];
+    edges[j] = [u2, v2];
+  }
+  const adj = adjSet.map(s => Array.from(s));
+  const spec = analyzeGraphSpectrum(n, adj, d);
+  return { kind: 'rand', n, d, seed, adj, edges, ...spec };
+}
+
+function checkDRegularSimple(n, adj, d) {
+  for (let i = 0; i < n; i++) {
+    const row = adj[i];
+    if (row.length !== d) return false;
+    const seen = new Set();
+    for (let k = 0; k < row.length; k++) {
+      const j = row[k];
+      if (j === i || seen.has(j)) return false;
+      seen.add(j);
+    }
+  }
+  return true;
+}
+
+function bfsLayout(graph, rootIdx) {
+  const n = graph.n;
+  const dist = new Int32Array(n).fill(-1);
+  const parent = new Int32Array(n).fill(-1);
+  const queue = [rootIdx];
+  dist[rootIdx] = 0;
+  let maxDist = 0;
+  const shells = [[rootIdx]];
+
+  for (let head = 0; head < queue.length; head++) {
+    const u = queue[head];
+    const du = dist[u];
+    const nbrs = graph.adj[u];
+    for (let k = 0; k < nbrs.length; k++) {
+      const v = nbrs[k];
+      if (dist[v] === -1) {
+        dist[v] = du + 1;
+        parent[v] = u;
+        queue.push(v);
+        if (dist[v] > maxDist) maxDist = dist[v];
+        if (!shells[dist[v]]) shells[dist[v]] = [];
+        shells[dist[v]].push(v);
+      }
+    }
+  }
+
+  // Assign normalized polar coordinates (rho in [0,1], theta) with parent-inherited ordering
+  const rho = new Float64Array(n);
+  const theta = new Float64Array(n);
+  rho[rootIdx] = 0;
+  theta[rootIdx] = -Math.PI / 2;
+
+  for (let r = 1; r <= maxDist; r++) {
+    const list = shells[r] || [];
+    if (r >= 2) {
+      list.sort((a, b) => {
+        const da = theta[parent[a]] - theta[parent[b]];
+        return Math.abs(da) > 1e-9 ? da : a - b;
+      });
+    }
+    const radiusFrac = Math.pow(r / Math.max(1, maxDist), 0.88);
+    const m = list.length;
+    const phase = r % 2 === 0 ? 0 : Math.PI / Math.max(2, m);
+    for (let i = 0; i < m; i++) {
+      const v = list[i];
+      rho[v] = radiusFrac;
+      theta[v] = -Math.PI / 2 + phase + (2 * Math.PI * i) / m;
+    }
+  }
+
+  const cumSizes = [];
+  let acc = 0;
+  for (let r = 0; r <= maxDist; r++) {
+    acc += (shells[r] ? shells[r].length : 0);
+    cumSizes.push(acc);
+  }
+
+  return { dist, parent, shells, maxDist, rho, theta, cumSizes, connected: queue.length === n };
+}
+
+function kestenMckayDensity(lam, d) {
+  const b2 = 4 * (d - 1);
+  if (lam * lam >= b2) return 0;
+  return (d * Math.sqrt(b2 - lam * lam)) / (2 * Math.PI * (d * d - lam * lam));
+}
+
+function spectralKDE(nontrivial, d, samples = 140) {
+  const xmin = -d - 0.5;
+  const xmax = d + 0.5;
+  const sigma = d <= 6 ? 0.28 : 0.44;
+  const inv2s2 = 1 / (2 * sigma * sigma);
+  const norm = 1 / (Math.max(1, nontrivial.length) * sigma * Math.sqrt(2 * Math.PI));
+  const pts = [];
+  for (let i = 0; i <= samples; i++) {
+    const x = xmin + ((xmax - xmin) * i) / samples;
+    let y = 0;
+    for (let k = 0; k < nontrivial.length; k++) {
+      const diff = x - nontrivial[k];
+      if (Math.abs(diff) < 4 * sigma) y += Math.exp(-diff * diff * inv2s2);
+    }
+    pts.push([x, y * norm]);
+  }
+  return pts;
+}
+
+/* ---------- caches & state ---------- */
+
+const lpsCache = new Map();
+const randCache = new Map();
+
+function getLPS(pairKey) {
+  if (!lpsCache.has(pairKey)) {
+    const spec = PAIRS[pairKey] || PAIRS['5,7'];
+    lpsCache.set(pairKey, buildLPSGraph(spec.p, spec.q));
+  }
+  return lpsCache.get(pairKey);
+}
+
+function getRandomComp(pairKey, seedOffset) {
+  const spec = PAIRS[pairKey] || PAIRS['5,7'];
+  const lps = getLPS(pairKey);
+  const seed = spec.defaultRandSeed + seedOffset * 1013;
+  const key = `${pairKey}:${seed}`;
+  if (!randCache.has(key)) {
+    randCache.set(key, buildRandomRegularGraph(lps.n, lps.d, seed));
+  }
+  return randCache.get(key);
+}
+
+let rootIdx = 0;
+let hoveredIdx = -1;
+let randStep = 0;
+let screenPts = [];
+let playAccum = 0;
+let labels = null;
+
+function drawPaneSurface(ctx, pane, P, isDark) {
+  DM.polygon(
+    ctx,
+    [
+      [pane.x + 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + pane.h - 2],
+      [pane.x + 2, pane.y + pane.h - 2],
+    ],
+    DM.rgba(P.surface, isDark ? 0.36 : 0.58),
+    P.hairline,
+    1
+  );
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+
+  const cayleyPane = app.pane('cayley');
+  const specPane = app.pane('spectrum');
+  if (!cayleyPane || !specPane) return;
+
+  drawPaneSurface(ctx, cayleyPane, P, isDark);
+  drawPaneSurface(ctx, specPane, P, isDark);
+
+  const pairKey = app.get('pair');
+  const pairSpec = PAIRS[pairKey] || PAIRS['5,7'];
+  const lps = getLPS(pairKey);
+  const rand = getRandomComp(pairKey, randStep);
+  const model = app.get('model');
+  const activeGraph = model === 'rand' ? rand : lps;
+
+  if (rootIdx >= activeGraph.n) rootIdx = 0;
+  const bfs = bfsLayout(activeGraph, rootIdx);
+  const rBall = Math.min(bfs.maxDist, Math.round(app.get('radius')));
+
+  const texItems = [];
+  const activeCol = model === 'rand' ? P.ochre : P.cobalt;
+
+  /* ---- Left Pane: Concentric BFS Shells of (p+1)-Regular Graph ---- */
+  app.clip(cayleyPane, () => {
+    const padTop = 30;
+    const padSide = 18;
+    const padBot = 20;
+    const cx = cayleyPane.x + cayleyPane.w * 0.5;
+    const cy = cayleyPane.y + padTop + (cayleyPane.h - padTop - padBot) * 0.5;
+    const maxR = Math.max(36, Math.min(cayleyPane.w - 2 * padSide, cayleyPane.h - padTop - padBot) * 0.48);
+
+    screenPts = new Array(activeGraph.n);
+    for (let i = 0; i < activeGraph.n; i++) {
+      const rr = maxR * bfs.rho[i];
+      const th = bfs.theta[i];
+      screenPts[i] = [cx + rr * Math.cos(th), cy + rr * Math.sin(th)];
+    }
+
+    // Concentric shell guide rings
+    for (let s = 1; s <= bfs.maxDist; s++) {
+      const rr = maxR * Math.pow(s / Math.max(1, bfs.maxDist), 0.88);
+      const isFrontierRing = s === rBall;
+      const ringCol = isFrontierRing
+        ? DM.rgba(model === 'rand' ? P.ochre : P.verdigris, isDark ? 0.58 : 0.48)
+        : DM.rgba(P.ink, isDark ? 0.08 : 0.07);
+      DM.ring(ctx, cx, cy, rr, ringCol, isFrontierRing ? 1.25 : 0.8, isFrontierRing ? { dash: [4, 4] } : {});
+    }
+
+    // Layer 1: Faint exterior structural edges (outside B_r)
+    const extAlpha = activeGraph.n > 400 ? (isDark ? 0.045 : 0.04) : (isDark ? 0.08 : 0.065);
+    ctx.save();
+    ctx.strokeStyle = DM.rgba(P.ink, extAlpha);
+    ctx.lineWidth = 0.65;
+    ctx.beginPath();
+    for (let i = 0; i < activeGraph.edges.length; i++) {
+      const [u, v] = activeGraph.edges[i];
+      if (bfs.dist[u] <= rBall && bfs.dist[v] <= rBall) continue;
+      ctx.moveTo(screenPts[u][0], screenPts[u][1]);
+      ctx.lineTo(screenPts[v][0], screenPts[v][1]);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Layer 2: Cross-edges inside B_r
+    ctx.save();
+    ctx.strokeStyle = DM.rgba(activeCol, isDark ? 0.24 : 0.18);
+    ctx.lineWidth = activeGraph.n > 400 ? 0.75 : 0.95;
+    ctx.beginPath();
+    for (let i = 0; i < activeGraph.edges.length; i++) {
+      const [u, v] = activeGraph.edges[i];
+      if (bfs.dist[u] > rBall || bfs.dist[v] > rBall) continue;
+      if (bfs.parent[u] === v || bfs.parent[v] === u) continue;
+      ctx.moveTo(screenPts[u][0], screenPts[u][1]);
+      ctx.lineTo(screenPts[v][0], screenPts[v][1]);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Layer 3: Crisp BFS spanning-tree edges inside B_r
+    ctx.save();
+    ctx.strokeStyle = DM.rgba(activeCol, isDark ? 0.78 : 0.68);
+    ctx.lineWidth = activeGraph.n > 400 ? 1.05 : 1.35;
+    ctx.beginPath();
+    for (let v = 0; v < activeGraph.n; v++) {
+      const p = bfs.parent[v];
+      if (p < 0 || bfs.dist[v] > rBall) continue;
+      ctx.moveTo(screenPts[p][0], screenPts[p][1]);
+      ctx.lineTo(screenPts[v][0], screenPts[v][1]);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Vertices ordered outer -> frontier -> root
+    const baseR = activeGraph.n > 450 ? 2.1 : activeGraph.n > 200 ? 2.7 : 3.5;
+    for (let i = 0; i < activeGraph.n; i++) {
+      const d = bfs.dist[i];
+      if (d <= rBall) continue;
+      DM.dot(ctx, screenPts[i][0], screenPts[i][1], baseR * 0.72, DM.rgba(P.muted, isDark ? 0.42 : 0.36));
+    }
+    for (let i = 0; i < activeGraph.n; i++) {
+      const d = bfs.dist[i];
+      if (d === 0 || d > rBall) continue;
+      const isFrontier = d === rBall;
+      const col = isFrontier ? (model === 'rand' ? P.ochre : P.verdigris) : activeCol;
+      const rad = isFrontier ? baseR * 1.25 : baseR;
+      DM.dot(ctx, screenPts[i][0], screenPts[i][1], rad, col);
+    }
+
+    // Hover highlight
+    if (hoveredIdx >= 0 && hoveredIdx < activeGraph.n) {
+      const [hx, hy] = screenPts[hoveredIdx];
+      DM.circle(ctx, hx, hy, baseR + 4.5, P.ink, 1.2);
+    }
+
+    // Root vertex v0
+    const [rx, ry] = screenPts[rootIdx];
+    DM.circle(ctx, rx, ry, 8.5, DM.rgba(P.vermilion, 0.34), 1.1, {
+      fill: DM.rgba(P.vermilion, isDark ? 0.18 : 0.12),
+    });
+    DM.dot(ctx, rx, ry, 4.2, P.vermilion, { stroke: P.surface, strokeWidth: 1.3 });
+
+    texItems.push({
+      key: 'v0',
+      x: rx + 12,
+      y: ry - 12,
+      tex: 'v_0',
+      color: P.vermilion,
+      size: 11.5,
+    });
+
+    if (rBall > 0 && rBall <= bfs.maxDist) {
+      const ringR = maxR * Math.pow(rBall / Math.max(1, bfs.maxDist), 0.88);
+      const ang = -Math.PI * 0.25;
+      texItems.push({
+        key: 'ballLbl',
+        x: DM.clamp(cx + (ringR + 14) * Math.cos(ang), cayleyPane.x + 28, cayleyPane.x + cayleyPane.w - 28),
+        y: DM.clamp(cy + (ringR + 14) * Math.sin(ang), cayleyPane.y + 36, cayleyPane.y + cayleyPane.h - 14),
+        tex: `B_{${rBall}}`,
+        color: model === 'rand' ? P.ochre : P.verdigris,
+        size: 11,
+      });
+    }
+  });
+
+  /* ---- Right Pane: Eigenvalue Tracks + Kesten-McKay Spectral Density ---- */
+  app.clip(specPane, () => {
+    const compact = specPane.h < 300;
+    const splitY = specPane.y + (compact ? Math.max(92, specPane.h * 0.40) : Math.max(114, specPane.h * 0.36));
+    const trackBox = {
+      x: specPane.x + 12,
+      y: specPane.y + 28,
+      w: Math.max(80, specPane.w - 24),
+      h: Math.max(60, splitY - specPane.y - 32),
+    };
+    const plotBox = {
+      x: specPane.x + 8,
+      y: splitY + 4,
+      w: Math.max(80, specPane.w - 16),
+      h: Math.max(90, specPane.y + specPane.h - splitY - 12),
+    };
+
+    DM.line(ctx, specPane.x + 12, splitY, specPane.x + specPane.w - 12, splitY, P.hairline, 1);
+
+    // Top sub-panel: Dual Eigenvalue Comb (LPS vs Random) on [-d, d]
+    const d = lps.d;
+    const bound = lps.bound;
+    const xlim = [-d - 0.8, d + 0.8];
+    const plotLeft = trackBox.x + 36;
+    const plotRight = trackBox.x + trackBox.w - 10;
+    const sx = lam => plotLeft + ((lam - xlim[0]) / (xlim[1] - xlim[0])) * Math.max(20, plotRight - plotLeft);
+
+    const bxL = sx(-bound);
+    const bxR = sx(bound);
+    const yTop = trackBox.y + 8;
+    const yBot = trackBox.y + trackBox.h - 16;
+
+    // Shaded Ramanujan zone [-2*sqrt(d-1), 2*sqrt(d-1)]
+    DM.polygon(
+      ctx,
+      [[bxL, yTop], [bxR, yTop], [bxR, yBot], [bxL, yBot]],
+      DM.rgba(P.verdigris, isDark ? 0.11 : 0.08),
+      null,
+      0
+    );
+    DM.dashed(ctx, bxL, yTop - 2, bxL, yBot + 2, DM.rgba(P.verdigris, 0.72), 1.1, [3, 3]);
+    DM.dashed(ctx, bxR, yTop - 2, bxR, yBot + 2, DM.rgba(P.verdigris, 0.72), 1.1, [3, 3]);
+
+    const yLPS = yTop + (yBot - yTop) * 0.30;
+    const yRand = yTop + (yBot - yTop) * 0.74;
+    DM.line(ctx, plotLeft, yLPS, plotRight, yLPS, DM.rgba(P.ink, 0.18), 0.9);
+    DM.line(ctx, plotLeft, yRand, plotRight, yRand, DM.rgba(P.ink, 0.18), 0.9);
+
+    // Track ticks
+    const tickH = compact ? 6 : 8;
+    const drawSpectrumTicks = (graph, yMid, baseColor, active) => {
+      const dense = graph.n > 200;
+      const alpha = dense
+        ? (active ? (isDark ? 0.42 : 0.36) : (isDark ? 0.24 : 0.20))
+        : (active ? (isDark ? 0.78 : 0.72) : (isDark ? 0.36 : 0.28));
+      for (let i = 0; i < graph.evals.length; i++) {
+        const lam = graph.evals[i];
+        const x = sx(lam);
+        const isTrivial = Math.abs(Math.abs(lam) - d) < 1e-6;
+        const leaks = !isTrivial && Math.abs(lam) > bound + 1e-8;
+        const col = isTrivial
+          ? DM.rgba(P.muted, active ? 0.85 : 0.45)
+          : leaks
+            ? P.vermilion
+            : DM.rgba(baseColor, alpha);
+        const h = leaks ? tickH + 3 : isTrivial ? tickH - 1 : tickH;
+        DM.line(ctx, x, yMid - h, x, yMid + h, col, leaks ? 2.0 : 1.0);
+        if (leaks) {
+          DM.circle(ctx, x, yMid - h - 3.5, 4.5, DM.rgba(P.vermilion, 0.35), 1.0, {
+            fill: DM.rgba(P.vermilion, 0.14),
+          });
+          DM.dot(ctx, x, yMid - h - 3.5, 2.6, P.vermilion);
+        }
+      }
+      // Trivial +d / -d dots
+      DM.dot(ctx, sx(d), yMid, 2.8, DM.rgba(P.muted, active ? 0.9 : 0.5));
+      if (graph.bipartite) DM.dot(ctx, sx(-d), yMid, 2.8, DM.rgba(P.muted, active ? 0.9 : 0.5));
+    };
+
+    drawSpectrumTicks(lps, yLPS, P.cobalt, model === 'lps');
+    drawSpectrumTicks(rand, yRand, P.ochre, model === 'rand');
+
+    texItems.push(
+      { key: 'trkLps', x: plotLeft - 6, y: yLPS, tex: '\\text{LPS}', color: model === 'lps' ? P.cobalt : P.muted, size: 10.5, align: 'right' },
+      { key: 'trkRnd', x: plotLeft - 6, y: yRand, tex: '\\text{Rand}', color: model === 'rand' ? P.ochre : P.muted, size: 10.5, align: 'right' },
+      { key: 'bndL', x: bxL, y: yBot + 10, tex: `-2\\sqrt{${pairSpec.p}}`, color: P.verdigris, size: 10 },
+      { key: 'bndR', x: bxR, y: yBot + 10, tex: `2\\sqrt{${pairSpec.p}}`, color: P.verdigris, size: 10 },
+      { key: 'trivR', x: sx(d), y: yBot + 10, tex: `+${d}`, color: P.muted, size: 10 }
+    );
+    if (lps.bipartite) {
+      texItems.push({ key: 'trivL', x: sx(-d), y: yBot + 10, tex: `-${d}`, color: P.muted, size: 10 });
+    }
+
+    // Bottom sub-panel: Spectral Density KDE vs Kesten-McKay Law
+    const kmPts = [];
+    const samples = 140;
+    for (let i = 0; i <= samples; i++) {
+      const lam = -bound + (2 * bound * i) / samples;
+      kmPts.push([lam, kestenMckayDensity(lam, d)]);
+    }
+    const lpsKDE = spectralKDE(lps.nontrivial, d, 140);
+    const randKDE = spectralKDE(rand.nontrivial, d, 140);
+
+    let yMax = kestenMckayDensity(0, d) * 1.45;
+    for (const pt of lpsKDE) if (pt[1] * 1.15 > yMax) yMax = pt[1] * 1.15;
+    for (const pt of randKDE) if (pt[1] * 1.15 > yMax) yMax = pt[1] * 1.15;
+
+    const inactiveSeries = model === 'lps'
+      ? { data: randKDE, color: DM.rgba(P.ochre, isDark ? 0.42 : 0.36), width: 1.2, dash: [3, 3] }
+      : { data: lpsKDE, color: DM.rgba(P.cobalt, isDark ? 0.42 : 0.36), width: 1.2, dash: [3, 3] };
+
+    const activeSeries = model === 'lps'
+      ? { data: lpsKDE, color: P.cobalt, width: 1.9, fill: DM.rgba(P.cobalt, isDark ? 0.16 : 0.11) }
+      : { data: randKDE, color: P.ochre, width: 1.9, fill: DM.rgba(P.ochre, isDark ? 0.16 : 0.11) };
+
+    const pl = DM.plot(ctx, plotBox, {
+      pad: { top: 14, right: 12, bottom: 26, left: 38 },
+      xlim,
+      ylim: [0, yMax],
+      refs: [
+        { x: -bound, color: DM.rgba(P.verdigris, 0.72), dash: [4, 4], width: 1.1 },
+        { x: bound, color: DM.rgba(P.verdigris, 0.72), dash: [4, 4], width: 1.1 },
+      ],
+      series: [
+        inactiveSeries,
+        activeSeries,
+        { data: kmPts, color: P.verdigris, width: 1.45, dash: [5, 3] },
+      ],
+    });
+
+    texItems.push({
+      key: 'kmLbl',
+      x: pl.px + pl.pw - 4,
+      y: pl.py + 8,
+      tex: '\\rho_{\\mathrm{KM}}(\\lambda)',
+      color: P.verdigris,
+      size: 10.5,
+      align: 'right',
+    });
+  });
+
+  if (labels) labels.set(texItems);
+
+  /* ---- Live Readout & Invariant Checks ---- */
+  const ballCount = bfs.cumSizes[rBall] || 1;
+  const regOk = checkDRegularSimple(activeGraph.n, activeGraph.adj, activeGraph.d);
+  const ramOk = activeGraph.isRamanujan;
+  const specLine = `|\\lambda_{\\text{nt}}|_{\\max} = ${DM.fmt(activeGraph.maxNT, 2)}`;
+
+  app.readout(
+    `<span class="big">${DM.tex(pairSpec.groupTex)}</span> &nbsp;${DM.tex(`d=${activeGraph.d},\\, N=${activeGraph.n}`)}<br>` +
+    `${DM.tex(`${specLine}`)} / ${DM.tex(`${DM.fmt(lps.bound, 2)}`)} &nbsp;${DM.tex(`|B_${rBall}|=${ballCount}`)}<br>` +
+    `${DM.check(regOk, DM.tex(`${activeGraph.d}\\text{-regular}`))} ${DM.check(ramOk, DM.tex('\\max|\\lambda_{\\text{nt}}| \\le 2\\sqrt{d-1}'))}`
+  );
+
+  app.legend([
+    { color: P.cobalt, label: 'LPS Cayley' },
+    { color: P.verdigris, label: DM.tex('\\pm 2\\sqrt{d-1}') },
+    { color: P.ochre, label: 'Random d-reg' },
+    { color: P.vermilion, label: 'root / leak' },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '024',
+  title: 'Ramanujan Graphs & the Alon–Boppana Bound',
+  hook: 'Arithmetic Cayley graphs trap every nontrivial eigenvalue strictly inside the Alon–Boppana expander bound.',
+  date: '2026-12-11',
+  defaultTheme: 'dark',
+  posterStep: 1,
+  hint: 'tap a vertex to re-root BFS shells',
+  panes: [
+    { id: 'cayley', weight: 1.12, label: 'cayley bfs shells' },
+    { id: 'spectrum', weight: 1.0, label: 'adjacency spectrum' },
+  ],
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'pair',
+      label: 'Prime pair (p, q)',
+      value: '5,7',
+      options: [
+        { value: '5,7', label: '(5,7)' },
+        { value: '5,11', label: '(5,11)' },
+        { value: '13,5', label: '(13,5)' },
+        { value: '17,5', label: '(17,5)' },
+      ],
+      onChange: (val, a) => {
+        rootIdx = 0;
+        const g = getLPS(val);
+        const bfs = bfsLayout(g, 0);
+        if (a.get('radius') > bfs.maxDist) a.set('radius', bfs.maxDist, { silent: true });
+      },
+    },
+    {
+      type: 'slider',
+      id: 'radius',
+      label: DM.tex('r'),
+      min: 0,
+      max: 6,
+      step: 1,
+      value: 2,
+      format: v => String(Math.round(v)),
+    },
+    {
+      type: 'segmented',
+      id: 'model',
+      label: 'Graph model',
+      value: 'lps',
+      options: [
+        { value: 'lps', label: 'LPS' },
+        { value: 'rand', label: 'Random' },
+      ],
+    },
+    {
+      type: 'button',
+      id: 'resample',
+      icon: 'shuffle',
+      title: 'Sample fresh random d-regular graph',
+      onClick: () => {
+        randStep += 1;
+      },
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('The LPS Cayley graph on $\\mathrm{PGL}_2(\\mathbb{F}_7)$ arranges 336 vertices of degree 6 in BFS shells.'),
+      enter: a => {
+        a.pause();
+        rootIdx = 0;
+        randStep = 0;
+        a.set('pair', '5,7', { silent: true });
+        a.set('model', 'lps', { silent: true });
+        a.set('radius', 2, { silent: true });
+        a.relayout();
+      },
+    },
+    {
+      text: DM.texify('Expanding $B_r(v_0)$ reveals logarithmic diameter: every vertex lies within five steps.'),
+      enter: a => {
+        a.pause();
+        rootIdx = 0;
+        a.set('pair', '5,7', { silent: true });
+        a.set('model', 'lps', { silent: true });
+        a.relayout();
+        a.pulse('radius');
+        a.tween(700, u => a.set('radius', Math.round(1 + 4 * u), { silent: true }), { key: 'r' });
+      },
+    },
+    {
+      text: DM.texify('In $\\mathrm{PSL}_2(\\mathbb{F}_{11})$, all 659 nontrivial eigenvalues stay inside $[-2\\sqrt{5}, 2\\sqrt{5}]$.'),
+      enter: a => {
+        a.pause();
+        rootIdx = 0;
+        a.set('pair', '5,11', { silent: true });
+        a.set('model', 'lps', { silent: true });
+        a.set('radius', 3, { silent: true });
+        a.pulse('pair');
+        a.relayout();
+      },
+    },
+    {
+      text: DM.texify('A random $6$-regular graph leaks eigenvalues past $2\\sqrt{5}$, breaking the Ramanujan bound.'),
+      enter: a => {
+        a.pause();
+        rootIdx = 0;
+        randStep = 0;
+        a.set('pair', '5,7', { silent: true });
+        a.set('model', 'rand', { silent: true });
+        a.set('radius', 3, { silent: true });
+        a.pulse('model');
+        a.relayout();
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>Alexander Lubotzky, Ralph Phillips, and Peter Sarnak (1988)</b> constructed explicit $(p+1)$-regular Cayley graphs $X^{p,q}$ on $\\mathrm{PSL}_2(\\mathbb{F}_q)$ or $\\mathrm{PGL}_2(\\mathbb{F}_q)$ from $p+1$ Lipschitz quaternions of norm $p$.</p>
+    <p>By <b>Deligne's theorem</b> on the Ramanujan–Petersson conjecture, every nontrivial adjacency eigenvalue satisfies $|\\lambda| \\le 2\\sqrt{p} = 2\\sqrt{d-1}$. This saturates the asymptotic <b>Alon–Boppana bound</b> (1986), yielding optimal spectral expansion and logarithmic diameter.</p>
+    <p class="ref">Plate 024 · Daily Math Atelier · Lubotzky–Phillips–Sarnak (1988).</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+  },
+  step: (dt, a) => {
+    playAccum += dt;
+    if (playAccum >= 0.75) {
+      playAccum = 0;
+      const g = getLPS(a.get('pair'));
+      const bfs = bfsLayout(g, rootIdx);
+      const cur = Math.round(a.get('radius'));
+      a.set('radius', cur >= bfs.maxDist ? 0 : cur + 1, { silent: true });
+    }
+  },
+  draw,
+});
+
+app.pointer({
+  tap(p) {
+    if (!p.pane || p.pane.id !== 'cayley' || !screenPts.length) return;
+    let best = -1;
+    let bestD = 20;
+    for (let i = 0; i < screenPts.length; i++) {
+      const d = Math.hypot(p.x - screenPts[i][0], p.y - screenPts[i][1]);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best >= 0) {
+      app.pause();
+      rootIdx = best;
+    }
+  },
+  hover(p) {
+    if (!p.pane || p.pane.id !== 'cayley' || !screenPts.length) {
+      if (hoveredIdx !== -1) { hoveredIdx = -1; app.cursor(''); app.redraw(); }
+      return;
+    }
+    let best = -1;
+    let bestD = 16;
+    for (let i = 0; i < screenPts.length; i++) {
+      const d = Math.hypot(p.x - screenPts[i][0], p.y - screenPts[i][1]);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best !== hoveredIdx) {
+      hoveredIdx = best;
+      app.cursor(best >= 0 ? 'pointer' : '');
+      app.redraw();
+    }
+  },
+  leave() {
+    if (hoveredIdx !== -1) { hoveredIdx = -1; app.cursor(''); app.redraw(); }
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('LPS Cayley graphs have exact group orders and simple d-regularity', () => {
+  for (const key of Object.keys(PAIRS)) {
+    const { p, q } = PAIRS[key];
+    const g = getLPS(key);
+    const leg = legendreSymbol(p, q);
+    const expectedN = leg === 1 ? (q * (q * q - 1)) / 2 : q * (q * q - 1);
+    if (g.gens.length !== p + 1) return `generator count mismatch on (${p},${q})`;
+    if (g.n !== expectedN) return `order mismatch on (${p},${q}): ${g.n} != ${expectedN}`;
+    if (!checkDRegularSimple(g.n, g.adj, p + 1)) return `not simple ${p + 1}-regular on (${p},${q})`;
+    if (g.bipartite !== (leg === -1)) return `bipartite mismatch on (${p},${q})`;
+    for (const m of g.gens) {
+      const det = mod(m[0] * m[3] - m[1] * m[2], q);
+      if (det !== mod(p, q)) return `generator det != p mod q on (${p},${q})`;
+    }
+  }
+  return true;
+});
+
+DM.test('all LPS nontrivial eigenvalues obey Ramanujan bound and trace laws', () => {
+  for (const key of Object.keys(PAIRS)) {
+    const g = getLPS(key);
+    let tr1 = 0, tr2 = 0;
+    for (const lam of g.evals) {
+      tr1 += lam;
+      tr2 += lam * lam;
+    }
+    if (Math.abs(tr1) > 1e-8) return `tr(A) != 0 on ${key}: ${tr1}`;
+    if (Math.abs(tr2 - g.n * g.d) > 1e-6) return `tr(A^2) != Nd on ${key}: ${tr2}`;
+    if (Math.abs(g.evals[0] - g.d) > 1e-8) return `lambda_1 != d on ${key}`;
+    if (!g.isRamanujan) return `Ramanujan bound violated on ${key}: ${g.maxNT} > ${g.bound}`;
+  }
+  // Cross-check symmetric eigensolver against DM.la.jacobi on a 12x12 test matrix
+  const nTest = 12;
+  const adjTest = Array.from({ length: nTest }, (_, i) => [(i + 1) % nTest, (i + nTest - 1) % nTest, (i + 4) % nTest, (i + nTest - 4) % nTest]);
+  const matTest = Array.from({ length: nTest }, (_, i) => {
+    const row = new Array(nTest).fill(0);
+    for (const j of adjTest[i]) row[j] += 1;
+    return row;
+  });
+  const eFast = symmetricAdjacencyEigenvalues(nTest, adjTest);
+  const eJac = DM.la.jacobi(matTest).values;
+  for (let i = 0; i < nTest; i++) {
+    if (Math.abs(eFast[i] - eJac[i]) > 1e-10) return 'eigensolver mismatch vs DM.la.jacobi';
+  }
+  return true;
+});
+
+DM.test('Kesten-McKay density integrates to 1 and random graphs are connected d-regular', () => {
+  for (const d of [6, 14, 18]) {
+    const b = 2 * Math.sqrt(d - 1);
+    const steps = 400;
+    const h = (2 * b) / steps;
+    let sum = 0;
+    for (let i = 0; i < steps; i++) {
+      const x = -b + (i + 0.5) * h;
+      sum += kestenMckayDensity(x, d) * h;
+    }
+    if (Math.abs(sum - 1) > 1e-3) return `Kesten-McKay integral != 1 for d=${d}: ${sum}`;
+  }
+  const r1 = getRandomComp('5,7', 0);
+  if (!checkDRegularSimple(r1.n, r1.adj, r1.d)) return 'random graph not simple d-regular';
+  if (!bfsLayout(r1, 0).connected) return 'random graph disconnected';
+  return true;
+});
+</script>
+</body>
+</html>
