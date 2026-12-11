@@ -231,3 +231,39 @@ test('Quartics & Sextics: Q(zeta_5), Q(zeta_8), Q(zeta_12), Q(sqrt(2),sqrt(3)), 
     assert.equal(z7.verification.unitsCertified, true);
     approx(z7.RK, 4 * 0.5254546, 1e-4, 'Q(zeta_7) RK');
 });
+
+test('decompose presets are parser input, including units whose TeX uses a^{n} and \\frac', () => {
+    // Q(sqrt(2), sqrt(3)): the first fundamental unit is (5 - 9a - a^2 + a^3)/4.
+    // The page button submits -(expr)^2. TeX for that element is not parser input.
+    const bq = E.analyze('x^4 - 10*x^2 + 1', []);
+    const expr = bq.units[0].expr;
+    assert.equal(expr.includes('\\'), false);
+    assert.equal(expr.includes('{'), false);
+    const squared = E.decomposeElement('x^4 - 10*x^2 + 1', [], `-(${expr})^2`);
+    assert.equal(squared.isSUnit, true);
+    assert.equal(squared.verified, true);
+    assert.equal(squared.k, 1);
+    assert.deepEqual(squared.m, [2, 0, 0]);
+
+    const z8 = E.analyze('x^4 + 1', []);
+    const z8sq = E.decomposeElement('x^4 + 1', [], `-(${z8.units[0].expr})^2`);
+    assert.equal(z8sq.isSUnit, true);
+    assert.equal(z8sq.verified, true);
+    assert.ok(z8sq.m.some((e) => Math.abs(e) === 2));
+
+    const bqp = E.primesForField('x^4 - 10*x^2 + 1', '2, 3');
+    const S = [bqp.fibres[0].primes[0].key, bqp.fibres[1].primes[0].key];
+    const bqS = E.analyze('x^4 - 10*x^2 + 1', S);
+    const eta = E.decomposeElement('x^4 - 10*x^2 + 1', S, bqS.sunits[0].expr);
+    assert.equal(eta.isSUnit, true);
+    assert.equal(eta.verified, true);
+    assert.equal(eta.n.filter((e) => e !== 0).length, 1);
+
+    // A leftover decompose box must not blank a finished unit group.
+    const poisoned = E.analyze('x^4 - 10*x^2 + 1', [], { elem: '\\frac{5 - 9a - a^{2} + a^{3}}{4}' });
+    assert.equal(poisoned.ok, true);
+    assert.equal(poisoned.classNumber, '1');
+    assert.equal(poisoned.units.length, 3);
+    assert.equal(poisoned.decomposition.ok, false);
+    assert.match(poisoned.decomposition.error, /unexpected character/);
+});

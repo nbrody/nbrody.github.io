@@ -2110,6 +2110,29 @@ function solveRealLeastSquares(rows, target) {
 
 // ───────────────────────────── Formatting & Public API ─────────────────────────────
 
+/** Parser input for an element given by power-basis coordinates. TeX from elemTex is not accepted by parseExpr (`a^{2}`, `\frac`). */
+function elemExpr(v, name = 'a') {
+    let den = 1n;
+    for (const x of v) den = blcm(den, x.d);
+    const nums = v.map((x) => x.n * (den / x.d));
+    const parts = [];
+    nums.forEach((c, i) => {
+        if (c === 0n) return;
+        const abs = babs(c);
+        const mono = i === 0 ? '' : i === 1 ? name : `${name}^${i}`;
+        const term = i === 0 ? `${abs}` : (abs === 1n ? mono : `${abs}*${mono}`);
+        parts.push({ neg: c < 0n, term });
+    });
+    if (!parts.length) return '0';
+    let num = '';
+    parts.forEach((t, k) => {
+        if (k === 0) num += (t.neg ? '-' : '') + t.term;
+        else num += (t.neg ? ' - ' : ' + ') + t.term;
+    });
+    if (den === 1n) return num;
+    return `(${num})/${den}`;
+}
+
 function formatElemFull(setup, oCoords) {
     const { sub, O, emb } = setup;
     const kCoords = toA(sub, oCoords);
@@ -2183,6 +2206,7 @@ function analyze(fStr, selectedKeys = [], opts = {}) {
             index: i + 1,
             symbolTex: `\\varepsilon_{${i + 1}}`,
             tex: elemTex(kCoords, 'a'),
+            expr: elemExpr(kCoords, 'a'),
             norm: `${norm}`,
             invTex: elemTex(invK, 'a'),
             log: data.unitLogs[i],
@@ -2197,6 +2221,7 @@ function analyze(fStr, selectedKeys = [], opts = {}) {
             index: i + 1,
             symbolTex: `\\eta_{${i + 1}}`,
             tex: elemTex(kCoords, 'a'),
+            expr: elemExpr(kCoords, 'a'),
             norm: `${norm}`,
             normTex: numTex(norm),
             invTex: elemTex(invK, 'a'),
@@ -2279,7 +2304,14 @@ function analyze(fStr, selectedKeys = [], opts = {}) {
     if (lastAnalysisCache.size > 16) lastAnalysisCache.delete(lastAnalysisCache.keys().next().value);
 
     if (opts.elem && String(opts.elem).trim()) {
-        summaryResult.decomposition = decomposeWithState(setup, S, data, opts.elem);
+        // The page recomputes the whole group whenever S or f changes, and it
+        // sends along whatever is in the decompose box. A bad element must not
+        // discard an otherwise finished unit group.
+        try {
+            summaryResult.decomposition = decomposeWithState(setup, S, data, opts.elem);
+        } catch (err) {
+            summaryResult.decomposition = { ok: false, error: err && err.message ? err.message : String(err) };
+        }
     }
     return summaryResult;
 }
