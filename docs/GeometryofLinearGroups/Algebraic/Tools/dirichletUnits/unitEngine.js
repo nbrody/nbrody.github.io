@@ -836,13 +836,33 @@ function computeTorsion(sub, emb) {
 
 function realQuadFundamentalUnit(sub, emb) {
     const O = sub.O;
-    const D = sub.disc; // D > 0
-    // Basis of O_K is {O.one, v} with v = [0n, 1n] (or whichever unitVec is independent)
-    const v = unitVec(2, 1);
-    const t = traceO(O, v);
-    const c = O.norm(v);
-    // (2v - t)^2 = t^2 - 4c = D
-    let sqrtD = [2n * v[0] - t * O.one[0], 2n * v[1] - t * O.one[1]];
+    const D = sub.disc; // field discriminant, D > 0
+    // sqrt(D) is the primitive trace-zero element of O_K whose square is D.
+    // Do not assume the HNF basis is {1, ω}: for d ≡ 1 (mod 4) it is often
+    // {(1+√d)/2, √d}, and (2√d)^2 is the discriminant of Z[√d], not of O_K.
+    const t0 = traceO(O, unitVec(2, 0));
+    const t1 = traceO(O, unitVec(2, 1));
+    const g = egcd(t0, t1)[0];
+    if (g === 0n) throw new Error('internal: quadratic trace form vanished');
+    const beta = [t1 / g, -(t0 / g)];
+    const sq = O.mul(beta, beta);
+    let m = null;
+    for (let i = 0; i < 2; i++) {
+        if (O.one[i] === 0n) {
+            if (sq[i] !== 0n) throw new Error('internal: trace-zero square is not rational');
+            continue;
+        }
+        if (sq[i] % O.one[i] !== 0n) throw new Error('internal: trace-zero square is not rational');
+        const mi = sq[i] / O.one[i];
+        if (m === null) m = mi;
+        else if (mi !== m) throw new Error('internal: trace-zero square is not rational');
+    }
+    if (m === null || m === 0n || D % m !== 0n) {
+        throw new Error('internal: field discriminant is not a square in the trace-zero line');
+    }
+    const k = isqrt(D / m);
+    if (k * k !== D / m) throw new Error('internal: field discriminant is not a square in the trace-zero line');
+    let sqrtD = beta.map((c) => c * k);
     // Make sigma_1(sqrtD) > 0 (pls[1] is the larger real root)
     const vals = emb.embedOValues(sqrtD);
     if (vals[1].re < 0) sqrtD = sqrtD.map((x) => -x);
