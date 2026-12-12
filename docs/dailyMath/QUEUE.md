@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## The Poincaré–Hopf Index Theorem
-- topics: topology, dynamics · form: panes+plot (stereographic / flat-torus vector field | winding index sum) · theme: light · modules: `draw`, `plot`, `tex`
-- idea: for any smooth tangent vector field with isolated zeros on a closed surface $M$, the sum of local winding indices equals the Euler characteristic $\chi(M)$ regardless of how zeros move or collide.
-- gesture: drag zeros across the flat torus $[0,1]^2$ or stereographic sphere $S^2$, or merge a source ($+1$) with a saddle ($-1$).
-- aha: sources, sinks, and centers each contribute $+1$ while saddles contribute $-1$, so creating a new source always spawns a compensating saddle to hold $\sum \operatorname{ind}(v_i) = \chi(M)$ invariant.
-- live check: discrete boundary winding integral $\frac{1}{2\pi}\oint d\theta$ around every zero and total sum $\sum \operatorname{ind}(p_i) = \chi(M)$ (`DM.check`).
-- tour: dipole field on $S^2$ with total index $+2$ -> drag zeros on the flat torus to witness $\chi(T^2) = 0$ -> spawn a source-saddle pair -> integrate the phase winding around a movable loop.
-- math: Henri Poincaré (1885) and Heinz Hopf (1927); the Poincaré–Hopf theorem links local linearization indices of vector field singularities directly to the global topological Euler characteristic $\chi(M)$.
-
 ## Coxeter Kaleidoscopes & Spherical Weyl Chambers
 - topics: groups, symmetry · form: 3D spherical reflection chambers & Cayley polytopes · theme: dark · modules: `space3d`, `draw`, `math-linalg`, `tex`
 - idea: planes of mirror symmetry in $\mathbb{R}^3$ with dihedral angles $\pi/m_{ij}$ slice $S^2$ into congruent fundamental Weyl chambers whose orbit gives the Coxeter complex of $A_3$, $B_3$, or $H_3$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: exact hyperbolic incircle radius $r \le \ln(1 + \sqrt{2})$ and side-proximity thinness $\max d(p, b \cup c) \le \delta$ (`DM.check`).
 - tour: drag a triangle in the Poincaré disk -> witness the internal tripod and inscribed circle -> expand vertices to the ideal boundary -> compare Euclidean scale-invariance against the universal $\delta$ cap.
 - math: Mikhail Gromov (1987) and Max Dehn (1911); $\delta$-thin triangles characterize hyperbolic groups geometrically and guarantee linear-time word problem solvability via Dehn's greedy shortening algorithm.
+
+## Courant's Nodal Domain Theorem & Drum Eigenmodes
+- topics: linear, geometry · form: webgl2 (Chladni nodal domains on square/disk membranes) · theme: dark · modules: `gl`, `draw`, `math-linalg`, `tex`
+- idea: ordering the Dirichlet eigenfunctions $u_1, u_2, \dots, u_k$ of a vibrating membrane by eigenvalue $\lambda_1 \le \lambda_2 \le \dots \le \lambda_k$, the zero set $\{u_k = 0\}$ splits the domain into at most $k$ connected nodal domains.
+- gesture: step through eigenmode rank $k$ or blend degenerate square eigenmodes $(m, n)$ and $(n, m)$ continuously to watch Chladni nodal curves reconnect.
+- aha: crossing nodal lines on a square drum never force $> k$ regions; perturbing the blend angle $\alpha$ resolves crossings via avoided-crossing hyperbolas while preserving $\nu(u_k) \le k$.
+- live check: exact connected-component nodal count $\nu(u_k) \le k$ and Rayleigh quotient $\lambda = \pi^2(m^2+n^2)$ (`DM.check`).
+- tour: fundamental mode $u_1$ with a single positive domain -> degenerate modes $(1,2)$ and $(2,1)$ -> sweep blend angle $\alpha$ through $45^\circ$ diagonal nodal lines -> inspect high mode $(3,4)$ obeying $\nu \le k$.
+- math: Richard Courant (1923) and Ernst Chladni (1787); Courant's nodal domain theorem generalizes Sturm–Liouville zero-counting to higher-dimensional Laplacian eigenfunctions.

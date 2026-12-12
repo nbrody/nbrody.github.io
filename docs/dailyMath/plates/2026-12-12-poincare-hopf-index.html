@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>The Poincaré–Hopf Index Theorem · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/plot.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: smooth tangent fields on S^2 and T^2 ---------- */
+
+const THETA_W = Array.from({ length: 8 }, (_, n) =>
+  (n % 2 === 0 ? 2 : -2) * Math.exp(-Math.PI * (n + 0.5) * (n + 0.5))
+);
+
+// Evaluate Jacobi theta_1(pi * (re + i * im) | i)
+function jacobiTheta1(re, im) {
+  let sr = 0, si = 0;
+  for (let n = 0; n < THETA_W.length; n++) {
+    const k = 2 * n + 1;
+    const w = THETA_W[n];
+    const u = k * Math.PI * re;
+    const v = k * Math.PI * im;
+    sr += w * Math.sin(u) * Math.cosh(v);
+    si += w * Math.cos(u) * Math.sinh(v);
+  }
+  return [sr, si];
+}
+
+// Gaussian-damped factor exp(-pi * (y - ay)^2) * theta_1(pi * (z - a))
+function dampedTheta(x, y, ax, ay) {
+  const dy = y - ay;
+  const [tr, ti] = jacobiTheta1(x - ax, dy);
+  const g = Math.exp(-Math.PI * dy * dy);
+  return [g * tr, g * ti];
+}
+
+// Strictly Z^2-periodic C^infty tangent field on flat torus T^2 = R^2 / Z^2.
+// Zeros: each p_j has index +1, each q_j has index -1. Total index = 0 = chi(T^2).
+function evalTorusField(x, y, posZeros, negZeros, phi) {
+  const m = Math.min(posZeros.length, negZeros.length);
+  let vr = Math.cos(phi), vi = Math.sin(phi);
+  if (m === 0) return [vr, vi];
+  // Wrap to [0, 1) for bounded cosh argument; product is strictly Z^2-periodic
+  const wx = x - Math.floor(x);
+  const wy = y - Math.floor(y);
+  for (let j = 0; j < m; j++) {
+    const p = posZeros[j], q = negZeros[j];
+    const [ar, ai] = dampedTheta(wx, wy, p[0], p[1]);
+    const [br, bi] = dampedTheta(wx, wy, q[0], q[1]);
+    // (a) * conj(b)
+    const pr = ar * br + ai * bi;
+    const pi = ai * br - ar * bi;
+    // Periodicity phase correction exp(-2*pi*i*(p_x - q_x)*y)
+    const ang = -2 * Math.PI * (p[0] - q[0]) * wy;
+    const cr = Math.cos(ang), ci = Math.sin(ang);
+    const fr = pr * cr - pi * ci;
+    const fi = pr * ci + pi * cr;
+    const nr = vr * fr - vi * fi;
+    const ni = vr * fi + vi * fr;
+    vr = nr; vi = ni;
+  }
+  return [vr, vi];
+}
+
+// Smooth tangent field on stereographic sphere S^2 = C U {infty}
+// V(z) = e^{i*phi} / (1 + |z|^2)^m * prod_{j=1}^{m+2} (z - p_j) * prod_{k=1}^m conj(z - q_k)
+// In North Pole chart w = 1/z: V_chart(w) = -w^2 V(1/w) is smooth and non-zero at w = 0.
+function evalSphereField(x, y, posZeros, negZeros, phi) {
+  const m = negZeros.length;
+  let vr = Math.cos(phi), vi = Math.sin(phi);
+  for (let j = 0; j < posZeros.length; j++) {
+    const dx = x - posZeros[j][0];
+    const dy = y - posZeros[j][1];
+    const nr = vr * dx - vi * dy;
+    const ni = vr * dy + vi * dx;
+    vr = nr; vi = ni;
+  }
+  for (let k = 0; k < m; k++) {
+    const dx = x - negZeros[k][0];
+    const dy = -(y - negZeros[k][1]); // conj(z - q_k)
+    const nr = vr * dx - vi * dy;
+    const ni = vr * dy + vi * dx;
+    vr = nr; vi = ni;
+  }
+  if (m > 0) {
+    const denom = Math.pow(1 + x * x + y * y, m);
+    vr /= denom;
+    vi /= denom;
+  }
+  return [vr, vi];
+}
+
+// North Pole chart evaluation V_chart(w) = -w^2 V(1/w) for S^2 verification
+function evalSphereNorthChart(wr, wi, posZeros, negZeros, phi) {
+  const m = negZeros.length;
+  let vr = -Math.cos(phi), vi = -Math.sin(phi);
+  // Factor from (w^{m+2} / w^2) cancels; exact formula:
+  // -e^{i*phi} / (1 + |w|^2)^m * prod(1 - p_j * w) * prod(1 - conj(q_k) * conj(w))
+  for (let j = 0; j < posZeros.length; j++) {
+    const [px, py] = posZeros[j];
+    const fr = 1 - (px * wr - py * wi);
+    const fi = -(px * wi + py * wr);
+    const nr = vr * fr - vi * fi;
+    const ni = vr * fi + vi * fr;
+    vr = nr; vi = ni;
+  }
+  for (let k = 0; k < m; k++) {
+    const [qx, qy] = negZeros[k];
+    // 1 - conj(q) * conj(w) = 1 - conj(q * w)
+    const fr = 1 - (qx * wr - qy * wi);
+    const fi = qx * wi + qy * wr;
+    const nr = vr * fr - vi * fi;
+    const ni = vr * fi + vi * fr;
+    vr = nr; vi = ni;
+  }
+  if (m > 0) {
+    const denom = Math.pow(1 + wr * wr + wi * wi, m);
+    vr /= denom;
+    vi /= denom;
+  }
+  return [vr, vi];
+}
+
+// Unwrap angle along a circular loop (cx, cy, r)
+function sampleLoopWinding(fieldFn, cx, cy, r, N = 192) {
+  const series = new Array(N + 1);
+  let accum = 0;
+  let v0 = fieldFn(cx + r, cy);
+  let prevAng = Math.atan2(v0[1], v0[0]);
+  series[0] = [0, 0];
+  for (let i = 1; i <= N; i++) {
+    const t = (2 * Math.PI * i) / N;
+    const x = cx + r * Math.cos(t);
+    const y = cy + r * Math.sin(t);
+    const v = fieldFn(x, y);
+    const ang = Math.atan2(v[1], v[0]);
+    let d = ang - prevAng;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    accum += d;
+    prevAng = ang;
+    series[i] = [i / N, accum / (2 * Math.PI)];
+  }
+  return { series, winding: accum / (2 * Math.PI) };
+}
+
+// Central-difference Jacobian DV(x0, y0)
+function fieldJacobian(fieldFn, x0, y0, eps = 1e-5) {
+  const vx1 = fieldFn(x0 + eps, y0);
+  const vx0 = fieldFn(x0 - eps, y0);
+  const vy1 = fieldFn(x0, y0 + eps);
+  const vy0 = fieldFn(x0, y0 - eps);
+  const inv = 0.5 / eps;
+  const a = (vx1[0] - vx0[0]) * inv;
+  const b = (vy1[0] - vy0[0]) * inv;
+  const c = (vx1[1] - vx0[1]) * inv;
+  const d = (vy1[1] - vy0[1]) * inv;
+  return { a, b, c, d, det: a * d - b * c, tr: a + d };
+}
+
+function classifyZero(fieldFn, x0, y0, rProbe) {
+  const { winding } = sampleLoopWinding(fieldFn, x0, y0, rProbe, 96);
+  const ind = Math.round(winding);
+  const jac = fieldJacobian(fieldFn, x0, y0);
+  let kind = 'zero', shortKind = 'zero';
+  if (ind < 0) {
+    kind = 'saddle'; shortKind = 'sdl';
+  } else if (ind > 0) {
+    const disc = jac.tr * jac.tr - 4 * jac.det;
+    if (Math.abs(jac.tr) < 0.16 * Math.sqrt(Math.max(1e-8, jac.det))) {
+      kind = 'center'; shortKind = 'ctr';
+    } else if (jac.tr > 0) {
+      kind = disc < 0 ? 'spiral source' : 'source';
+      shortKind = 'src';
+    } else {
+      kind = disc < 0 ? 'spiral sink' : 'sink';
+      shortKind = 'snk';
+    }
+  }
+  return { ind, winding, jac, kind, shortKind };
+}
+
+function torusDist(ax, ay, bx, by) {
+  let dx = Math.abs(ax - bx);
+  let dy = Math.abs(ay - by);
+  if (dx > 0.5) dx = 1 - dx;
+  if (dy > 0.5) dy = 1 - dy;
+  return Math.hypot(dx, dy);
+}
+
+/* ---------- state & canonical presets ---------- */
+
+const VIEW_S2 = 1.85;
+const MAX_PAIRS_EXTRA = 3;
+
+const state = {
+  S2: {
+    pos: [[0.50, 0.0], [-0.50, 0.0]],
+    neg: [],
+    loop: { cx: 0.0, cy: 0.0, r: 0.78 },
+  },
+  T2: {
+    pos: [[0.28, 0.62]],
+    neg: [[0.72, 0.36]],
+    loop: { cx: 0.28, cy: 0.62, r: 0.19 },
+  },
+};
+
+function resetSurface(surf) {
+  if (surf === 'S2') {
+    state.S2.pos = [[0.50, 0.0], [-0.50, 0.0]];
+    state.S2.neg = [];
+    state.S2.loop = { cx: 0.0, cy: 0.0, r: 0.78 };
+  } else {
+    state.T2.pos = [[0.28, 0.62]];
+    state.T2.neg = [[0.72, 0.36]];
+    state.T2.loop = { cx: 0.28, cy: 0.62, r: 0.19 };
+  }
+}
+
+const SPAWN_CANDIDATES_S2 = [
+  [[0.12, 0.68], [-0.22, 0.58]],
+  [[-0.24, -0.72], [0.18, -0.66]],
+  [[0.85, -0.58], [0.42, -0.78]],
+];
+
+const SPAWN_CANDIDATES_T2 = [
+  [[0.70, 0.72], [0.30, 0.26]],
+  [[0.50, 0.80], [0.16, 0.18]],
+  [[0.84, 0.52], [0.52, 0.16]],
+];
+
+function spawnPair(surf) {
+  const st = state[surf];
+  const basePos = surf === 'S2' ? 2 : 0;
+  const extra = st.neg.length;
+  if (extra >= MAX_PAIRS_EXTRA) {
+    // Keep extra pairs bounded by replacing the oldest extra pair cleanly
+    st.pos.splice(basePos, 1);
+    st.neg.splice(0, 1);
+  }
+  const cands = surf === 'S2' ? SPAWN_CANDIDATES_S2 : SPAWN_CANDIDATES_T2;
+  const idx = st.neg.length % cands.length;
+  const [pSeed, qSeed] = cands[idx];
+  // Slight offset if very close to existing zero
+  const jitter = 0.03 * ((st.neg.length % 3) - 1);
+  if (surf === 'T2') {
+    st.pos.push([((pSeed[0] + jitter) % 1 + 1) % 1, ((pSeed[1] - jitter) % 1 + 1) % 1]);
+    st.neg.push([((qSeed[0] - jitter) % 1 + 1) % 1, ((qSeed[1] + jitter) % 1 + 1) % 1]);
+  } else {
+    st.pos.push([pSeed[0] + jitter, pSeed[1] - jitter]);
+    st.neg.push([qSeed[0] - jitter, qSeed[1] + jitter]);
+  }
+}
+
+let particles = [];
+function initParticles() {
+  particles = Array.from({ length: 56 }, (_, i) => ({
+    x: ((i * 0.6180339887) % 1),
+    y: (((i * 0.3819660112) + 0.17) % 1),
+    phase: (i / 56) * Math.PI * 2,
+    age: (i % 14) * 0.12,
+  }));
+}
+initParticles();
+
+let tracerS = 0.18;
+let dragTarget = null; // { kind: 'pos'|'neg'|'loopMove'|'loopResize', idx, ox, oy }
+let hoverTarget = null;
+let mergeCandidate = null; // { posIdx, negIdx }
+let labels = null;
+let fieldCam = null;
+let fieldBox = null;
+
+function activeFieldFn(surf, phi) {
+  const st = state[surf];
+  return surf === 'S2'
+    ? (x, y) => evalSphereField(x, y, st.pos, st.neg, phi)
+    : (x, y) => evalTorusField(x, y, st.pos, st.neg, phi);
+}
+
+function insideLoopCount(surf, loop) {
+  const st = state[surf];
+  let sum = 0;
+  if (surf === 'S2') {
+    for (const p of st.pos) if (Math.hypot(p[0] - loop.cx, p[1] - loop.cy) < loop.r) sum += 1;
+    for (const q of st.neg) if (Math.hypot(q[0] - loop.cx, q[1] - loop.cy) < loop.r) sum -= 1;
+  } else {
+    const checkList = (arr, delta) => {
+      for (const z of arr) {
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            if (Math.hypot(z[0] + dx - loop.cx, z[1] + dy - loop.cy) < loop.r) {
+              sum += delta;
+            }
+          }
+        }
+      }
+    };
+    checkList(st.pos, 1);
+    checkList(st.neg, -1);
+  }
+  return sum;
+}
+
+function worldBoundsFor(surf) {
+  return surf === 'S2'
+    ? { xmin: -VIEW_S2, xmax: VIEW_S2, ymin: -VIEW_S2, ymax: VIEW_S2 }
+    : { xmin: -0.06, xmax: 1.06, ymin: -0.06, ymax: 1.06 };
+}
+
+/* ---------- streamline & pane helpers ---------- */
+
+function drawPaneSurface(ctx, pane, P, isDark) {
+  DM.polygon(
+    ctx,
+    [
+      [pane.x + 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + pane.h - 2],
+      [pane.x + 2, pane.y + pane.h - 2],
+    ],
+    DM.rgba(P.surface, isDark ? 0.34 : 0.56),
+    P.hairline,
+    1
+  );
+}
+
+function drawChevron(ctx, x, y, ang, size, color, double = false) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.25;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const offsets = double ? [-size * 0.55, size * 0.55] : [0];
+  for (const ox of offsets) {
+    ctx.beginPath();
+    ctx.moveTo(ox - size * 0.65, -size * 0.65);
+    ctx.lineTo(ox + size * 0.45, 0);
+    ctx.lineTo(ox - size * 0.65, size * 0.65);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawStreamlines(ctx, cam, surf, fieldFn, zeros, P, isDark) {
+  const stepSize = surf === 'S2' ? 0.048 : 0.020;
+  const maxSteps = surf === 'S2' ? 28 : 26;
+  const stopR = surf === 'S2' ? 0.055 : 0.025;
+  const col = DM.rgba(P.cobalt, isDark ? 0.24 : 0.20);
+  ctx.save();
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 1.05;
+  ctx.lineCap = 'round';
+
+  const seeds = [];
+  if (surf === 'S2') {
+    const rings = [0.36, 0.76, 1.18, 1.56];
+    for (let ri = 0; ri < rings.length; ri++) {
+      const rr = rings[ri];
+      const count = 8 + ri * 4;
+      for (let k = 0; k < count; k++) {
+        const a = (2 * Math.PI * k) / count + ri * 0.23;
+        seeds.push([rr * Math.cos(a), rr * Math.sin(a)]);
+      }
+    }
+  } else {
+    const n = 6;
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        seeds.push([(i + 0.5 + 0.18 * Math.sin(j * 2.1)) / n, (j + 0.5 + 0.18 * Math.cos(i * 1.9)) / n]);
+      }
+    }
+  }
+
+  for (const seed of seeds) {
+    for (const dir of [1, -1]) {
+      let x = seed[0], y = seed[1];
+      let seg = [cam.toScreen(x, y)];
+      for (let s = 0; s < maxSteps; s++) {
+        const v1 = fieldFn(x, y);
+        const m1 = Math.hypot(v1[0], v1[1]);
+        if (m1 < 1e-8) break;
+        const dx1 = (dir * v1[0] / m1) * stepSize;
+        const dy1 = (dir * v1[1] / m1) * stepSize;
+        const v2 = fieldFn(x + 0.5 * dx1, y + 0.5 * dy1);
+        const m2 = Math.hypot(v2[0], v2[1]);
+        if (m2 < 1e-8) break;
+        let nx = x + (dir * v2[0] / m2) * stepSize;
+        let ny = y + (dir * v2[1] / m2) * stepSize;
+
+        if (surf === 'S2') {
+          if (Math.hypot(nx, ny) > VIEW_S2 * 0.98) break;
+          let nearZero = false;
+          for (const z of zeros) {
+            if (Math.hypot(nx - z.x, ny - z.y) < stopR) { nearZero = true; break; }
+          }
+          if (nearZero) break;
+          seg.push(cam.toScreen(nx, ny));
+        } else {
+          let nearZero = false;
+          for (const z of zeros) {
+            if (torusDist(nx, ny, z.x, z.y) < stopR) { nearZero = true; break; }
+          }
+          if (nearZero) break;
+          const wrappedX = nx < 0 || nx >= 1;
+          const wrappedY = ny < 0 || ny >= 1;
+          if (wrappedX || wrappedY) {
+            if (seg.length >= 2) {
+              ctx.beginPath();
+              ctx.moveTo(seg[0][0], seg[0][1]);
+              for (let k = 1; k < seg.length; k++) ctx.lineTo(seg[k][0], seg[k][1]);
+              ctx.stroke();
+            }
+            nx = ((nx % 1) + 1) % 1;
+            ny = ((ny % 1) + 1) % 1;
+            seg = [cam.toScreen(nx, ny)];
+          } else {
+            seg.push(cam.toScreen(nx, ny));
+          }
+        }
+        x = nx; y = ny;
+      }
+      if (seg.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(seg[0][0], seg[0][1]);
+        for (let k = 1; k < seg.length; k++) ctx.lineTo(seg[k][0], seg[k][1]);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+
+  const fieldPane = app.pane('field');
+  const windPane = app.pane('winding');
+  if (!fieldPane || !windPane) return;
+
+  drawPaneSurface(ctx, fieldPane, P, isDark);
+  drawPaneSurface(ctx, windPane, P, isDark);
+
+  const surf = app.get('surface');
+  const phi = app.get('twist');
+  const showFlow = app.get('flow');
+  const st = state[surf];
+  const fieldFn = activeFieldFn(surf, phi);
+  const chi = surf === 'S2' ? 2 : 0;
+
+  // Build classified zero descriptors
+  const zeros = [];
+  const rProbe = surf === 'S2' ? 0.045 : 0.026;
+  st.pos.forEach((p, idx) => {
+    const info = classifyZero(fieldFn, p[0], p[1], rProbe);
+    zeros.push({
+      id: `p_${idx + 1}`,
+      tex: `p_{${idx + 1}}`,
+      sign: 1,
+      idx,
+      x: p[0],
+      y: p[1],
+      ...info,
+    });
+  });
+  st.neg.forEach((q, idx) => {
+    const info = classifyZero(fieldFn, q[0], q[1], rProbe);
+    zeros.push({
+      id: `q_${idx + 1}`,
+      tex: `q_{${idx + 1}}`,
+      sign: -1,
+      idx,
+      x: q[0],
+      y: q[1],
+      ...info,
+    });
+  });
+
+  const texItems = [];
+
+  /* ---- Left Pane: Tangent Vector Field on M ---- */
+  app.clip(fieldPane, () => {
+    const compact = fieldPane.h < 320 || fieldPane.w < 340;
+    const topPad = compact ? 28 : 34;
+    const pad = compact ? 14 : 20;
+    const sqSize = Math.max(80, Math.min(fieldPane.w - 2 * pad, fieldPane.h - topPad - pad));
+    fieldBox = {
+      x: fieldPane.x + (fieldPane.w - sqSize) / 2,
+      y: fieldPane.y + topPad + (fieldPane.h - topPad - pad - sqSize) / 2,
+      w: sqSize,
+      h: sqSize,
+    };
+    const cam = DM.camera(fieldBox, worldBoundsFor(surf));
+    fieldCam = cam;
+
+    if (surf === 'S2') {
+      const [ox, oy] = cam.toScreen(0, 0);
+      const outerR = VIEW_S2 * cam.scale;
+      const eqR = 1.0 * cam.scale;
+
+      // Background stereographic disk
+      DM.circle(ctx, ox, oy, outerR, P.hairlineStrong, 1.1, {
+        fill: DM.rgba(P.bgAlt, isDark ? 0.48 : 0.42),
+      });
+      // Latitude guides
+      DM.ring(ctx, ox, oy, 0.5 * cam.scale, DM.rgba(P.ink, 0.08), 0.8);
+      DM.ring(ctx, ox, oy, 1.5 * cam.scale, DM.rgba(P.ink, 0.08), 0.8);
+      // Equator |z| = 1
+      DM.ring(ctx, ox, oy, eqR, DM.rgba(P.slate, isDark ? 0.55 : 0.45), 1.1, { dash: [5, 4] });
+      // Subtle axes through South Pole (z = 0)
+      DM.line(ctx, ox - outerR, oy, ox + outerR, oy, DM.rgba(P.ink, 0.08), 0.8);
+      DM.line(ctx, ox, oy - outerR, ox, oy + outerR, DM.rgba(P.ink, 0.08), 0.8);
+
+      const eqLblPos = [ox - eqR * Math.cos(Math.PI * 0.25) - 10, oy - eqR * Math.sin(Math.PI * 0.25) - 10];
+      texItems.push({
+        key: 'eq',
+        x: Math.max(fieldPane.x + 28, eqLblPos[0]),
+        y: Math.max(fieldPane.y + 32, eqLblPos[1]),
+        tex: '|z|=1',
+        color: P.muted,
+        size: 10.5,
+      });
+
+      // Clip interior of disk for vector field and streamlines
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(ox, oy, outerR - 1, 0, Math.PI * 2);
+      ctx.clip();
+
+      if (showFlow) drawStreamlines(ctx, cam, 'S2', fieldFn, zeros, P, isDark);
+
+      // Lattice of normalized tangent arrows
+      const gridStep = 0.26;
+      const arrowLen = Math.max(8, 0.14 * cam.scale);
+      const arrowCol = DM.rgba(P.ink, isDark ? 0.34 : 0.28);
+      for (let gx = -1.69; gx <= 1.70; gx += gridStep) {
+        for (let gy = -1.69; gy <= 1.70; gy += gridStep) {
+          if (Math.hypot(gx, gy) > VIEW_S2 * 0.94) continue;
+          const near = zeros.some(z => Math.hypot(gx - z.x, gy - z.y) < 0.11);
+          if (near) continue;
+          const [vx, vy] = fieldFn(gx, gy);
+          const mag = Math.hypot(vx, vy);
+          if (mag < 1e-8) continue;
+          const ux = vx / mag, uy = vy / mag;
+          const [sx, sy] = cam.toScreen(gx, gy);
+          const half = arrowLen * 0.5;
+          DM.arrow(ctx, sx - ux * half, sy + uy * half, sx + ux * half, sy - uy * half, arrowCol, 1.0, 4.5);
+        }
+      }
+
+      // Advected particles when playing
+      if (app.playing && showFlow) {
+        for (const pt of particles) {
+          const px = (pt.x * 2 - 1) * VIEW_S2 * 0.85;
+          const py = (pt.y * 2 - 1) * VIEW_S2 * 0.85;
+          if (Math.hypot(px, py) <= VIEW_S2 * 0.94) {
+            const [sx, sy] = cam.toScreen(px, py);
+            DM.dot(ctx, sx, sy, 2.0, DM.rgba(P.cobalt, 0.72));
+          }
+        }
+      }
+      ctx.restore();
+    } else {
+      // Flat Torus T^2 = [0, 1]^2
+      const [x0, y1] = cam.toScreen(0, 0);
+      const [x1, y0] = cam.toScreen(1, 1);
+      const domW = x1 - x0;
+      const domH = y1 - y0;
+
+      // Subtle periodic context fill & domain frame
+      DM.polygon(
+        ctx,
+        [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+        DM.rgba(P.bgAlt, isDark ? 0.45 : 0.36),
+        P.hairlineStrong,
+        1.2
+      );
+
+      // Subtle 0.25 internal grid
+      for (let k = 1; k <= 3; k++) {
+        const f = k * 0.25;
+        const [gx] = cam.toScreen(f, 0);
+        const [, gy] = cam.toScreen(0, f);
+        DM.line(ctx, gx, y0, gx, y1, DM.rgba(P.ink, 0.06), 0.75);
+        DM.line(ctx, x0, gy, x1, gy, DM.rgba(P.ink, 0.06), 0.75);
+      }
+
+      // Boundary identification chevrons (top/bottom = 1 arrow, left/right = 2 arrows)
+      drawChevron(ctx, (x0 + x1) * 0.5, y0, 0, 5.5, P.cobalt, false);
+      drawChevron(ctx, (x0 + x1) * 0.5, y1, 0, 5.5, P.cobalt, false);
+      drawChevron(ctx, x0, (y0 + y1) * 0.5, -Math.PI / 2, 5.0, P.verdigris, true);
+      drawChevron(ctx, x1, (y0 + y1) * 0.5, -Math.PI / 2, 5.0, P.verdigris, true);
+
+      // Clip inside [0, 1]^2 for streamlines & needles
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0 + 1, y0 + 1, domW - 2, domH - 2);
+      ctx.clip();
+
+      if (showFlow) drawStreamlines(ctx, cam, 'T2', fieldFn, zeros, P, isDark);
+
+      const nGrid = 13;
+      const arrowLen = Math.max(8, (domW / nGrid) * 0.54);
+      const arrowCol = DM.rgba(P.ink, isDark ? 0.34 : 0.28);
+      for (let i = 0; i < nGrid; i++) {
+        for (let j = 0; j < nGrid; j++) {
+          const gx = (i + 0.5) / nGrid;
+          const gy = (j + 0.5) / nGrid;
+          if (zeros.some(z => torusDist(gx, gy, z.x, z.y) < 0.055)) continue;
+          const [vx, vy] = fieldFn(gx, gy);
+          const mag = Math.hypot(vx, vy);
+          if (mag < 1e-8) continue;
+          const ux = vx / mag, uy = vy / mag;
+          const [sx, sy] = cam.toScreen(gx, gy);
+          const half = arrowLen * 0.5;
+          DM.arrow(ctx, sx - ux * half, sy + uy * half, sx + ux * half, sy - uy * half, arrowCol, 1.0, 4.4);
+        }
+      }
+
+      if (app.playing && showFlow) {
+        for (const pt of particles) {
+          const [sx, sy] = cam.toScreen(pt.x, pt.y);
+          DM.dot(ctx, sx, sy, 2.0, DM.rgba(P.cobalt, 0.72));
+        }
+      }
+      ctx.restore();
+    }
+
+    // Draw movable test loop gamma (drawn with periodic wraps on T^2 or clipped cleanly)
+    const loop = st.loop;
+    const [lcx, lcy] = cam.toScreen(loop.cx, loop.cy);
+    const lrp = loop.r * cam.scale;
+    DM.circle(ctx, lcx, lcy, lrp, P.verdigris, 1.8, {
+      fill: DM.rgba(P.verdigris, isDark ? 0.08 : 0.06),
+      dash: [6, 4],
+    });
+
+    // Vector needles sampled around gamma to illustrate phase rotation
+    const nNeedles = 18;
+    const needleLen = Math.max(9, Math.min(14, lrp * 0.26));
+    for (let k = 0; k < nNeedles; k++) {
+      const ang = (2 * Math.PI * k) / nNeedles;
+      const wx = loop.cx + loop.r * Math.cos(ang);
+      const wy = loop.cy + loop.r * Math.sin(ang);
+      const [vx, vy] = fieldFn(wx, wy);
+      const mag = Math.hypot(vx, vy);
+      if (mag < 1e-8) continue;
+      const ux = vx / mag, uy = vy / mag;
+      const [sx, sy] = cam.toScreen(wx, wy);
+      DM.arrow(ctx, sx, sy, sx + ux * needleLen, sy - uy * needleLen, P.verdigris, 1.25, 4.6);
+    }
+
+    // Resize handle on gamma perimeter (at -45 deg)
+    const hAng = -Math.PI * 0.25;
+    const [hx, hy] = cam.toScreen(loop.cx + loop.r * Math.cos(hAng), loop.cy + loop.r * Math.sin(hAng));
+    const hActive = dragTarget?.kind === 'loopResize' || hoverTarget?.kind === 'loopResize';
+    DM.dot(ctx, hx, hy, hActive ? 5.5 : 4.2, P.verdigris, {
+      stroke: P.surface,
+      strokeWidth: 1.5,
+    });
+
+    // Animated/live tracer bead along gamma corresponding to plot cursor
+    const tAng = 2 * Math.PI * tracerS;
+    const [tx, ty] = cam.toScreen(loop.cx + loop.r * Math.cos(tAng), loop.cy + loop.r * Math.sin(tAng));
+    DM.dot(ctx, tx, ty, 4.5, P.ochre, { stroke: P.surface, strokeWidth: 1.5 });
+
+    // Gamma label clamped inside pane
+    texItems.push({
+      key: 'gamma',
+      x: DM.clamp(lcx, fieldPane.x + 18, fieldPane.x + fieldPane.w - 18),
+      y: DM.clamp(lcy - lrp - 14, fieldPane.y + 34, fieldPane.y + fieldPane.h - 14),
+      tex: '\\gamma',
+      color: P.verdigris,
+      size: 13,
+    });
+
+    // Highlight potential merge partner when dragging a +1/-1 near opposite sign
+    if (mergeCandidate) {
+      const zp = st.pos[mergeCandidate.posIdx];
+      const zq = st.neg[mergeCandidate.negIdx];
+      if (zp && zq) {
+        const [px, py] = cam.toScreen(zp[0], zp[1]);
+        const [qx, qy] = cam.toScreen(zq[0], zq[1]);
+        const mx = (px + qx) * 0.5, my = (py + qy) * 0.5;
+        DM.ring(ctx, mx, my, 18, P.ochre, 1.5, { dash: [3, 3] });
+      }
+    }
+
+    // Draw zeros (singularities)
+    zeros.forEach(z => {
+      const [zx, zy] = cam.toScreen(z.x, z.y);
+      const col = z.sign > 0 ? P.cobalt : P.vermilion;
+      const isActive = (dragTarget?.kind === (z.sign > 0 ? 'pos' : 'neg') && dragTarget.idx === z.idx) ||
+                       (hoverTarget?.kind === (z.sign > 0 ? 'pos' : 'neg') && hoverTarget.idx === z.idx);
+      DM.circle(ctx, zx, zy, isActive ? 13 : 10, DM.rgba(col, 0.34), 1.15, {
+        fill: DM.rgba(col, isDark ? 0.16 : 0.10),
+      });
+      if (z.sign > 0) {
+        DM.dot(ctx, zx, zy, isActive ? 5.6 : 4.8, col, { stroke: P.surface, strokeWidth: 1.4 });
+      } else {
+        // Saddle: subtle cross + diamond node
+        const s = 4.8;
+        DM.polygon(ctx, [[zx, zy - s], [zx + s, zy], [zx, zy + s], [zx - s, zy]], col, P.surface, 1.4);
+      }
+
+      texItems.push({
+        key: z.id,
+        x: DM.clamp(zx + 13, fieldPane.x + 16, fieldPane.x + fieldPane.w - 18),
+        y: DM.clamp(zy - 13, fieldPane.y + 30, fieldPane.y + fieldPane.h - 14),
+        tex: z.tex,
+        color: col,
+        size: 12,
+      });
+    });
+  });
+
+  /* ---- Right Pane: Winding Angle Plot & Euler Ledger ---- */
+  const { series, winding } = sampleLoopWinding(fieldFn, st.loop.cx, st.loop.cy, st.loop.r, 192);
+  const loopWindInt = Math.round(winding);
+  const expectedLoopWind = insideLoopCount(surf, st.loop);
+  const sumIdx = zeros.reduce((acc, z) => acc + z.ind, 0);
+  const allLocalOk = zeros.every(z => Math.abs(z.winding - z.sign) < 1e-2);
+  const loopOk = Math.abs(winding - expectedLoopWind) < 1e-2;
+
+  app.clip(windPane, () => {
+    const compact = windPane.h < 280;
+    const ultraCompact = windPane.h < 215;
+    const ledgerH = ultraCompact ? 58 : compact ? 72 : 90;
+    const plotRect = {
+      x: windPane.x + 12,
+      y: windPane.y + (compact ? 24 : 32),
+      w: Math.max(80, windPane.w - 24),
+      h: Math.max(76, windPane.h - (compact ? 28 : 40) - ledgerH),
+    };
+    const ledgerRect = {
+      x: windPane.x + 14,
+      y: windPane.y + windPane.h - ledgerH,
+      w: Math.max(80, windPane.w - 28),
+      h: ledgerH - 4,
+    };
+
+    DM.line(ctx, ledgerRect.x, ledgerRect.y, ledgerRect.x + ledgerRect.w, ledgerRect.y, P.hairline, 1);
+
+    let dataMin = 0, dataMax = 0;
+    for (const [, y] of series) {
+      if (y < dataMin) dataMin = y;
+      if (y > dataMax) dataMax = y;
+    }
+    const loInt = Math.min(0, Math.floor(dataMin - 0.12));
+    const hiInt = Math.max(1, Math.ceil(dataMax + 0.12));
+    const minY = loInt - 0.35;
+    const maxY = hiInt + 0.35;
+
+    const refs = [];
+    for (let k = loInt; k <= hiInt; k++) {
+      refs.push({
+        y: k,
+        color: k === 0 ? DM.rgba(P.ink, 0.24) : DM.rgba(P.ink, 0.12),
+        dash: k === 0 ? [] : [3, 4],
+        width: k === 0 ? 1 : 0.85,
+      });
+    }
+
+    const yTicks = [];
+    for (let k = loInt; k <= hiInt; k++) yTicks.push(k);
+
+    const chart = DM.plot(ctx, plotRect, {
+      xlim: [0, 1],
+      ylim: [minY, maxY],
+      xticks: [0, 0.25, 0.5, 0.75, 1],
+      yticks: yTicks,
+      pad: { top: ultraCompact ? 10 : 14, right: 20, bottom: ultraCompact ? 20 : 26, left: 36 },
+      refs,
+      series: [
+        {
+          data: series,
+          color: P.verdigris,
+          width: 2.1,
+          fill: DM.rgba(P.verdigris, isDark ? 0.13 : 0.10),
+        },
+      ],
+    });
+
+    // Endpoint dot W(gamma) at s = 1
+    const endPt = series[series.length - 1];
+    const ex = chart.sx(endPt[0]);
+    const ey = chart.sy(endPt[1]);
+    DM.dot(ctx, ex, ey, 4.6, P.verdigris, { stroke: P.surface, strokeWidth: 1.5 });
+
+    // Live tracer dot synchronized with bead on gamma
+    const trIdx = Math.min(series.length - 1, Math.max(0, Math.round(tracerS * (series.length - 1))));
+    const trPt = series[trIdx];
+    DM.dot(ctx, chart.sx(trPt[0]), chart.sy(trPt[1]), 4.2, P.ochre, { stroke: P.surface, strokeWidth: 1.4 });
+
+    // KaTeX axis/endpoint annotations inside chart
+    texItems.push({
+      key: 'plotY',
+      x: chart.px + 6,
+      y: chart.py + 6,
+      tex: '\\Delta\\theta(s) / 2\\pi',
+      color: P.muted,
+      size: 11,
+      align: 'left',
+      valign: 'top',
+    });
+    texItems.push({
+      key: 'plotEnd',
+      x: Math.min(windPane.x + windPane.w - 16, ex - 8),
+      y: DM.clamp(ey - 13, chart.py + 12, chart.py + chart.ph - 12),
+      tex: `W(\\gamma) = ${loopWindInt >= 0 ? '+' : ''}${loopWindInt}`,
+      color: P.verdigris,
+      size: 11.5,
+      align: 'right',
+    });
+
+    // Bottom Ledger: Individual Zero Indices & Total Euler Sum
+    const baseY = ledgerRect.y + ledgerRect.h * (ultraCompact ? 0.54 : 0.52);
+    const barH = ultraCompact ? 12 : compact ? 15 : 19;
+    const nCols = zeros.length + 1;
+    const colW = Math.min(64, (ledgerRect.w - 16) / Math.max(2, nCols));
+    const totalSpan = nCols * colW;
+    const startX = ledgerRect.x + Math.max(8, (ledgerRect.w - totalSpan) * 0.5);
+
+    // Baseline through ledger
+    DM.line(ctx, startX - 6, baseY, startX + totalSpan - colW * 0.15, baseY, DM.rgba(P.ink, 0.20), 1);
+
+    zeros.forEach((z, k) => {
+      const cx = startX + (k + 0.5) * colW;
+      const col = z.sign > 0 ? P.cobalt : P.vermilion;
+      const yTip = baseY - z.sign * barH;
+      DM.line(ctx, cx, baseY, cx, yTip, col, 2.4);
+      DM.dot(ctx, cx, yTip, 3.6, col);
+
+      texItems.push({
+        key: `led_${z.id}`,
+        x: cx,
+        y: z.sign > 0 ? yTip - 11 : yTip + 12,
+        tex: z.tex,
+        color: col,
+        size: 10.5,
+      });
+      DM.label(ctx, z.shortKind, cx, z.sign > 0 ? baseY + 11 : baseY - 11, {
+        font: '500 9.5px ui-monospace, SFMono-Regular, Menlo, monospace',
+        color: P.muted,
+      });
+    });
+
+    // Final column: Total Sum = chi(M)
+    const sumCx = startX + (zeros.length + 0.5) * colW;
+    const sumCol = sumIdx === chi ? P.verdigris : P.vermilion;
+    DM.line(ctx, sumCx - colW * 0.36, baseY - barH * 1.05, sumCx - colW * 0.36, baseY + barH * 1.05, P.hairline, 1);
+    const sumTip = baseY - Math.sign(sumIdx) * (sumIdx === 0 ? 0 : barH * 1.1);
+    if (sumIdx !== 0) DM.line(ctx, sumCx, baseY, sumCx, sumTip, sumCol, 2.8);
+    DM.dot(ctx, sumCx, sumTip, 4.2, sumCol);
+    texItems.push({
+      key: 'led_sum',
+      x: sumCx,
+      y: sumIdx > 0 ? sumTip - 12 : baseY - 14,
+      tex: `\\chi=${chi}`,
+      color: sumCol,
+      size: 11,
+    });
+  });
+
+  if (!labels) labels = DM.texLabels(app);
+  labels.set(texItems);
+
+  const surfTex = surf === 'S2' ? 'S^2' : 'T^2';
+  app.readout(
+    `<span class="big">${DM.tex(`\\sum \\operatorname{ind}(z_i) = ${sumIdx}`)}</span><br>` +
+    `${DM.tex(`\\chi(${surfTex}) = ${chi}`)}<span style="opacity:0.4;margin:0 5px">|</span>${DM.tex(`W(\\gamma) = ${loopWindInt}`)} ${DM.check(sumIdx === chi && allLocalOk && loopOk, 'Poincaré–Hopf')}`
+  );
+
+  app.legend([
+    { color: P.cobalt, label: `${DM.tex('+1')} source/center` },
+    { color: P.vermilion, label: `${DM.tex('-1')} saddle` },
+    { color: P.verdigris, line: true, label: `${DM.tex('\\gamma')} test loop` },
+  ]);
+}
+
+/* ---------- page configuration ---------- */
+
+const app = DM.page({
+  plate: '025',
+  title: 'The Poincaré–Hopf Index Theorem',
+  hook: 'Local winding indices around vector field zeros always sum to the surface’s Euler characteristic.',
+  date: '2026-12-12',
+  defaultTheme: 'light',
+  hint: 'drag zeros or the green loop γ · drag ring dot to resize',
+  panes: [
+    { id: 'field', weight: 1.15, label: 'Vector field on M' },
+    { id: 'winding', weight: 1.0, label: 'Winding integral' },
+  ],
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'surface',
+      label: 'Surface',
+      value: 'S2',
+      options: [
+        { value: 'S2', label: DM.tex('S^2') },
+        { value: 'T2', label: DM.tex('T^2') },
+      ],
+    },
+    {
+      type: 'slider',
+      id: 'twist',
+      label: DM.tex('\\phi'),
+      min: 0,
+      max: Math.PI,
+      step: 0.01,
+      value: 0,
+      format: v => Math.round((v * 180) / Math.PI) + '°',
+    },
+    {
+      type: 'button',
+      id: 'spawn',
+      label: '+ Pair',
+      title: 'Spawn a (+1, −1) source–saddle pair',
+      onClick: a => {
+        spawnPair(a.get('surface'));
+      },
+    },
+    {
+      type: 'toggle',
+      id: 'flow',
+      label: 'Flow',
+      value: true,
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('A dipole on $S^2$ pairs a source and sink of index $+1$, summing to $\\chi(S^2)=2$.'),
+      enter: a => {
+        a.pause();
+        resetSurface('S2');
+        a.set('surface', 'S2');
+        a.set('twist', 0);
+        a.set('flow', true);
+      },
+    },
+    {
+      text: DM.texify('Twisting $\\phi$ turns sources into centers and sinks, yet every $+1$ index holds invariant.'),
+      enter: a => {
+        a.pause();
+        resetSurface('S2');
+        a.set('surface', 'S2');
+        a.set('flow', true);
+        a.pulse('twist');
+        a.tween(900, u => a.set('twist', u * (Math.PI * 0.5)), { key: 'twist' });
+      },
+    },
+    {
+      text: DM.texify('On the flat torus $T^2$, spawning a source–saddle pair keeps $\\sum \\operatorname{ind} = \\chi(T^2) = 0$.'),
+      enter: a => {
+        a.pause();
+        resetSurface('T2');
+        a.set('surface', 'T2');
+        a.set('twist', 0);
+        a.set('flow', true);
+        a.pulse('spawn');
+        let spawned = false;
+        a.tween(420, u => {
+          if (u >= 0.65 && !spawned) {
+            spawned = true;
+            spawnPair('T2');
+          }
+        }, { key: 'spawnStep' });
+      },
+    },
+    {
+      text: DM.texify('Drag $\\gamma$ across zeros to watch $\\frac{1}{2\\pi}\\oint_\\gamma d\\theta$ count the enclosed indices live.'),
+      enter: a => {
+        a.pause();
+        resetSurface('T2');
+        a.set('surface', 'T2');
+        a.set('twist', 0);
+        a.set('flow', true);
+        state.T2.loop = { cx: 0.28, cy: 0.62, r: 0.19 };
+        a.tween(1100, u => {
+          state.T2.loop.cx = DM.lerp(0.28, 0.72, u);
+          state.T2.loop.cy = DM.lerp(0.62, 0.36, u);
+        }, { key: 'loopMove' });
+      },
+    },
+  ],
+  math: DM.texify(
+    `<p>The <b>Poincaré–Hopf index theorem</b> states that for any smooth tangent vector field $V$ with isolated zeros on a compact orientable surface $M$, the sum of local Poincaré indices equals the Euler characteristic:</p>` +
+    `<p>$$\\sum_{V(z_i)=0} \\operatorname{ind}(V, z_i) = \\chi(M) = 2 - 2g.$$</p>` +
+    `<p>Around each zero, the index is the winding number $\\frac{1}{2\\pi}\\oint_{\\partial B_\\varepsilon(z_i)} d\\theta$ of the normalized direction. Sources, sinks, and centers have index $+1$, while saddles have index $-1$. Rotating $V \\mapsto e^{i\\phi}V$ or spawning and annihilating $(+1,-1)$ pairs leaves $\\sum \\operatorname{ind}$ invariant.</p>` +
+    `<p class="ref">Henri Poincaré (1885), <i>Sur les courbes définies par une équation différentielle</i>; Heinz Hopf (1927).</p>`
+  ),
+  step: (dt, a) => {
+    const surf = a.get('surface');
+    const phi = a.get('twist');
+    const fieldFn = activeFieldFn(surf, phi);
+    const speed = surf === 'S2' ? 0.38 : 0.24;
+    tracerS = (tracerS + dt * 0.22) % 1;
+
+    for (const pt of particles) {
+      let wx = surf === 'S2' ? (pt.x * 2 - 1) * VIEW_S2 * 0.85 : pt.x;
+      let wy = surf === 'S2' ? (pt.y * 2 - 1) * VIEW_S2 * 0.85 : pt.y;
+      const [vx, vy] = fieldFn(wx, wy);
+      const m = Math.hypot(vx, vy);
+      pt.age += dt;
+      if (m > 1e-6 && pt.age < 4.5) {
+        wx += (vx / m) * speed * dt;
+        wy += (vy / m) * speed * dt;
+      } else {
+        pt.age = 0;
+        wx = surf === 'S2' ? (Math.random() * 2 - 1) * VIEW_S2 * 0.8 : Math.random();
+        wy = surf === 'S2' ? (Math.random() * 2 - 1) * VIEW_S2 * 0.8 : Math.random();
+      }
+      if (surf === 'S2') {
+        const rr = Math.hypot(wx, wy);
+        if (rr > VIEW_S2 * 0.92 || state.S2.pos.concat(state.S2.neg).some(z => Math.hypot(wx - z[0], wy - z[1]) < 0.06)) {
+          pt.x = Math.random();
+          pt.y = Math.random();
+          pt.age = 0;
+        } else {
+          pt.x = (wx / (VIEW_S2 * 0.85) + 1) * 0.5;
+          pt.y = (wy / (VIEW_S2 * 0.85) + 1) * 0.5;
+        }
+      } else {
+        if (state.T2.pos.concat(state.T2.neg).some(z => torusDist(wx, wy, z[0], z[1]) < 0.035)) {
+          pt.x = Math.random();
+          pt.y = Math.random();
+          pt.age = 0;
+        } else {
+          pt.x = ((wx % 1) + 1) % 1;
+          pt.y = ((wy % 1) + 1) % 1;
+        }
+      }
+    }
+  },
+  draw,
+});
+
+/* ---------- pointer interactions ---------- */
+
+function hitTest(p) {
+  if (!fieldCam || !fieldBox) return null;
+  const fp = app.pane('field');
+  if (!fp || !fp.contains(p)) return null;
+  const surf = app.get('surface');
+  const st = state[surf];
+  const [wx, wy] = fieldCam.toWorld(p.x, p.y);
+
+  // 1. Check loop resize handle first
+  const hAng = -Math.PI * 0.25;
+  const [hx, hy] = fieldCam.toScreen(
+    st.loop.cx + st.loop.r * Math.cos(hAng),
+    st.loop.cy + st.loop.r * Math.sin(hAng)
+  );
+  if (Math.hypot(p.x - hx, p.y - hy) < 15) {
+    return { kind: 'loopResize', wx, wy };
+  }
+
+  // 2. Check zeros (pos and neg)
+  let best = null, bd = 20;
+  st.pos.forEach((z, idx) => {
+    const [sx, sy] = fieldCam.toScreen(z[0], z[1]);
+    const d = Math.hypot(p.x - sx, p.y - sy);
+    if (d < bd) { bd = d; best = { kind: 'pos', idx, wx, wy }; }
+  });
+  st.neg.forEach((z, idx) => {
+    const [sx, sy] = fieldCam.toScreen(z[0], z[1]);
+    const d = Math.hypot(p.x - sx, p.y - sy);
+    if (d < bd) { bd = d; best = { kind: 'neg', idx, wx, wy }; }
+  });
+  if (best) return best;
+
+  // 3. Check interior or ring of test loop gamma
+  const [lcx, lcy] = fieldCam.toScreen(st.loop.cx, st.loop.cy);
+  const lr = st.loop.r * fieldCam.scale;
+  if (Math.hypot(p.x - lcx, p.y - lcy) <= lr + 10) {
+    return { kind: 'loopMove', ox: wx - st.loop.cx, oy: wy - st.loop.cy };
+  }
+  return null;
+}
+
+function updateMergeCandidate(surf) {
+  mergeCandidate = null;
+  if (!dragTarget || (dragTarget.kind !== 'pos' && dragTarget.kind !== 'neg')) return;
+  const st = state[surf];
+  const thresh = surf === 'S2' ? 0.14 : 0.06;
+  if (dragTarget.kind === 'pos') {
+    const p = st.pos[dragTarget.idx];
+    for (let j = 0; j < st.neg.length; j++) {
+      const q = st.neg[j];
+      const d = surf === 'S2' ? Math.hypot(p[0] - q[0], p[1] - q[1]) : torusDist(p[0], p[1], q[0], q[1]);
+      if (d < thresh) { mergeCandidate = { posIdx: dragTarget.idx, negIdx: j }; break; }
+    }
+  } else {
+    const q = st.neg[dragTarget.idx];
+    for (let i = 0; i < st.pos.length; i++) {
+      const p = st.pos[i];
+      const d = surf === 'S2' ? Math.hypot(p[0] - q[0], p[1] - q[1]) : torusDist(p[0], p[1], q[0], q[1]);
+      if (d < thresh) { mergeCandidate = { posIdx: i, negIdx: dragTarget.idx }; break; }
+    }
+  }
+}
+
+app.pointer({
+  down: p => {
+    dragTarget = hitTest(p);
+    mergeCandidate = null;
+    if (dragTarget) app.cursor('grabbing');
+  },
+  hover: p => {
+    hoverTarget = hitTest(p);
+    app.cursor(hoverTarget ? 'grab' : '');
+  },
+  drag: p => {
+    if (!dragTarget || !fieldCam) return;
+    const surf = app.get('surface');
+    const st = state[surf];
+    const [wx, wy] = fieldCam.toWorld(p.x, p.y);
+    if (dragTarget.kind === 'pos' || dragTarget.kind === 'neg') {
+      const arr = dragTarget.kind === 'pos' ? st.pos : st.neg;
+      let nx = wx, ny = wy;
+      if (surf === 'S2') {
+        const rr = Math.hypot(nx, ny);
+        const lim = VIEW_S2 * 0.88;
+        if (rr > lim) { nx = (nx / rr) * lim; ny = (ny / rr) * lim; }
+      } else {
+        nx = ((nx % 1) + 1) % 1;
+        ny = ((ny % 1) + 1) % 1;
+      }
+      // Keep same-sign zeros slightly separated so all singularities remain isolated
+      const sameArr = dragTarget.kind === 'pos' ? st.pos : st.neg;
+      const minSep = surf === 'S2' ? 0.14 : 0.065;
+      for (let k = 0; k < sameArr.length; k++) {
+        if (k === dragTarget.idx) continue;
+        const dx = nx - sameArr[k][0], dy = ny - sameArr[k][1];
+        const d = surf === 'S2' ? Math.hypot(dx, dy) : torusDist(nx, ny, sameArr[k][0], sameArr[k][1]);
+        if (d < minSep && d > 1e-6) {
+          nx = sameArr[k][0] + (dx / d) * minSep;
+          ny = sameArr[k][1] + (dy / d) * minSep;
+        }
+      }
+      arr[dragTarget.idx] = [nx, ny];
+      updateMergeCandidate(surf);
+    } else if (dragTarget.kind === 'loopMove') {
+      let cx = wx - dragTarget.ox;
+      let cy = wy - dragTarget.oy;
+      if (surf === 'S2') {
+        const lim = VIEW_S2 * 0.82;
+        const rr = Math.hypot(cx, cy);
+        if (rr > lim) { cx = (cx / rr) * lim; cy = (cy / rr) * lim; }
+      } else {
+        cx = DM.clamp(cx, 0.04, 0.96);
+        cy = DM.clamp(cy, 0.04, 0.96);
+      }
+      st.loop.cx = cx;
+      st.loop.cy = cy;
+    } else if (dragTarget.kind === 'loopResize') {
+      const r = Math.hypot(wx - st.loop.cx, wy - st.loop.cy);
+      st.loop.r = surf === 'S2' ? DM.clamp(r, 0.18, 1.45) : DM.clamp(r, 0.08, 0.44);
+    }
+  },
+  up: () => {
+    const surf = app.get('surface');
+    if (mergeCandidate) {
+      const st = state[surf];
+      st.pos.splice(mergeCandidate.posIdx, 1);
+      st.neg.splice(mergeCandidate.negIdx, 1);
+    }
+    dragTarget = null;
+    mergeCandidate = null;
+    app.cursor('');
+  },
+  leave: () => {
+    hoverTarget = null;
+    app.cursor('');
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('torus vector field is Z^2-periodic to machine precision', () => {
+  const pos = [[0.23, 0.37], [0.68, 0.79]];
+  const neg = [[0.71, 0.64], [0.17, 0.22]];
+  let maxErr = 0;
+  for (let i = 0; i < 12; i++) {
+    const x = 0.07 + i * 0.075;
+    const y = (0.13 + i * 0.11) % 1;
+    const v0 = evalTorusField(x, y, pos, neg, 0.63);
+    const vx = evalTorusField(x + 1, y, pos, neg, 0.63);
+    const vy = evalTorusField(x, y + 1, pos, neg, 0.63);
+    maxErr = Math.max(
+      maxErr,
+      Math.hypot(v0[0] - vx[0], v0[1] - vx[1]),
+      Math.hypot(v0[0] - vy[0], v0[1] - vy[1])
+    );
+  }
+  return maxErr < 1e-13 ? true : 'periodicity error ' + maxErr;
+});
+
+DM.test('torus local winding numbers match +1/-1 and sum to chi(T^2) = 0', () => {
+  const pos = [[0.28, 0.62], [0.74, 0.72]];
+  const neg = [[0.72, 0.36], [0.29, 0.24]];
+  const fn = (x, y) => evalTorusField(x, y, pos, neg, 0.42);
+  let sum = 0;
+  for (const p of pos) {
+    const { winding } = sampleLoopWinding(fn, p[0], p[1], 0.03, 128);
+    if (Math.abs(winding - 1) > 1e-4) return 'positive zero winding ' + winding;
+    sum += Math.round(winding);
+  }
+  for (const q of neg) {
+    const { winding } = sampleLoopWinding(fn, q[0], q[1], 0.03, 128);
+    if (Math.abs(winding + 1) > 1e-4) return 'negative zero winding ' + winding;
+    sum += Math.round(winding);
+  }
+  const fullLoop = sampleLoopWinding(fn, 0.5, 0.5, 0.48, 256);
+  if (Math.abs(fullLoop.winding) > 1e-4) return 'enclosing loop winding ' + fullLoop.winding;
+  return sum === 0 ? true : 'sum ' + sum;
+});
+
+DM.test('sphere stereographic field is smooth at North Pole and sums to chi(S^2) = 2', () => {
+  const pos = [[0.56, 0.08], [-0.56, -0.08], [0.12, 0.68]];
+  const neg = [[-0.22, 0.58]];
+  const phi = 0.75;
+  const vNorth = evalSphereNorthChart(0, 0, pos, neg, phi);
+  if (Math.abs(vNorth[0] + Math.cos(phi)) > 1e-12 || Math.abs(vNorth[1] + Math.sin(phi)) > 1e-12) {
+    return 'North pole chart mismatch';
+  }
+  const fn = (x, y) => evalSphereField(x, y, pos, neg, phi);
+  const big = sampleLoopWinding(fn, 0, 0, 1.5, 256);
+  if (Math.abs(big.winding - 2) > 1e-4) return 'big loop winding ' + big.winding;
+  const smallPos = sampleLoopWinding(fn, pos[2][0], pos[2][1], 0.04, 128);
+  const smallNeg = sampleLoopWinding(fn, neg[0][0], neg[0][1], 0.04, 128);
+  return Math.abs(smallPos.winding - 1) < 1e-4 && Math.abs(smallNeg.winding + 1) < 1e-4;
+});
+
+DM.test('Jacobian determinant sign matches topological winding index under twist phi', () => {
+  const pos = [[0.45, 0.25], [-0.45, -0.25], [0.1, -0.6]];
+  const neg = [[-0.15, 0.55]];
+  for (const phi of [0, Math.PI / 4, Math.PI / 2, Math.PI]) {
+    const fn = (x, y) => evalSphereField(x, y, pos, neg, phi);
+    let sum = 0;
+    for (const p of pos) {
+      const c = classifyZero(fn, p[0], p[1], 0.04);
+      if (c.ind !== 1 || !(c.jac.det > 0)) return 'pos Jacobian mismatch at phi=' + phi;
+      sum += c.ind;
+    }
+    for (const q of neg) {
+      const c = classifyZero(fn, q[0], q[1], 0.04);
+      if (c.ind !== -1 || !(c.jac.det < 0)) return 'neg Jacobian mismatch at phi=' + phi;
+      sum += c.ind;
+    }
+    if (sum !== 2) return 'total index != 2';
+  }
+  return true;
+});
+</script>
+</body>
+</html>

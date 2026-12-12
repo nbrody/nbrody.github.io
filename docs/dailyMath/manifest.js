@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '025',
+      date: '2026-12-12',
+      file: '2026-12-12-poincare-hopf-index.html',
+      title: 'The Poincaré–Hopf Index Theorem',
+      hook: 'Local winding indices around vector field zeros always sum to the surface’s Euler characteristic.',
+      topics: ['topology', 'dynamics'],
+      defaultTheme: 'light',
+      form: 'panes',
+    },
+    {
       plate: '024',
       date: '2026-12-11',
       file: '2026-12-11-ramanujan-lps-graphs.html',
