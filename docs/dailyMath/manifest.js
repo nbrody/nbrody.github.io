@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '026',
+      date: '2026-12-13',
+      file: '2026-12-13-coxeter-kaleidoscopes.html',
+      title: 'Coxeter Kaleidoscopes & Weyl Chambers',
+      hook: 'Three mirror planes slice the sphere into chambers whose reflections build Wythoff polyhedra.',
+      topics: ['groups', 'symmetry'],
+      defaultTheme: 'dark',
+      form: '3d',
+    },
+    {
       plate: '025',
       date: '2026-12-12',
       file: '2026-12-12-poincare-hopf-index.html',

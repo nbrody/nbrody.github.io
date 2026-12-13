@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Coxeter Kaleidoscopes &amp; Weyl Chambers · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+<style>
+  .dm-tex-label {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--dm-glass);
+    border: 1px solid var(--dm-line);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+  }
+</style>
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-linalg.js"></script>
+<script src="../atelier/space3d.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: Coxeter groups, Weyl chambers & Wythoff polytopes ---------- */
+
+const COXETER_SPECS = {
+  A3: {
+    key: 'A3',
+    tex: 'A_3',
+    order: 24,
+    schlafli: '\\{3,3\\}',
+    m: [[1, 3, 2], [3, 1, 3], [2, 3, 1]],
+    solids: {
+      '100': 'Tetrahedron',
+      '010': 'Octahedron',
+      '001': 'Dual Tetrahedron',
+      '110': 'Truncated Tetrahedron',
+      '101': 'Cuboctahedron',
+      '011': 'Truncated Tetrahedron',
+      '111': 'Truncated Octahedron',
+    },
+  },
+  B3: {
+    key: 'B3',
+    tex: 'B_3',
+    order: 48,
+    schlafli: '\\{4,3\\}',
+    m: [[1, 4, 2], [4, 1, 3], [2, 3, 1]],
+    solids: {
+      '100': 'Cube',
+      '010': 'Cuboctahedron',
+      '001': 'Octahedron',
+      '110': 'Truncated Cube',
+      '101': 'Rhombicuboctahedron',
+      '011': 'Truncated Octahedron',
+      '111': 'Truncated Cuboctahedron',
+    },
+  },
+  H3: {
+    key: 'H3',
+    tex: 'H_3',
+    order: 120,
+    schlafli: '\\{5,3\\}',
+    m: [[1, 5, 2], [5, 1, 3], [2, 3, 1]],
+    solids: {
+      '100': 'Dodecahedron',
+      '010': 'Icosidodecahedron',
+      '001': 'Icosahedron',
+      '110': 'Truncated Dodecahedron',
+      '101': 'Rhombicosidodecahedron',
+      '011': 'Truncated Icosahedron',
+      '111': 'Truncated Icosidodecahedron',
+    },
+  },
+};
+
+function reflectMatrix(n) {
+  return [
+    [1 - 2 * n[0] * n[0], -2 * n[0] * n[1], -2 * n[0] * n[2]],
+    [-2 * n[1] * n[0], 1 - 2 * n[1] * n[1], -2 * n[1] * n[2]],
+    [-2 * n[2] * n[0], -2 * n[2] * n[1], 1 - 2 * n[2] * n[2]],
+  ];
+}
+
+function matMaxDiff(A, B) {
+  let err = 0;
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) err = Math.max(err, Math.abs(A[i][j] - B[i][j]));
+  }
+  return err;
+}
+
+function buildCoxeterGroup(spec) {
+  const la = DM.la;
+  const m = spec.m;
+
+  // Gram matrix G_ij = -cos(pi / m_ij) of inward unit mirror normals
+  const G = [0, 1, 2].map(i =>
+    [0, 1, 2].map(j => (i === j ? 1 : -Math.cos(Math.PI / m[i][j])))
+  );
+  const L = la.cholesky(G);
+  const nRaw = [L[0], L[1], L[2]].map(v => la.unit(v));
+  const WinvRaw = la.inv(nRaw);
+  const vRaw = [0, 1, 2].map(k => la.unit([WinvRaw[0][k], WinvRaw[1][k], WinvRaw[2][k]]));
+
+  // Align chamber centroid to +z and (v3 - v1) along +x via SO(3) rotation Q
+  const ez = la.unit(la.add(la.add(vRaw[0], vRaw[1]), vRaw[2]));
+  const d31 = la.sub(vRaw[2], vRaw[0]);
+  const ex = la.unit(la.sub(d31, la.scale(ez, la.dot(d31, ez))));
+  const ey = la.cross(ez, ex);
+  const Q = [ex, ey, ez];
+
+  const normals = nRaw.map(n => la.unit(la.mv(Q, n)));
+  const verts = vRaw.map(v => la.unit(la.mv(Q, v)));
+  const dualCols = [0, 1, 2].map(k => la.mv(Q, [WinvRaw[0][k], WinvRaw[1][k], WinvRaw[2][k]]));
+  const R = normals.map(reflectMatrix);
+
+  // Verify exact Coxeter relations: R_i^2 = I and (R_i R_j)^m_ij = I
+  const I3 = la.eye(3);
+  let maxReflErr = 0;
+  let maxBraidErr = 0;
+  for (let i = 0; i < 3; i++) {
+    maxReflErr = Math.max(maxReflErr, matMaxDiff(la.mul(R[i], R[i]), I3));
+    for (let j = i + 1; j < 3; j++) {
+      const P = la.mul(R[i], R[j]);
+      let Pow = I3;
+      for (let k = 0; k < m[i][j]; k++) Pow = la.mul(Pow, P);
+      maxBraidErr = Math.max(maxBraidErr, matMaxDiff(Pow, I3));
+    }
+  }
+
+  // BFS to enumerate all |W| elements using free action on interior test point
+  const pTest0 = la.unit(
+    la.add(la.add(la.scale(verts[0], 0.47), la.scale(verts[1], 0.31)), la.scale(verts[2], 0.63))
+  );
+  const elems = [];
+  const buckets = new Map();
+
+  function findElem(pTest) {
+    const qx = Math.round(pTest[0] * 1e3);
+    const qy = Math.round(pTest[1] * 1e3);
+    const qz = Math.round(pTest[2] * 1e3);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const list = buckets.get(`${qx + dx},${qy + dy},${qz + dz}`);
+          if (!list) continue;
+          for (const idx of list) {
+            const q = elems[idx].pTest;
+            const d2 = (pTest[0] - q[0]) ** 2 + (pTest[1] - q[1]) ** 2 + (pTest[2] - q[2]) ** 2;
+            if (d2 < 1e-8) return idx;
+          }
+        }
+      }
+    }
+    return -1;
+  }
+
+  function addElem(mat, len) {
+    const pTest = la.mv(mat, pTest0);
+    const existing = findElem(pTest);
+    if (existing !== -1) return { idx: existing, isNew: false };
+    const idx = elems.length;
+    const key = `${Math.round(pTest[0] * 1e3)},${Math.round(pTest[1] * 1e3)},${Math.round(pTest[2] * 1e3)}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(idx);
+    elems.push({
+      idx,
+      mat,
+      det: la.det(mat) > 0 ? 1 : -1,
+      len,
+      pTest,
+      adj: [-1, -1, -1],
+      tri: verts.map(v => la.mv(mat, v)),
+    });
+    return { idx, isNew: true };
+  }
+
+  addElem(I3, 0);
+  for (let head = 0; head < elems.length; head++) {
+    const cur = elems[head];
+    for (let i = 0; i < 3; i++) {
+      const nextMat = la.mul(cur.mat, R[i]);
+      const res = addElem(nextMat, cur.len + 1);
+      cur.adj[i] = res.idx;
+    }
+  }
+
+  // Precompute cosets of rank-2 stabilizers H_k = <R_j, R_l> for Wythoff face extraction
+  const cosetsByCorner = [0, 1, 2].map(k => {
+    const others = [0, 1, 2].filter(i => i !== k);
+    const seen = new Uint8Array(elems.length);
+    const list = [];
+    for (let start = 0; start < elems.length; start++) {
+      if (seen[start]) continue;
+      const members = [start];
+      seen[start] = 1;
+      for (let h = 0; h < members.length; h++) {
+        const ei = members[h];
+        for (const gIdx of others) {
+          const nxt = elems[ei].adj[gIdx];
+          if (!seen[nxt]) {
+            seen[nxt] = 1;
+            members.push(nxt);
+          }
+        }
+      }
+      const axis = la.unit(la.mv(elems[start].mat, verts[k]));
+      list.push({ axis, members, corner: k });
+    }
+    return list;
+  });
+
+  // Precompute tangent frames for the 3 fundamental mirror great circles
+  const mirrorFrames = normals.map(n => {
+    const ref = Math.abs(n[0]) < 0.8 ? [1, 0, 0] : [0, 1, 0];
+    const u = la.unit(la.cross(n, ref));
+    const w = la.cross(n, u);
+    return { n, u, w };
+  });
+
+  return {
+    spec,
+    normals,
+    verts,
+    dualCols,
+    R,
+    elems,
+    cosetsByCorner,
+    mirrorFrames,
+    maxReflErr,
+    maxBraidErr,
+  };
+}
+
+const GROUPS = {
+  A3: buildCoxeterGroup(COXETER_SPECS.A3),
+  B3: buildCoxeterGroup(COXETER_SPECS.B3),
+  H3: buildCoxeterGroup(COXETER_SPECS.H3),
+};
+
+function uniformSeedForMask(group, s0, s1, s2) {
+  const la = DM.la;
+  const c = group.dualCols;
+  const p = [
+    s0 * c[0][0] + s1 * c[1][0] + s2 * c[2][0],
+    s0 * c[0][1] + s1 * c[1][1] + s2 * c[2][1],
+    s0 * c[0][2] + s1 * c[1][2] + s2 * c[2][2],
+  ];
+  return la.unit(p);
+}
+
+function seedFromBary(group, w0, w1, w2) {
+  const v = group.verts;
+  return DM.la.unit([
+    w0 * v[0][0] + w1 * v[1][0] + w2 * v[2][0],
+    w0 * v[0][1] + w1 * v[1][1] + w2 * v[2][1],
+    w0 * v[0][2] + w1 * v[1][2] + w2 * v[2][2],
+  ]);
+}
+
+function seedToBary(group, p) {
+  const d = group.normals.map(n => Math.max(0, DM.la.dot(p, n)));
+  const raw = [0, 1, 2].map(k => {
+    const s = Math.max(1e-6, DM.la.dot(group.verts[k], group.normals[k]));
+    return d[k] / s;
+  });
+  const sum = raw[0] + raw[1] + raw[2] || 1;
+  return [raw[0] / sum, raw[1] / sum, raw[2] / sum];
+}
+
+// Clamp any S^2 direction into the fundamental Weyl chamber C_0, with optional magnetic snap
+function clampToChamber(group, q, snapEps = 0) {
+  const la = DM.la;
+  let d = group.normals.map(n => la.dot(q, n));
+  if (d[0] < 0 || d[1] < 0 || d[2] < 0) {
+    // Active-set projection onto the nearest face/edge of the positive cone
+    let best = null;
+    let bestDot = -Infinity;
+    // Try faces (1 zero) and edges (2 zeros)
+    for (let k = 0; k < 3; k++) {
+      if (la.dot(q, group.verts[k]) > bestDot) {
+        bestDot = la.dot(q, group.verts[k]);
+        best = group.verts[k];
+      }
+      const n = group.normals[k];
+      const proj = la.sub(q, la.scale(n, la.dot(q, n)));
+      const pn = la.norm(proj);
+      if (pn > 1e-8) {
+        const u = la.scale(proj, 1 / pn);
+        if (group.normals.every(nj => la.dot(u, nj) >= -1e-6)) {
+          const sc = la.dot(q, u);
+          if (sc > bestDot) { bestDot = sc; best = u; }
+        }
+      }
+    }
+    q = best || group.verts[0];
+    d = group.normals.map(n => Math.max(0, la.dot(q, n)));
+  }
+  if (snapEps > 0) {
+    const b = seedToBary(group, q);
+    const active = b.map(w => (w < snapEps ? 0 : w));
+    if (active[0] + active[1] + active[2] > 0) {
+      // If two walls are zero, snap to exact vertex; if one wall is zero, snap onto that wall
+      if (active.filter(x => x > 0).length === 1) {
+        const k = active.findIndex(x => x > 0);
+        return group.verts[k].slice();
+      }
+      // If all three > 0 and close to uniform incenter, lightly snap to 111
+      const u111 = uniformSeedForMask(group, 1, 1, 1);
+      if (la.norm(la.sub(q, u111)) < snapEps * 0.9) return u111;
+      return seedFromBary(group, active[0], active[1], active[2]);
+    }
+  }
+  return la.unit(q);
+}
+
+function buildWythoffPolyhedron(group, seed) {
+  const la = DM.la;
+  const p = la.unit(seed);
+  const active = group.normals.map(n => la.dot(p, n) > 1e-4);
+  const maskKey = active.map(b => (b ? '1' : '0')).join('');
+  const solidName = group.spec.solids[maskKey] || 'Wythoff Polyhedron';
+
+  // Cluster vertices g*p
+  const verts = [];
+  const vId = new Int32Array(group.elems.length);
+  for (let i = 0; i < group.elems.length; i++) {
+    const q = la.mv(group.elems[i].mat, p);
+    let found = -1;
+    for (let j = 0; j < verts.length; j++) {
+      const u = verts[j];
+      if ((q[0] - u[0]) ** 2 + (q[1] - u[1]) ** 2 + (q[2] - u[2]) ** 2 < 1e-10) {
+        found = j;
+        break;
+      }
+    }
+    if (found === -1) {
+      found = verts.length;
+      verts.push(q);
+    }
+    vId[i] = found;
+  }
+
+  // Extract unique edges from active reflections g <-> g R_i
+  const edgeMap = new Set();
+  const edges = [];
+  for (let i = 0; i < group.elems.length; i++) {
+    const u = vId[i];
+    for (let g = 0; g < 3; g++) {
+      if (!active[g]) continue;
+      const v = vId[group.elems[i].adj[g]];
+      if (u === v) continue;
+      const a = u < v ? u : v;
+      const b = u < v ? v : u;
+      const key = `${a}-${b}`;
+      if (!edgeMap.has(key)) {
+        edgeMap.add(key);
+        edges.push([a, b, g]);
+      }
+    }
+  }
+
+  // Extract planar polygon faces from rank-2 stabilizer cosets
+  const faceKeys = new Set();
+  const faces = [];
+  for (let k = 0; k < 3; k++) {
+    for (const coset of group.cosetsByCorner[k]) {
+      const uniq = [];
+      const seenV = new Set();
+      for (const ei of coset.members) {
+        const vi = vId[ei];
+        if (!seenV.has(vi)) {
+          seenV.add(vi);
+          uniq.push(vi);
+        }
+      }
+      if (uniq.length < 3) continue;
+      const sortedKey = uniq.slice().sort((a, b) => a - b).join(',');
+      if (faceKeys.has(sortedKey)) continue;
+      faceKeys.add(sortedKey);
+
+      const n = coset.axis;
+      const ref = Math.abs(n[0]) < 0.8 ? [1, 0, 0] : [0, 1, 0];
+      const e1 = la.unit(la.cross(n, ref));
+      const e2 = la.cross(n, e1);
+      uniq.sort((a, b) =>
+        Math.atan2(la.dot(verts[a], e2), la.dot(verts[a], e1)) -
+        Math.atan2(la.dot(verts[b], e2), la.dot(verts[b], e1))
+      );
+      const center = uniq.reduce((acc, vi) => [
+        acc[0] + verts[vi][0] / uniq.length,
+        acc[1] + verts[vi][1] / uniq.length,
+        acc[2] + verts[vi][2] / uniq.length,
+      ], [0, 0, 0]);
+      faces.push({ vs: uniq, n, center, deg: uniq.length, corner: k });
+    }
+  }
+
+  return {
+    verts,
+    edges,
+    faces,
+    V: verts.length,
+    E: edges.length,
+    F: faces.length,
+    euler: verts.length - edges.length + faces.length,
+    active,
+    maskKey,
+    solidName,
+  };
+}
+
+/* ---------- state & camera helpers ---------- */
+
+const CAM_FOV = 2.52;
+const INITIAL_CAM = { yaw: 0.24, pitch: 0.20, dist: 2.74 };
+const PRESET_MASKS = {
+  vertex: [1, 0, 0],
+  edge:   [0, 1, 1],
+  dual:   [0, 0, 1],
+  center: [1, 1, 1],
+};
+
+let geom = { x: 0, y: 0, r: 140 };
+let cam = null;
+let labels = null;
+let activeGroupKey = 'A3';
+let seedBary = [1, 1, 1]; // normalized lazily per group or set via uniformSeedForMask
+let seedVec = uniformSeedForMask(GROUPS.A3, 1, 1, 1);
+let draggingSeed = false;
+
+function viewRotate(pt, yaw, pitch) {
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+  const cpi = Math.cos(pitch), spi = Math.sin(pitch);
+  const x1 = cyw * pt[0] + syw * pt[2];
+  const z1 = -syw * pt[0] + cyw * pt[2];
+  const y2 = cpi * pt[1] - spi * z1;
+  const z2 = spi * pt[1] + cpi * z1;
+  return [x1, y2, z2];
+}
+
+// Inverse perspective projection onto sphere of radius rSphere (front hemisphere)
+function screenToSphere(sx, sy, rSphere) {
+  if (!cam) return null;
+  const scale = geom.r * CAM_FOV;
+  const u = (sx - geom.x) / scale;
+  const v = (geom.y - sy) / scale;
+  const a = u * u + v * v;
+  const d = cam.dist;
+  const A = a + 1;
+  const B = -2 * a * d;
+  const C = a * d * d - rSphere * rSphere;
+  let disc = B * B - 4 * A * C;
+  let z2;
+  if (disc >= 0) {
+    z2 = (-B + Math.sqrt(disc)) / (2 * A);
+  } else {
+    // Clamp onto the silhouette circle of the sphere
+    z2 = -B / (2 * A);
+    const xyScale = rSphere / Math.max(1e-6, Math.hypot(u * (d - z2), v * (d - z2)));
+    const x1 = u * (d - z2) * xyScale;
+    const y2 = v * (d - z2) * xyScale;
+    return unviewRotate([x1, y2, 0]);
+  }
+  const x1 = u * (d - z2);
+  const y2 = v * (d - z2);
+  return unviewRotate([x1, y2, z2]);
+}
+
+function unviewRotate(v) {
+  const cyw = Math.cos(cam.yaw), syw = Math.sin(cam.yaw);
+  const cpi = Math.cos(cam.pitch), spi = Math.sin(cam.pitch);
+  const y1 = cpi * v[1] + spi * v[2];
+  const z1 = -spi * v[1] + cpi * v[2];
+  const x0 = cyw * v[0] - syw * z1;
+  const z0 = syw * v[0] + cyw * z1;
+  return DM.la.unit([x0, y1, z0]);
+}
+
+function setSeedPreset(presetKey, animate = true) {
+  const group = GROUPS[app.get('group')];
+  const mask = PRESET_MASKS[presetKey] || [1, 1, 1];
+  const target = uniformSeedForMask(group, mask[0], mask[1], mask[2]);
+  if (!animate) {
+    seedVec = target;
+    seedBary = seedToBary(group, seedVec);
+    return;
+  }
+  const start = seedVec.slice();
+  app.tween(540, u => {
+    seedVec = DM.la.unit([
+      DM.lerp(start[0], target[0], u),
+      DM.lerp(start[1], target[1], u),
+      DM.lerp(start[2], target[2], u),
+    ]);
+    seedBary = seedToBary(group, seedVec);
+  }, { key: 'seed' });
+}
+
+function shadeFacet(nWorld, baseCol, alpha, P, isDark, yaw, pitch, frontOnly = false) {
+  const nv = viewRotate(nWorld, yaw, pitch);
+  if (frontOnly && nv[2] < -0.04) return null;
+  if (nv[2] < 0) { nv[0] = -nv[0]; nv[1] = -nv[1]; nv[2] = -nv[2]; }
+  const lx = -0.40, ly = 0.68, lz = 0.61;
+  const diff = Math.max(0, nv[0] * lx + nv[1] * ly + nv[2] * lz);
+  const rim = Math.pow(1 - Math.max(0, nv[2]), 1.9);
+  const col = isDark
+    ? DM.mix(DM.mix(P.bgAlt, baseCol, 0.44 + 0.56 * diff), P.ink, 0.16 * rim)
+    : DM.mix(DM.mix(baseCol, P.surface, 0.36 * diff), P.ink, 0.09 * (1 - diff));
+  return DM.rgba(col, alpha);
+}
+
+// Subdivide a spherical triangle [A,B,C] onto S^2 of radius rS
+function buildSphereTriTemplate(N) {
+  const pts = [];
+  const idx = [];
+  const g = Array.from({ length: N + 1 }, () => []);
+  for (let i = 0; i <= N; i++) {
+    for (let j = 0; j <= N - i; j++) {
+      g[i][j] = pts.length;
+      pts.push([1 - (i + j) / N, i / N, j / N]);
+    }
+  }
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N - i; j++) {
+      idx.push([g[i][j], g[i + 1][j], g[i][j + 1]]);
+      if (i + j + 1 < N) idx.push([g[i + 1][j], g[i + 1][j + 1], g[i][j + 1]]);
+    }
+  }
+  return { pts, idx };
+}
+const SPH_GRID_2 = buildSphereTriTemplate(2);
+const SPH_GRID_3 = buildSphereTriTemplate(3);
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+  if (!cam) return;
+
+  const gKey = app.get('group');
+  const group = GROUPS[gKey];
+  if (gKey !== activeGroupKey) {
+    activeGroupKey = gKey;
+    seedVec = seedFromBary(group, seedBary[0], seedBary[1], seedBary[2]);
+  }
+  const showTiling = app.get('tiling');
+  const showSolid = app.get('solid');
+
+  const yaw = cam.yaw, pitch = cam.pitch;
+  const sphereR = 1.0;
+  const polyR = showTiling ? 0.88 : 0.90;
+
+  const poly = buildWythoffPolyhedron(group, seedVec);
+
+  const items = [];
+  function pushTri(a0, a1, a2, fill, zBias = 0) {
+    const s0 = cam.project(a0, geom);
+    const s1 = cam.project(a1, geom);
+    const s2 = cam.project(a2, geom);
+    if (!s0 || !s1 || !s2) return;
+    const v0 = viewRotate(a0, yaw, pitch);
+    const v1 = viewRotate(a1, yaw, pitch);
+    const v2 = viewRotate(a2, yaw, pitch);
+    const z = (v0[2] + v1[2] + v2[2]) / 3 + zBias;
+    items.push({ kind: 'tri', z, pts: [s0, s1, s2], fill });
+  }
+
+  function pushSeg(a0, a1, color, width = 1.3, opts = {}) {
+    const s0 = cam.project(a0, geom);
+    const s1 = cam.project(a1, geom);
+    if (!s0 || !s1) return;
+    const v0 = viewRotate(a0, yaw, pitch);
+    const v1 = viewRotate(a1, yaw, pitch);
+    const z = 0.5 * (v0[2] + v1[2]) + (opts.zBias || 0);
+    items.push({ kind: 'seg', z, s0, s1, color, width, dash: opts.dash || null, glow: opts.glow || 0 });
+  }
+
+  function pushDot(a, r, color, stroke, glow = 0, zBias = 0.04) {
+    const s = cam.project(a, geom);
+    if (!s) return;
+    const v = viewRotate(a, yaw, pitch);
+    items.push({ kind: 'dot', z: v[2] + zBias, s, r, color, stroke, glow });
+  }
+
+  // 1. Sphere silhouette backing & subtle equatorial ring
+  const cProj = cam.project([0, 0, 0], geom);
+  if (cProj) {
+    const rScreen = geom.r * CAM_FOV * (sphereR / Math.sqrt(Math.max(0.2, cam.dist * cam.dist - sphereR * sphereR)));
+    DM.circle(ctx, cProj.x, cProj.y, rScreen, DM.rgba(P.slate, isDark ? 0.34 : 0.30), 1.15, {
+      fill: DM.rgba(P.surface, isDark ? 0.16 : 0.24),
+    });
+  }
+
+  // 2. Spherical Weyl chambers (full tiling or fundamental chamber C_0)
+  const la = DM.la;
+  const chamberGrid = showSolid ? SPH_GRID_2 : SPH_GRID_3;
+  const edgeSetSph = new Set();
+
+  function emitChamber(elem, isFund) {
+    const [A, B, C] = elem.tri;
+    const mid = la.unit([(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3]);
+    const nvMid = viewRotate(mid, yaw, pitch);
+    const isFront = nvMid[2] > -0.06;
+
+    // Shade triangles: vivid in pure chamber mode, whispering translucent when wrapping Wythoff solid
+    if (isFront || isFund) {
+      const baseCol = isFund ? P.ochre : (elem.det > 0 ? P.cobalt : P.verdigris);
+      const alpha = isFund
+        ? (showSolid ? (isDark ? 0.22 : 0.18) : (isDark ? 0.44 : 0.34))
+        : (showSolid ? (isDark ? 0.08 : 0.07) : (isDark ? 0.24 : 0.20));
+      const pts3 = chamberGrid.pts.map(([w0, w1, w2]) =>
+        la.scale(la.unit([
+          w0 * A[0] + w1 * B[0] + w2 * C[0],
+          w0 * A[1] + w1 * B[1] + w2 * C[1],
+          w0 * A[2] + w1 * B[2] + w2 * C[2],
+        ]), sphereR)
+      );
+      for (const [i0, i1, i2] of chamberGrid.idx) {
+        const na = la.unit([
+          (pts3[i0][0] + pts3[i1][0] + pts3[i2][0]) / 3,
+          (pts3[i0][1] + pts3[i1][1] + pts3[i2][1]) / 3,
+          (pts3[i0][2] + pts3[i1][2] + pts3[i2][2]) / 3,
+        ]);
+        const fill = shadeFacet(na, baseCol, alpha, P, isDark, yaw, pitch, false);
+        if (fill) pushTri(pts3[i0], pts3[i1], pts3[i2], fill, isFund ? 0.015 : -0.01);
+      }
+    }
+
+    // Chamber great-circle edges
+    const pairs = [[A, B, 2], [B, C, 0], [C, A, 1]];
+    const NSEG = 10;
+    for (const [P0, P1, mirrorIdx] of pairs) {
+      const mx = Math.round((P0[0] + P1[0]) * 500);
+      const my = Math.round((P0[1] + P1[1]) * 500);
+      const mz = Math.round((P0[2] + P1[2]) * 500);
+      const eKey = `${mx},${my},${mz}`;
+      if (!isFund && edgeSetSph.has(eKey)) continue;
+      edgeSetSph.add(eKey);
+
+      const mVec = la.unit([(P0[0] + P1[0]) * 0.5, (P0[1] + P1[1]) * 0.5, (P0[2] + P1[2]) * 0.5]);
+      const mv = viewRotate(mVec, yaw, pitch);
+      const frontEdge = mv[2] > -0.05;
+      if (!isFund && !frontEdge && showSolid) continue;
+
+      const mCols = [P.vermilion, P.cobalt, P.verdigris];
+      const col = isFund
+        ? mCols[mirrorIdx]
+        : DM.rgba(P.slate, frontEdge ? (showSolid ? (isDark ? 0.30 : 0.28) : (isDark ? 0.58 : 0.50)) : (isDark ? 0.14 : 0.12));
+      const w = isFund ? 2.4 : (showSolid ? 0.85 : 1.05);
+
+      let prev = la.scale(P0, sphereR * (isFund ? 1.006 : 1.0));
+      for (let s = 1; s <= NSEG; s++) {
+        const u = s / NSEG;
+        const cur = la.scale(la.unit([
+          DM.lerp(P0[0], P1[0], u),
+          DM.lerp(P0[1], P1[1], u),
+          DM.lerp(P0[2], P1[2], u),
+        ]), sphereR * (isFund ? 1.006 : 1.0));
+        pushSeg(prev, cur, col, w, { zBias: isFund ? 0.035 : (frontEdge ? 0.005 : -0.05), glow: isFund && isDark ? 5 : 0 });
+        prev = cur;
+      }
+    }
+  }
+
+  if (showTiling) {
+    for (let i = 1; i < group.elems.length; i++) emitChamber(group.elems[i], false);
+  }
+  // Fundamental chamber always drawn sharply
+  emitChamber(group.elems[0], true);
+
+  // 3. Three fundamental Coxeter mirror great circles (always visible to ground the kaleidoscope)
+  const mirrorColors = [P.vermilion, P.cobalt, P.verdigris];
+  const MC_SEG = 56;
+  group.mirrorFrames.forEach((mf, mi) => {
+    const colBase = mirrorColors[mi];
+    for (let k = 0; k < MC_SEG; k++) {
+      const a0 = (2 * Math.PI * k) / MC_SEG;
+      const a1 = (2 * Math.PI * (k + 1)) / MC_SEG;
+      const p0 = [
+        sphereR * (mf.u[0] * Math.cos(a0) + mf.w[0] * Math.sin(a0)),
+        sphereR * (mf.u[1] * Math.cos(a0) + mf.w[1] * Math.sin(a0)),
+        sphereR * (mf.u[2] * Math.cos(a0) + mf.w[2] * Math.sin(a0)),
+      ];
+      const p1 = [
+        sphereR * (mf.u[0] * Math.cos(a1) + mf.w[0] * Math.sin(a1)),
+        sphereR * (mf.u[1] * Math.cos(a1) + mf.w[1] * Math.sin(a1)),
+        sphereR * (mf.u[2] * Math.cos(a1) + mf.w[2] * Math.sin(a1)),
+      ];
+      const vMid = viewRotate([(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5], yaw, pitch);
+      const front = vMid[2] > 0;
+      const alpha = showTiling
+        ? (front ? (isDark ? 0.52 : 0.44) : (isDark ? 0.14 : 0.12))
+        : (front ? (isDark ? 0.80 : 0.72) : (isDark ? 0.22 : 0.20));
+      pushSeg(p0, p1, DM.rgba(colBase, alpha), front ? 1.55 : 0.9, {
+        dash: front ? null : [3, 4],
+        zBias: front ? 0.012 : -0.04,
+      });
+    }
+  });
+
+  // 4. Wythoff polyhedron (faces, edges, vertices) OR orbit dots on S^2
+  if (showSolid) {
+    const degPalette = deg => {
+      if (deg === 3) return P.cobalt;
+      if (deg === 4) return P.verdigris;
+      if (deg === 5) return P.plum;
+      if (deg === 6) return P.ochre;
+      if (deg === 8) return P.vermilion;
+      return P.slate;
+    };
+    const polyVerts = poly.verts.map(v => la.scale(v, polyR));
+    for (const f of poly.faces) {
+      const fCol = degPalette(f.deg);
+      const fc = la.scale(f.center, polyR);
+      const fAlpha = isDark ? 0.74 : 0.66;
+      const fill = shadeFacet(f.n, fCol, fAlpha, P, isDark, yaw, pitch, false);
+      for (let i = 0; i < f.vs.length; i++) {
+        const va = polyVerts[f.vs[i]];
+        const vb = polyVerts[f.vs[(i + 1) % f.vs.length]];
+        pushTri(fc, va, vb, fill, -0.02);
+      }
+    }
+    const edgeCol = isDark ? DM.rgba(P.ink, 0.82) : DM.rgba(P.ink, 0.74);
+    for (const [a, b, gIdx] of poly.edges) {
+      const va = polyVerts[a], vb = polyVerts[b];
+      const vm = viewRotate([(va[0] + vb[0]) * 0.5, (va[1] + vb[1]) * 0.5, (va[2] + vb[2]) * 0.5], yaw, pitch);
+      if (vm[2] < -0.18) {
+        pushSeg(va, vb, DM.rgba(P.ink2, isDark ? 0.20 : 0.16), 0.85, { zBias: -0.015 });
+      } else {
+        pushSeg(va, vb, edgeCol, 1.45, { zBias: 0.002 });
+      }
+    }
+    for (const v of polyVerts) {
+      const vv = viewRotate(v, yaw, pitch);
+      if (vv[2] > -0.08) pushDot(v, 2.5, P.ink, P.bg, 0, 0.01);
+    }
+  } else {
+    // Pure chambers mode: show the Wythoff orbit W*p on S^2
+    for (const v of poly.verts) {
+      const vv = viewRotate(v, yaw, pitch);
+      if (vv[2] > 0) pushDot(la.scale(v, sphereR * 1.005), 3.1, P.ink, P.bg, isDark ? 4 : 0, 0.03);
+    }
+  }
+
+  // 5. Interactive seed point p in C_0 (+ radial link to polyhedron vertex) & corner handles
+  const seedOnSphere = la.scale(seedVec, sphereR * 1.012);
+  if (showSolid) {
+    const seedPoly = la.scale(seedVec, polyR);
+    pushSeg(seedPoly, seedOnSphere, DM.rgba(P.ochre, 0.85), 1.5, { dash: [3, 3], zBias: 0.04 });
+    pushDot(seedPoly, 3.8, P.ochre, P.bg, 0, 0.045);
+  }
+  pushDot(seedOnSphere, 6.2, P.ochre, P.ink, isDark ? 10 : 4, 0.06);
+
+  group.verts.forEach((vk, k) => {
+    const vv = viewRotate(vk, yaw, pitch);
+    if (vv[2] > -0.1) {
+      pushDot(la.scale(vk, sphereR * 1.008), 3.2, P.surface, mirrorColors[k], 0, 0.045);
+    }
+  });
+
+  // 6. Painter-sort & render
+  items.sort((a, b) => a.z - b.z);
+  for (const it of items) {
+    if (it.kind === 'tri') {
+      const [p0, p1, p2] = it.pts;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.closePath();
+      ctx.fillStyle = it.fill;
+      ctx.fill();
+    } else if (it.kind === 'seg') {
+      DM.line(ctx, it.s0.x, it.s0.y, it.s1.x, it.s1.y, it.color, it.width, {
+        dash: it.dash,
+        glow: it.glow,
+      });
+    } else if (it.kind === 'dot') {
+      DM.circle(ctx, it.s.x, it.s.y, it.r, it.stroke || P.bg, 1.5, { fill: it.color, glow: it.glow });
+    }
+  }
+
+  // 7. KaTeX stage labels (front hemisphere only, deduplicated near seed)
+  const labelItems = [];
+  const pSeedScr = cam.project(seedOnSphere, geom);
+  const vSeed = viewRotate(seedOnSphere, yaw, pitch);
+  if (pSeedScr && vSeed[2] > 0.05) {
+    labelItems.push({ key: 'seed', x: pSeedScr.x + 14, y: pSeedScr.y - 12, tex: 'p', color: P.ochre, size: 13.5 });
+  }
+  group.verts.forEach((vk, k) => {
+    const vv = viewRotate(vk, yaw, pitch);
+    if (vv[2] <= 0.14) return;
+    const qs = cam.project(la.scale(vk, sphereR * 1.02), geom);
+    if (!qs) return;
+    if (pSeedScr && Math.hypot(qs.x - pSeedScr.x, qs.y - pSeedScr.y) < 22) return;
+    labelItems.push({
+      key: `v-${k}`,
+      x: qs.x,
+      y: qs.y - 13,
+      tex: `v_${k + 1}`,
+      color: mirrorColors[k],
+      size: 11.5,
+    });
+  });
+  if (labels) labels.set(labelItems);
+
+  // 8. Live invariant readout & legend
+  const reflOk = group.maxReflErr < 1e-11;
+  const braidOk = group.maxBraidErr < 1e-11;
+  const eulerOk = poly.euler === 2;
+  const m = group.spec.m;
+
+  app.readout(
+    `<span class="big">${poly.solidName}</span><br>` +
+    `<span style="white-space:nowrap">${DM.tex(`${group.spec.tex}\\;(|W|=${group.spec.order})`)} · ${DM.tex(`m=(${m[0][1]},${m[1][2]},${m[0][2]})`)}</span><br>` +
+    `<span style="white-space:nowrap">${DM.tex(`V=${poly.V},\\;E=${poly.E},\\;F=${poly.F}`)}</span><br>` +
+    `${DM.check(reflOk, DM.tex('R_i^2=I'))} ${DM.check(braidOk, DM.tex('(R_iR_j)^{m}=I'))} ${DM.check(eulerOk, DM.tex('\\chi=2'))}`
+  );
+
+  app.legend([
+    { color: P.vermilion, label: DM.tex('M_1'), line: true },
+    { color: P.cobalt,    label: DM.tex('M_2'), line: true },
+    { color: P.verdigris, label: DM.tex('M_3'), line: true },
+    { color: P.ochre,     label: DM.tex('C_0\\;/\\;p') },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '026',
+  title: 'Coxeter Kaleidoscopes & Weyl Chambers',
+  hook: 'Three mirror planes slice the sphere into chambers whose reflections build Wythoff polyhedra.',
+  date: '2026-12-13',
+  defaultTheme: 'dark',
+  posterStep: 3,
+  hint: DM.texify('drag sphere to orbit · drag gold seed $p$ inside $C_0$ · scroll to zoom'),
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'group',
+      label: 'Coxeter group',
+      value: 'A3',
+      options: [
+        { value: 'A3', label: DM.tex('A_3') },
+        { value: 'B3', label: DM.tex('B_3') },
+        { value: 'H3', label: DM.tex('H_3') },
+      ],
+      onChange: v => {
+        activeGroupKey = v;
+        const wy = app.get('wythoff');
+        if (wy && PRESET_MASKS[wy]) setSeedPreset(wy, true);
+        else seedVec = seedFromBary(GROUPS[v], seedBary[0], seedBary[1], seedBary[2]);
+      },
+    },
+    {
+      type: 'toggle',
+      id: 'tiling',
+      label: 'Tiling',
+      value: false,
+    },
+    {
+      type: 'toggle',
+      id: 'solid',
+      label: 'Solid',
+      value: true,
+    },
+    {
+      type: 'segmented',
+      id: 'wythoff',
+      label: 'Wythoff seed',
+      value: 'center',
+      options: [
+        { value: 'vertex', label: 'Vertex' },
+        { value: 'edge',   label: 'Wall' },
+        { value: 'dual',   label: 'Dual' },
+        { value: 'center', label: 'Center' },
+      ],
+      onChange: v => setSeedPreset(v, true),
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Three Coxeter mirrors carve a fundamental spherical triangle $C_0$ on $S^2$ with dihedral angles $\\pi/m_{ij}$.'),
+      enter: a => {
+        a.pause();
+        activeGroupKey = 'A3';
+        a.set('group', 'A3', { silent: true });
+        a.set('wythoff', 'center', { silent: true });
+        a.set('tiling', false, { silent: true });
+        a.set('solid', true, { silent: true });
+        setSeedPreset('center', false);
+        cam?.set(INITIAL_CAM.yaw, INITIAL_CAM.pitch, INITIAL_CAM.dist);
+      },
+    },
+    {
+      text: DM.texify('Reflecting $C_0$ across all walls tiles $S^2$ into $24$ alternating Weyl chambers of $A_3$.'),
+      enter: a => {
+        a.pause();
+        activeGroupKey = 'A3';
+        a.set('group', 'A3', { silent: true });
+        a.set('wythoff', 'center', { silent: true });
+        a.set('tiling', true, { silent: true });
+        a.set('solid', false, { silent: true });
+        a.pulse('tiling');
+        setSeedPreset('center', false);
+        cam?.set(0.42, 0.28, 2.72);
+      },
+    },
+    {
+      text: DM.texify('Moving seed $p$ onto mirror walls or corners collapses edges into dual Archimedean and Platonic solids.'),
+      enter: a => {
+        activeGroupKey = 'B3';
+        a.set('group', 'B3', { silent: true });
+        a.set('tiling', true, { silent: true });
+        a.set('solid', true, { silent: true });
+        a.set('wythoff', 'dual', { silent: true });
+        a.pulse('wythoff');
+        cam?.set(0.32, 0.24, 2.75);
+        if (a.mode === 'full') {
+          a.pause();
+          setSeedPreset('center', false);
+          setSeedPreset('dual', true);
+        } else {
+          setSeedPreset('dual', false);
+        }
+      },
+    },
+    {
+      text: DM.texify('Stepping to icosahedral $H_3$ expands the kaleidoscope to $120$ spherical chambers and the truncated icosahedron.'),
+      enter: a => {
+        activeGroupKey = 'H3';
+        a.set('group', 'H3', { silent: true });
+        a.set('tiling', true, { silent: true });
+        a.set('solid', true, { silent: true });
+        a.set('wythoff', 'edge', { silent: true });
+        a.pulse('group');
+        setSeedPreset('edge', false);
+        cam?.set(0.38, 0.26, 2.74);
+        if (a.mode === 'full') a.play();
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>H. S. M. Coxeter (1934)</b> and <b>Willem Wythoff (1918)</b> showed that finite reflection groups in $\\mathbb{R}^3$ act via three mirrors meeting at angles $\\pi/m_{ij}$, slicing $S^2$ into $|W|$ congruent spherical Weyl chambers.</p>
+    <p>The irreducible rank-$3$ types are tetrahedral $A_3$ ($|W|=24$), octahedral $B_3$ ($48$), and icosahedral $H_3$ ($120$). Taking the convex hull of a seed point $p \\in C_0$ under $W$ yields a Wythoff polyhedron whose symmetry collapses faces whenever $p$ touches a mirror wall or corner.</p>
+    <p class="ref">Plate 026 · Daily Math Atelier · Coxeter Groups &amp; Spherical Geometry.</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+    cam = DM.orbit3d(a, {
+      yaw: INITIAL_CAM.yaw,
+      pitch: INITIAL_CAM.pitch,
+      dist: INITIAL_CAM.dist,
+      fov: CAM_FOV,
+      minPitch: -1.42,
+      maxPitch: 1.42,
+    });
+
+    // Attach pointer handler that prioritizes dragging the seed dot p inside C_0, otherwise orbits 3D sphere
+    let orbiting = false;
+    a.cursor('grab');
+    a.pointer({
+      down(pos) {
+        const sProj = cam.project(DM.la.scale(seedVec, 1.012), geom);
+        const vSeed = viewRotate(seedVec, cam.yaw, cam.pitch);
+        if (sProj && vSeed[2] > 0 && Math.hypot(pos.x - sProj.x, pos.y - sProj.y) < 26) {
+          draggingSeed = true;
+          a.cursor('pointer');
+          return;
+        }
+        orbiting = true;
+        a.cursor('grabbing');
+      },
+      drag(pos, d) {
+        if (draggingSeed) {
+          const hit = screenToSphere(pos.x, pos.y, 1.012);
+          if (hit) {
+            const g = GROUPS[a.get('group')];
+            seedVec = clampToChamber(g, hit, 0.08);
+            seedBary = seedToBary(g, seedVec);
+          }
+          return;
+        }
+        if (orbiting) {
+          cam.spin(-d.dx * 0.0085, d.dy * 0.0085);
+        }
+      },
+      hover(pos) {
+        if (draggingSeed || orbiting) return;
+        const sProj = cam.project(DM.la.scale(seedVec, 1.012), geom);
+        const vSeed = viewRotate(seedVec, cam.yaw, cam.pitch);
+        if (sProj && vSeed[2] > 0 && Math.hypot(pos.x - sProj.x, pos.y - sProj.y) < 24) {
+          a.cursor('pointer');
+        } else {
+          a.cursor('grab');
+        }
+      },
+      tap(pos) {
+        if (draggingSeed) return;
+        const hit = screenToSphere(pos.x, pos.y, 1.012);
+        if (!hit) return;
+        const g = GROUPS[a.get('group')];
+        if (g.normals.every(n => DM.la.dot(hit, n) >= -0.02)) {
+          const target = clampToChamber(g, hit, 0.11);
+          const start = seedVec.slice();
+          a.tween(260, u => {
+            seedVec = DM.la.unit([
+              DM.lerp(start[0], target[0], u),
+              DM.lerp(start[1], target[1], u),
+              DM.lerp(start[2], target[2], u),
+            ]);
+            seedBary = seedToBary(g, seedVec);
+          }, { key: 'seed' });
+        }
+      },
+      up() {
+        draggingSeed = false;
+        orbiting = false;
+        a.cursor('grab');
+      },
+      wheel(pos, deltaY) {
+        cam.set(null, null, cam.dist * Math.exp(deltaY * 0.0012));
+      },
+    });
+  },
+  step: dt => {
+    if (cam && !draggingSeed) {
+      cam.step(dt);
+      cam.spin(dt * 0.24, 0);
+    }
+  },
+  draw,
+});
+
+app.onResize(a => {
+  geom = a.fitCircle(18);
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('Coxeter group orders, reflection involutions, and braid relations hold for A3, B3, H3', () => {
+  for (const key of ['A3', 'B3', 'H3']) {
+    const g = GROUPS[key];
+    if (g.elems.length !== g.spec.order) {
+      return `${key}: expected |W|=${g.spec.order}, got ${g.elems.length}`;
+    }
+    if (g.maxReflErr > 1e-11) return `${key}: R_i^2 != I (err=${g.maxReflErr})`;
+    if (g.maxBraidErr > 1e-11) return `${key}: (R_i R_j)^m_ij != I (err=${g.maxBraidErr})`;
+    const plus = g.elems.filter(e => e.det > 0).length;
+    if (plus !== g.spec.order / 2) return `${key}: alternating subgroup order ${plus}`;
+  }
+  return true;
+});
+
+DM.test('Wythoff polyhedra satisfy Euler formula V - E + F = 2 and uniform edge length across all 21 strata', () => {
+  const masks = [
+    [1, 0, 0], [0, 1, 0], [0, 0, 1],
+    [1, 1, 0], [1, 0, 1], [0, 1, 1],
+    [1, 1, 1],
+  ];
+  for (const key of ['A3', 'B3', 'H3']) {
+    const g = GROUPS[key];
+    for (const [s0, s1, s2] of masks) {
+      const p = uniformSeedForMask(g, s0, s1, s2);
+      const poly = buildWythoffPolyhedron(g, p);
+      if (poly.euler !== 2) {
+        return `${key} mask ${s0}${s1}${s2} (${poly.solidName}): V-E+F = ${poly.euler}`;
+      }
+      // Verify all active edges have equal Euclidean length 2*(p . n_i)
+      const lens = poly.edges.map(([a, b]) => DM.la.norm(DM.la.sub(poly.verts[a], poly.verts[b])));
+      const minL = Math.min(...lens), maxL = Math.max(...lens);
+      if (maxL - minL > 1e-9) {
+        return `${key} mask ${s0}${s1}${s2}: non-uniform edge lengths ${minL}..${maxL}`;
+      }
+    }
+  }
+  return true;
+});
+
+DM.test('Chamber tiling covers sphere S^2 with exact area |W| * Area(C0) = 4*pi', () => {
+  for (const key of ['A3', 'B3', 'H3']) {
+    const g = GROUPS[key];
+    const m = g.spec.m;
+    // Girard's theorem: spherical excess (pi/m12 + pi/m23 + pi/m13 - pi)
+    const areaC0 = Math.PI / m[0][1] + Math.PI / m[1][2] + Math.PI / m[0][2] - Math.PI;
+    const totalArea = g.elems.length * areaC0;
+    if (Math.abs(totalArea - 4 * Math.PI) > 1e-11) {
+      return `${key}: total spherical area ${totalArea} != 4pi`;
+    }
+  }
+  return true;
+});
+</script>
+</body>
+</html>

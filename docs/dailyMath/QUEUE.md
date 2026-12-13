@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Coxeter Kaleidoscopes & Spherical Weyl Chambers
-- topics: groups, symmetry · form: 3D spherical reflection chambers & Cayley polytopes · theme: dark · modules: `space3d`, `draw`, `math-linalg`, `tex`
-- idea: planes of mirror symmetry in $\mathbb{R}^3$ with dihedral angles $\pi/m_{ij}$ slice $S^2$ into congruent fundamental Weyl chambers whose orbit gives the Coxeter complex of $A_3$, $B_3$, or $H_3$.
-- gesture: drag to orbit the 3D sphere, switch Coxeter types $(A_3, B_3, H_3)$, or move a seed point inside the fundamental chamber to trace its Wythoff polytope.
-- aha: placing the seed on a mirror wall or corner collapses faces and turns a truncated polyhedron into a dual Platonic or Archimedean solid while preserving group order $|W|$.
-- live check: exact reflection matrix orthogonality $R_i^2 = I$ and braid relation $(R_i R_j)^{m_{ij}} = I$ (`DM.check`).
-- tour: three Coxeter mirrors carving a spherical triangle on $S^2$ -> reflect the chamber across all walls to tile the sphere -> move the seed point across chamber walls for Wythoff duality -> step from $A_3$ (order 24) to $H_3$ (order 120).
-- math: H. S. M. Coxeter (1934) and Willem Wythoff (1918); finite Coxeter groups classify all spherical kaleidoscopes and govern Weyl chambers of semisimple Lie algebras.
-
 ## Thurston's Earthquake Theorem & Teichmüller Geodesics
 - topics: hyperbolic, topology · form: 2D Poincaré disk & Teichmüller shear · theme: light · modules: `draw`, `math-complex`, `math-exact`, `tex`
 - idea: shearing hyperbolic tiles along a measured geodesic lamination by positive offset $t \ge 0$ deforms a punctured torus through every conformal shape in Teichmüller space $\mathbb{H}^2$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: exact connected-component nodal count $\nu(u_k) \le k$ and Rayleigh quotient $\lambda = \pi^2(m^2+n^2)$ (`DM.check`).
 - tour: fundamental mode $u_1$ with a single positive domain -> degenerate modes $(1,2)$ and $(2,1)$ -> sweep blend angle $\alpha$ through $45^\circ$ diagonal nodal lines -> inspect high mode $(3,4)$ obeying $\nu \le k$.
 - math: Richard Courant (1923) and Ernst Chladni (1787); Courant's nodal domain theorem generalizes Sturm–Liouville zero-counting to higher-dimensional Laplacian eigenfunctions.
+
+## Braid Groups & the Burau Representation
+- topics: groups, topology · form: panes+plot (interactive $B_3$/$B_4$ braid diagram & closure | complex eigenvalues of the reduced Burau matrix) · theme: light · modules: `draw`, `plot`, `math-complex`, `tex`
+- idea: composing Artin generators $\sigma_i^{\pm 1}$ weaves $n$ strands into a braid whose reduced Burau representation $\rho_t: B_n \to \mathrm{GL}_{n-1}(\mathbb{Z}[t,t^{-1}])$ turns topological crossings into Laurent-polynomial matrices.
+- gesture: click braid crossings to append $\sigma_1, \sigma_2$ or their inverses, slide the parameter $t = e^{i\theta}$ around the unit circle, or toggle Artin braid simplification.
+- aha: the two distinct words $\sigma_1 \sigma_2 \sigma_1$ and $\sigma_2 \sigma_1 \sigma_2$ produce identical Burau matrices and trace invariants while tracing different crossing diagrams.
+- live check: exact Yang–Baxter braid identity $\rho_t(\sigma_1\sigma_2\sigma_1) = \rho_t(\sigma_2\sigma_1\sigma_2)$ and Alexander polynomial $\Delta(t) = \det(I - \rho_t(\beta))$ (`DM.check`).
+- tour: weave a single generator $\sigma_1$ -> test the braid relation $\sigma_1\sigma_2\sigma_1 = \sigma_2\sigma_1\sigma_2$ -> close the 3-braid into a trefoil or figure-eight knot -> sweep $t$ on $S^1$ to track eigenvalues and $\Delta(t)$.
+- math: Emil Artin (1925) and Werner Burau (1936); the Burau representation bridges braid groups, mapping class groups of punctured disks, and Alexander knot polynomials.
