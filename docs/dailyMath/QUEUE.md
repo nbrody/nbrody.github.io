@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Thurston's Earthquake Theorem & Teichmüller Geodesics
-- topics: hyperbolic, topology · form: 2D Poincaré disk & Teichmüller shear · theme: light · modules: `draw`, `math-complex`, `math-exact`, `tex`
-- idea: shearing hyperbolic tiles along a measured geodesic lamination by positive offset $t \ge 0$ deforms a punctured torus through every conformal shape in Teichmüller space $\mathbb{H}^2$.
-- gesture: choose a rational shearing slope $p/q$ or drag the earthquake shear parameter $t$ to watch the hyperbolic fundamental domain twist.
-- aha: unlike Dehn twists (integer shears), fractional earthquakes along a lamination trace real-analytic paths curving across the upper half-plane between any two hyperbolic metrics.
-- live check: invariant area $2\pi$ of the punctured torus and $\mathrm{SL}_2(\mathbb{R})$ trace length of the sheared curve (`DM.check`).
-- tour: standard square punctured torus -> apply rational shear along slope $0/1$ -> switch to slope $1/2$ and watch tiles slide past each other -> inspect the resulting Teichmüller trajectory in $\mathbb{H}^2$.
-- math: William Thurston (1986) and Steven Kerckhoff (1983); Thurston's earthquake theorem proves any two hyperbolic structures on a closed or punctured surface are joined by a unique left earthquake.
-
 ## Horocycles & Modular Equidistribution
 - topics: dynamics, hyperbolic · form: webgl2 (modular fundamental domain & folded horocycles) · theme: dark · modules: `gl`, `draw`, `math-exact`, `math-complex`, `tex`
 - idea: expanding a closed horocycle $y = \varepsilon \to 0$ in $\mathbb{H}^2$ folds back into the modular fundamental domain $\mathcal{F}$ and equidistributes uniformly under hyperbolic area $\frac{dx\,dy}{y^2}$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: exact Yang–Baxter braid identity $\rho_t(\sigma_1\sigma_2\sigma_1) = \rho_t(\sigma_2\sigma_1\sigma_2)$ and Alexander polynomial $\Delta(t) = \det(I - \rho_t(\beta))$ (`DM.check`).
 - tour: weave a single generator $\sigma_1$ -> test the braid relation $\sigma_1\sigma_2\sigma_1 = \sigma_2\sigma_1\sigma_2$ -> close the 3-braid into a trefoil or figure-eight knot -> sweep $t$ on $S^1$ to track eigenvalues and $\Delta(t)$.
 - math: Emil Artin (1925) and Werner Burau (1936); the Burau representation bridges braid groups, mapping class groups of punctured disks, and Alexander knot polynomials.
+
+## Sperner’s Lemma & Brouwer Fixed Points
+- topics: combinatorics, topology · form: 2D barycentric subdivision & 3-coloring · theme: dark · modules: `draw`, `tex`
+- idea: any proper 3-coloring of a triangulated triangle forces an odd number of rainbow subtriangles carrying all three colors, proving Brouwer’s fixed-point theorem.
+- gesture: tap interior vertices to cycle their 3-coloring or toggle a continuous barycentric map whose displacement vector assigns vertex colors automatically.
+- aha: following the 1–2 boundary doors traces a parity path that can never trap itself inside a room, guaranteeing at least one rainbow simplex.
+- live check: odd rainbow triangle count $\nu_{\text{rainbow}} \equiv 1 \pmod 2$ and zero-displacement Brouwer simplex containment (`DM.check`).
+- tour: proper boundary coloring of a coarse triangle -> tap interior vertices to see rainbow triangles move in pairs -> follow the highlighted dual door-walk from the boundary -> switch to a continuous deformation map finding a fixed point.
+- math: Emanuel Sperner (1928) and L. E. J. Brouwer (1911); Sperner’s combinatorial parity lemma yields a constructive proof of Brouwer’s fixed-point theorem via nested rainbow simplices.

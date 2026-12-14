@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '027',
+      date: '2026-12-14',
+      file: '2026-12-14-thurston-earthquake-teichmuller.html',
+      title: 'Thurston’s Earthquake Theorem & Teichmüller Geodesics',
+      hook: 'Shearing hyperbolic tiles along a lamination curves the punctured torus across Teichmüller space.',
+      topics: ['hyperbolic', 'topology'],
+      defaultTheme: 'light',
+      form: 'panes',
+    },
+    {
       plate: '026',
       date: '2026-12-13',
       file: '2026-12-13-coxeter-kaleidoscopes.html',

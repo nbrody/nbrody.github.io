@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Thurston’s Earthquake Theorem &amp; Teichmüller Geodesics · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-exact.js"></script>
+<script src="../atelier/math-complex.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: SL2(R) punctured torus, earthquakes & Teichmuller space ---------- */
+
+const cx = DM.cx;
+const hyp = DM.hyp;
+
+const SQRT2 = Math.sqrt(2);
+const PI = Math.PI;
+const TAU = 2 * PI;
+
+// Real 2x2 matrices in SL2(R) stored as [a, b, c, d]
+function m2Id() {
+  return [1, 0, 0, 1];
+}
+
+function m2Mul(A, B) {
+  return [
+    A[0] * B[0] + A[1] * B[2],
+    A[0] * B[1] + A[1] * B[3],
+    A[2] * B[0] + A[3] * B[2],
+    A[2] * B[1] + A[3] * B[3],
+  ];
+}
+
+function m2Inv(A) {
+  return [A[3], -A[1], -A[2], A[0]];
+}
+
+function m2Det(A) {
+  return A[0] * A[3] - A[1] * A[2];
+}
+
+function m2Norm(A) {
+  const d = m2Det(A);
+  if (d <= 0) return A;
+  const s = Math.sqrt(d);
+  return [A[0] / s, A[1] / s, A[2] / s, A[3] / s];
+}
+
+function m2Pow(A, k) {
+  let n = Math.trunc(k);
+  let base = n < 0 ? m2Inv(A) : A.slice();
+  n = Math.abs(n);
+  let res = m2Id();
+  while (n > 0) {
+    if (n & 1) res = m2Norm(m2Mul(res, base));
+    n >>= 1;
+    if (n > 0) base = m2Norm(m2Mul(base, base));
+  }
+  return res;
+}
+
+function m2Tr(A) {
+  return A[0] + A[3];
+}
+
+function m2Comm(A, B) {
+  return m2Mul(m2Mul(A, B), m2Mul(m2Inv(A), m2Inv(B)));
+}
+
+function m2PosTr(A) {
+  return m2Tr(A) < 0 ? [-A[0], -A[1], -A[2], -A[3]] : A;
+}
+
+function m2ApplyUHP(A, z) {
+  if (z === null) return Math.abs(A[2]) < 1e-13 ? null : [A[0] / A[2], 0];
+  const den = cx.add([A[2] * z[0] + A[3], A[2] * z[1]], [0, 0]);
+  if (cx.abs(den) < 1e-13) return null;
+  const num = [A[0] * z[0] + A[1], A[0] * z[1]];
+  return cx.div(num, den);
+}
+
+// Cayley map H^2 -> D^2: w = (z - i) / (z + i)
+function uhpToDisk(z) {
+  if (z === null) return [1, 0];
+  return cx.div(cx.sub(z, [0, 1]), cx.add(z, [0, 1]));
+}
+
+function m2ApplyDisk(A, w) {
+  const z = hyp.toUHP(w);
+  return uhpToDisk(m2ApplyUHP(A, z));
+}
+
+// Parabolic fixed point on R U {oo} for C in SL2(R) with tr(C) = -2
+function parabolicFixedPointUHP(C) {
+  const [a, b, c, d] = C;
+  if (Math.abs(c) < 1e-11) return null;
+  return [(a - d) / (2 * c), 0];
+}
+
+// Hyperbolic attracting & repelling fixed points on R U {oo} for M in SL2(R) with tr(M) > 2
+function hyperbolicFixedPointsUHP(M) {
+  const [a, b, c, d] = M;
+  if (Math.abs(c) < 1e-12) {
+    const r = -b / (a - d);
+    return Math.abs(a) > Math.abs(d) ? [null, [r, 0]] : [[r, 0], null];
+  }
+  const disc = Math.max(0, (a - d) * (a - d) + 4 * b * c);
+  const sq = Math.sqrt(disc);
+  const xPlus = (a - d + sq) / (2 * c);
+  const xMinus = (a - d - sq) / (2 * c);
+  // Check derivative a + d? Actually eigenvalue at x = (a-d +/- sq)/(2c) is (a+d +/- sq)/2
+  const lPlus = (a + d + sq) / 2;
+  const att = Math.abs(lPlus) > 1 ? [xPlus, 0] : [xMinus, 0];
+  const rep = Math.abs(lPlus) > 1 ? [xMinus, 0] : [xPlus, 0];
+  return [att, rep];
+}
+
+function hyperbolicLength(M) {
+  const halfTr = Math.abs(m2Tr(M)) * 0.5;
+  return halfTr <= 1 ? 0 : 2 * Math.acosh(halfTr);
+}
+
+// One-parameter translation subgroup along the oriented axis of hyperbolic M (tr(M) > 2)
+function translationAlong(M, dist) {
+  const Mp = m2PosTr(M);
+  const c = m2Tr(Mp) * 0.5;
+  const s = Math.sqrt(Math.max(1e-16, c * c - 1));
+  const ch = Math.cosh(dist * 0.5);
+  const sh = Math.sinh(dist * 0.5);
+  const k1 = ch - (c / s) * sh;
+  const k2 = sh / s;
+  return [
+    k1 + k2 * Mp[0],
+    k2 * Mp[1],
+    k2 * Mp[2],
+    k1 + k2 * Mp[3],
+  ];
+}
+
+// Base square punctured torus generators: tr(X0) = tr(Y0) = 2*sqrt(2), tr(X0*Y0) = 4, tr([X0, Y0]) = -2
+const X0 = [SQRT2 + 1, 0, 0, SQRT2 - 1];
+const Y0 = [SQRT2, -1, -1, SQRT2];
+const X0_INV = m2Inv(X0);
+const Y0_INV = m2Inv(Y0);
+
+// Four rational lamination slopes with exact positive Farey bases (W, U0) and Teichmuller cusps
+const SLOPES = {
+  '0/1': {
+    id: '0/1',
+    p: 0, q: 1,
+    tex: '0/1',
+    M: [0, -1, 1, 0], // sends oo -> 0/1
+    W: X0,
+    U0: Y0,
+    recoverXY: (W, U) => [W, U],
+    uhpBounds: { xmin: -1.05, xmax: 1.45, ymin: -0.18, ymax: 1.55 },
+  },
+  '1/0': {
+    id: '1/0',
+    p: 1, q: 0,
+    tex: '1/0',
+    M: [1, 0, 0, 1], // sends oo -> 1/0 = oo
+    W: Y0,
+    U0: X0_INV,
+    recoverXY: (W, U) => [m2Inv(U), W],
+    uhpBounds: { xmin: -2.45, xmax: 0.75, ymin: -0.18, ymax: 1.78 },
+  },
+  '1/1': {
+    id: '1/1',
+    p: 1, q: 1,
+    tex: '1/1',
+    M: [1, 0, 1, 1], // sends oo -> 1/1
+    W: m2Mul(X0, Y0),
+    U0: Y0,
+    recoverXY: (W, U) => [m2Mul(W, m2Inv(U)), U],
+    uhpBounds: { xmin: -0.55, xmax: 2.55, ymin: -0.22, ymax: 2.45 },
+  },
+  '1/2': {
+    id: '1/2',
+    p: 1, q: 2,
+    tex: '1/2',
+    M: [1, 0, 2, 1], // sends oo -> 1/2
+    W: m2Mul(X0, m2Mul(X0, Y0)),
+    U0: m2Mul(X0, Y0),
+    recoverXY: (W, U) => [m2Mul(W, m2Inv(U)), m2Mul(U, m2Mul(m2Inv(W), U))],
+    uhpBounds: { xmin: -0.45, xmax: 1.55, ymin: -0.14, ymax: 1.62 },
+  },
+};
+
+// Reduce a Markov basis (A, B) with tr([A, B]) = -2 so traces are minimal (tile stays centered in D^2)
+function reduceMarkovBasis(A0, B0) {
+  let A = m2PosTr(A0);
+  let B = m2PosTr(B0);
+  for (let iter = 0; iter < 16; iter++) {
+    let tA = Math.abs(m2Tr(A));
+    let tB = Math.abs(m2Tr(B));
+    if (tA > tB) { [A, B] = [B, m2Inv(A)]; [tA, tB] = [tB, tA]; }
+    const AB = m2Norm(m2Mul(A, B));
+    const ABinv = m2Norm(m2Mul(A, m2Inv(B)));
+    const tPlus = Math.abs(m2Tr(AB));
+    const tMinus = Math.abs(m2Tr(ABinv));
+    if (tPlus < tB - 1e-9 && tPlus <= tMinus) {
+      B = m2PosTr(AB);
+    } else if (tMinus < tB - 1e-9) {
+      B = m2PosTr(ABinv);
+    } else {
+      break;
+    }
+  }
+  return [A, B];
+}
+
+// Left earthquake of normalized shear u = t / ell(W)
+function earthquakeState(slopeId, u) {
+  const spec = SLOPES[slopeId] || SLOPES['0/1'];
+  const W = spec.W;
+  const U0 = spec.U0;
+  const ellW = hyperbolicLength(W);
+  const tAbs = u * ellW;
+
+  // Factor u = kRound + s with |s| <= 0.5 so cosh/sinh stay small and exact
+  const kRound = Math.round(u);
+  const s = u - kRound;
+  const Ured = m2Norm(m2Mul(translationAlong(W, -s * ellW), U0));
+  const Ut = kRound === 0 ? Ured : m2Norm(m2Mul(m2Pow(W, -kRound), Ured));
+  const [Xraw, Yraw] = spec.recoverXY(W, Ured);
+  const [Xred, Yred] = reduceMarkovBasis(Xraw, Yraw);
+
+  // Markov invariants on the marked basis (W, Ut)
+  const xTr = Math.abs(m2Tr(W));
+  const yTr = Math.abs(m2Tr(Ut));
+  const zTr = Math.abs(m2Tr(m2Mul(W, Ut)));
+  const commTr = m2Tr(m2Comm(W, Ut));
+  const markovErr = Math.abs(xTr * xTr + yTr * yTr + zTr * zTr - xTr * yTr * zTr);
+
+  // Teichmuller coordinate tau(u) = M * T^{-u} * M^{-1}(i) in H^2
+  const TnegU = [1, -u, 0, 1];
+  const conj = m2Mul(spec.M, m2Mul(TnegU, m2Inv(spec.M)));
+  const tau = m2ApplyUHP(conj, [0, 1]);
+  const tau0 = [0, 1];
+  const dHyp = hyp.uhpDist(tau0, tau);
+  const dTeich = 0.5 * dHyp;
+
+  return {
+    spec,
+    u,
+    s,
+    tAbs,
+    ellW,
+    W,
+    U0,
+    Ut,
+    Ured,
+    Xred,
+    Yred,
+    xTr,
+    yTr,
+    zTr,
+    ellU: hyperbolicLength(Ut),
+    commTr,
+    markovErr,
+    tau,
+    tau0,
+    dTeich,
+    dHyp,
+  };
+}
+
+// Ideal quadrilateral fundamental domain for any basis (A, B) with tr([A, B]) = -2
+function fundamentalQuadDisk(A, B) {
+  const C = m2Comm(A, B);
+  const v1 = parabolicFixedPointUHP(C);
+  const v2 = m2ApplyUHP(m2Inv(B), v1);
+  const v3 = m2ApplyUHP(m2Inv(A), v2);
+  const v4 = m2ApplyUHP(B, v3);
+  return [v1, v2, v3, v4].map(uhpToDisk);
+}
+
+//Closest point on geodesic axis(W) to origin 0 in D^2
+function axisAnchorDisk(M) {
+  const [att, rep] = hyperbolicFixedPointsUHP(M);
+  const dAtt = uhpToDisk(att);
+  const dRep = uhpToDisk(rep);
+  const g = hyp.diskGeodesic(dRep, dAtt);
+  if (g.kind === 'line') return [0, 0];
+  const d = Math.hypot(g.cx, g.cy) || 1;
+  const dir = [-g.cx / d, -g.cy / d];
+  // Check intersection along line from center toward origin
+  return [g.cx + g.r * dir[0], g.cy + g.r * dir[1]];
+}
+
+function sampleGeodesicDisk(z1, z2, nSeg = 18) {
+  const g = hyp.diskGeodesic(z1, z2);
+  const pts = [];
+  if (g.kind === 'line') {
+    for (let i = 0; i <= nSeg; i++) {
+      const t = i / nSeg;
+      pts.push([z1[0] + (z2[0] - z1[0]) * t, z1[1] + (z2[1] - z1[1]) * t]);
+    }
+    return pts;
+  }
+  for (let i = 0; i <= nSeg; i++) {
+    const t = i / nSeg;
+    const ang = g.a1 + (g.a2 - g.a1) * t;
+    pts.push([g.cx + g.r * Math.cos(ang), g.cy + g.r * Math.sin(ang)]);
+  }
+  return pts;
+}
+
+// Build tiling of D^2 by reduced basis (Xred, Yred), plus lifts of fault axis(W)
+function buildDiskTiling(eq, maxTiles = 320) {
+  const baseVerts = fundamentalQuadDisk(eq.Xred, eq.Yred);
+  const [wAtt, wRep] = hyperbolicFixedPointsUHP(eq.W).map(uhpToDisk);
+  const gens = [eq.Xred, m2Inv(eq.Xred), eq.Yred, m2Inv(eq.Yred)];
+
+  const tiles = [];
+  const faults = [];
+  const seenTiles = new Set();
+  const seenFaults = new Set();
+
+  const I_MAT_REF = m2Id();
+
+  function addFault(M) {
+    const p1 = m2ApplyDisk(M, wRep);
+    const p2 = m2ApplyDisk(M, wAtt);
+    const chord = Math.hypot(p1[0] - p2[0], p1[1] - p2[1]);
+    if (chord < 0.025) return;
+    const k1 = Math.round(p1[0] * 1e3) + ',' + Math.round(p1[1] * 1e3);
+    const k2 = Math.round(p2[0] * 1e3) + ',' + Math.round(p2[1] * 1e3);
+    const key = k1 < k2 ? k1 + '|' + k2 : k2 + '|' + k1;
+    if (seenFaults.has(key)) return;
+    seenFaults.add(key);
+    faults.push({ p1, p2, chord, isPrimary: M === I_MAT_REF });
+  }
+
+  addFault(I_MAT_REF);
+
+  const queue = [{ M: I_MAT_REF, depth: 0, parity: 0 }];
+  while (queue.length && tiles.length < maxTiles) {
+    const cur = queue.shift();
+    const verts = baseVerts.map(v => m2ApplyDisk(cur.M, v));
+    const cen = [
+      (verts[0][0] + verts[1][0] + verts[2][0] + verts[3][0]) * 0.25,
+      (verts[0][1] + verts[1][1] + verts[2][1] + verts[3][1]) * 0.25,
+    ];
+    const key = `${Math.round(cen[0] * 2e3)},${Math.round(cen[1] * 2e3)}`;
+    if (seenTiles.has(key)) continue;
+    seenTiles.add(key);
+
+    let maxChord = 0;
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) & 3;
+      const d = Math.hypot(verts[i][0] - verts[j][0], verts[i][1] - verts[j][1]);
+      if (d > maxChord) maxChord = d;
+    }
+    if (cur.depth > 1 && maxChord < 0.028) continue;
+
+    tiles.push({ verts, cen, depth: cur.depth, parity: cur.parity, maxChord });
+    addFault(cur.M);
+
+    if (cur.depth < 8) {
+      for (const g of gens) {
+        const nextM = m2Norm(m2Mul(cur.M, g));
+        queue.push({ M: nextM, depth: cur.depth + 1, parity: cur.parity ^ 1 });
+      }
+    }
+  }
+
+  return { tiles, faults, wRep, wAtt };
+}
+
+// Compute UHP geodesic semicircle through z1, z2 in H^2
+function uhpGeodesicCircle(z1, z2) {
+  if (Math.abs(z1[0] - z2[0]) < 1e-8) {
+    return { kind: 'line', x: z1[0], y1: z1[1], y2: z2[1] };
+  }
+  const cx0 = ((z2[0] * z2[0] + z2[1] * z2[1]) - (z1[0] * z1[0] + z1[1] * z1[1])) / (2 * (z2[0] - z1[0]));
+  const r = Math.hypot(z1[0] - cx0, z1[1]);
+  const a1 = Math.atan2(z1[1], z1[0] - cx0);
+  const a2 = Math.atan2(z2[1], z2[0] - cx0);
+  return { kind: 'arc', cx: cx0, cy: 0, r, a1, a2 };
+}
+
+// Horocycle in H^2 tangent to p/q passing through tau0 = i
+function horocycleCircleUHP(spec) {
+  if (spec.q === 0) return { kind: 'line', y: 1 };
+  const x0 = spec.p / spec.q;
+  // Circle tangent to R at (x0, 0) passing through (0, 1): x0^2 + (1 - R)^2 = R^2 => R = (x0^2 + 1) / 2
+  const r = (x0 * x0 + 1) * 0.5;
+  return { kind: 'circle', cx: x0, cy: r, r };
+}
+
+// Farey tessellation arcs visible inside [xmin, xmax] x [0, ymax]
+function fareyArcsInBox(xmin, xmax, ymax, minWorldRadius) {
+  const arcs = [];
+  const kMin = Math.floor(xmin) - 1;
+  const kMax = Math.ceil(xmax) + 1;
+
+  function recurse(a, b, c, d, depth) {
+    const x1 = a / b;
+    const x2 = c / d;
+    const r = Math.abs(x2 - x1) * 0.5;
+    if (r < minWorldRadius || depth > 8) return;
+    const center = (x1 + x2) * 0.5;
+    if (center + r < xmin || center - r > xmax) return;
+    arcs.push({ cx: center, r, depth });
+    const mp = a + c;
+    const mq = b + d;
+    recurse(a, b, mp, mq, depth + 1);
+    recurse(mp, mq, c, d, depth + 1);
+  }
+
+  for (let k = kMin; k <= kMax; k++) {
+    arcs.push({ kind: 'line', x: k, depth: 0 });
+    if (k < kMax) recurse(k, 1, k + 1, 1, 1);
+  }
+  return arcs;
+}
+
+/* ---------- state ---------- */
+
+let labels = null;
+let diskGeom = { x: 0, y: 0, r: 100 };
+let uhpCam = null;
+let smoothBounds = { ...SLOPES['0/1'].uhpBounds };
+let dragMode = null; // 'disk' | 'uhp' | null
+let dragStartU = 0;
+
+/* ---------- draw helpers ---------- */
+
+function drawPaneBox(ctx, pane, P, isDark) {
+  DM.polygon(
+    ctx,
+    [
+      [pane.x + 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + pane.h - 2],
+      [pane.x + 2, pane.y + pane.h - 2],
+    ],
+    DM.rgba(P.surface, isDark ? 0.38 : 0.58),
+    P.hairline,
+    1
+  );
+}
+
+function drawDiskGeodesicPath(ctx, toScreen, z1, z2, nSeg, stroke, width, opts = {}) {
+  const pts = sampleGeodesicDisk(z1, z2, nSeg).map(([x, y]) => toScreen(x, y));
+  DM.polyline(ctx, pts, stroke, width, opts);
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+
+  const diskPane = app.pane('disk');
+  const teichPane = app.pane('teich');
+  if (!diskPane || !teichPane) return;
+
+  drawPaneBox(ctx, diskPane, P, isDark);
+  drawPaneBox(ctx, teichPane, P, isDark);
+
+  const slopeId = app.get('slope');
+  const u = app.get('shear');
+  const showGeodesic = app.get('geodesic');
+  const eq = earthquakeState(slopeId, u);
+  const spec = eq.spec;
+
+  // Smoothly frame UHP bounds for current slope
+  const targetB = spec.uhpBounds;
+  for (const k of ['xmin', 'xmax', 'ymin', 'ymax']) {
+    smoothBounds[k] = smoothBounds[k] + (targetB[k] - smoothBounds[k]) * 0.25;
+  }
+  if (Math.abs(smoothBounds.ymax - targetB.ymax) > 1e-3) app.redraw();
+
+  /* ===== Left Pane: Poincare Disk Universal Cover ===== */
+  const diskCircle = diskPane.fitCircle(22);
+  diskGeom = { x: diskCircle.x, y: diskCircle.y + 6, r: Math.max(30, diskCircle.r - 4) };
+  const toDiskScreen = (wx, wy) => [diskGeom.x + wx * diskGeom.r, diskGeom.y - wy * diskGeom.r];
+
+  // Disk interior wash
+  DM.circle(ctx, diskGeom.x, diskGeom.y, diskGeom.r, null, 0, {
+    fill: DM.rgba(P.bg, isDark ? 0.85 : 0.72),
+  });
+
+  const { tiles, faults, wRep, wAtt } = buildDiskTiling(eq, 360);
+  let centralTile = tiles[0];
+  let bestCenDist = Infinity;
+  for (const tile of tiles) {
+    const d = Math.hypot(tile.cen[0], tile.cen[1]);
+    if (d < bestCenDist) { bestCenDist = d; centralTile = tile; }
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(diskGeom.x, diskGeom.y, diskGeom.r, 0, TAU);
+  ctx.clip();
+
+  // Draw hyperbolic tiles
+  for (const tile of tiles) {
+    const isBase = tile === centralTile;
+    const nSeg = tile.maxChord > 0.4 ? 14 : tile.maxChord > 0.14 ? 8 : 4;
+    const polyPts = [];
+    for (let i = 0; i < 4; i++) {
+      const seg = sampleGeodesicDisk(tile.verts[i], tile.verts[(i + 1) & 3], nSeg);
+      for (let k = 0; k < seg.length - 1; k++) polyPts.push(toDiskScreen(seg[k][0], seg[k][1]));
+    }
+    let fill = null;
+    if (isBase) {
+      fill = DM.rgba(P.cobalt, isDark ? 0.20 : 0.13);
+    } else if (tile.parity === 0) {
+      fill = DM.rgba(P.cobalt, isDark ? 0.065 : 0.045);
+    } else {
+      fill = DM.rgba(P.slate, isDark ? 0.035 : 0.025);
+    }
+    const edgeAlpha = isBase ? 0.78 : Math.max(0.14, 0.56 - tile.depth * 0.065);
+    const stroke = isBase ? DM.rgba(P.cobalt, 0.82) : DM.rgba(P.hairlineStrong, edgeAlpha);
+    DM.polygon(ctx, polyPts, fill, stroke, isBase ? 1.4 : 0.85);
+  }
+
+  // Draw secondary fault lifts of axis(W)
+  for (const f of faults) {
+    if (f.isPrimary) continue;
+    const alpha = Math.min(0.45, 0.14 + f.chord * 0.2);
+    drawDiskGeodesicPath(ctx, toDiskScreen, f.p1, f.p2, 18, DM.rgba(P.vermilion, alpha), 1.05);
+  }
+
+  // Primary fault geodesic axis(W)
+  drawDiskGeodesicPath(ctx, toDiskScreen, wRep, wAtt, 28, P.vermilion, 2.35, {
+    glow: isDark ? 7 : 0,
+  });
+
+  // Sheared dual geodesic axis(Ut) and un-sheared reference axis(U0)
+  const [u0Att, u0Rep] = hyperbolicFixedPointsUHP(eq.U0).map(uhpToDisk);
+  const [utAtt, utRep] = hyperbolicFixedPointsUHP(eq.Ut).map(uhpToDisk);
+  drawDiskGeodesicPath(ctx, toDiskScreen, u0Rep, u0Att, 22, DM.rgba(P.cobalt, 0.34), 1.1, {
+    dash: [4, 4],
+  });
+  drawDiskGeodesicPath(ctx, toDiskScreen, utRep, utAtt, 28, P.cobalt, 2.15, {
+    glow: isDark ? 6 : 0,
+  });
+
+  // Fault-line station ticks: fixed South-bank stations W^k(q0) vs sliding North-bank ticks
+  const q0 = axisAnchorDisk(eq.W);
+  const q0UHP = hyp.toUHP(q0);
+  const qShift = m2ApplyDisk(translationAlong(eq.W, -eq.tAbs), q0);
+  const qHalf = m2ApplyDisk(translationAlong(eq.W, -eq.tAbs * 0.5), q0);
+
+  // Highlight shear displacement along primary fault between q0 and qShift
+  if (Math.abs(eq.tAbs) > 0.02) {
+    drawDiskGeodesicPath(ctx, toDiskScreen, q0, qShift, 18, P.ochre, 3.4);
+  }
+
+  for (let k = -2; k <= 2; k++) {
+    const tk = k * eq.ellW;
+    const southPt = toDiskScreen(...m2ApplyDisk(translationAlong(eq.W, tk), q0));
+    DM.dot(ctx, southPt[0], southPt[1], 2.5, P.bg, { stroke: P.vermilion, strokeWidth: 1.4 });
+    const northPt = toDiskScreen(...m2ApplyDisk(translationAlong(eq.W, tk - eq.tAbs), q0));
+    DM.dot(ctx, northPt[0], northPt[1], 2.5, P.ochre);
+  }
+
+  const s0 = toDiskScreen(...q0);
+  const sShift = toDiskScreen(...qShift);
+  const sHalf = toDiskScreen(...qHalf);
+  DM.dot(ctx, s0[0], s0[1], 4.2, P.surface, { stroke: P.vermilion, strokeWidth: 1.8 });
+  if (Math.abs(eq.tAbs) > 0.02) {
+    DM.dot(ctx, sShift[0], sShift[1], 4.4, P.ochre, { stroke: P.surface, strokeWidth: 1.2 });
+    DM.dot(ctx, sHalf[0], sHalf[1], 3.8, P.cobalt, { stroke: P.surface, strokeWidth: 1.2 });
+  }
+
+  // Ideal vertices of fundamental tile D_t
+  for (const v of tiles[0].verts) {
+    const sv = toDiskScreen(v[0], v[1]);
+    DM.dot(ctx, sv[0], sv[1], 2.8, P.ink2);
+  }
+
+  ctx.restore();
+
+  // Outer Poincaré boundary circle
+  DM.ring(ctx, diskGeom.x, diskGeom.y, diskGeom.r, P.ink2, 1.4);
+
+  /* ===== Right Pane: Teichmuller Space H^2 ===== */
+  const teichRect = {
+    x: teichPane.x + 14,
+    y: teichPane.y + 30,
+    w: Math.max(60, teichPane.w - 28),
+    h: Math.max(60, teichPane.h - 46),
+  };
+  uhpCam = DM.camera(teichRect, smoothBounds);
+  const toUHP = (wx, wy) => uhpCam.toScreen(wx, wy);
+  const visLeft = uhpCam.toWorld(teichPane.x + 4, 0)[0];
+  const visRight = uhpCam.toWorld(teichPane.x + teichPane.w - 4, 0)[0];
+  const visTop = uhpCam.toWorld(0, teichPane.y + 4)[1];
+
+  app.clip({ x: teichPane.x + 3, y: teichPane.y + 3, w: teichPane.w - 6, h: teichPane.h - 6 }, () => {
+    const worldPerPx = 1 / uhpCam.scale;
+    const fArcs = fareyArcsInBox(visLeft, visRight, visTop, worldPerPx * 4.5);
+
+    // Subtle upper half-plane shading above y = 0
+    const [, yZero] = toUHP(0, 0);
+    ctx.fillStyle = DM.rgba(P.cobalt, isDark ? 0.04 : 0.025);
+    ctx.fillRect(teichPane.x + 4, teichPane.y + 4, teichPane.w - 8, Math.max(0, yZero - (teichPane.y + 4)));
+
+    // Farey tessellation clipped to y >= 0
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(teichPane.x + 4, teichPane.y + 4, teichPane.w - 8, Math.max(0, yZero - (teichPane.y + 4)));
+    ctx.clip();
+
+    for (const a of fArcs) {
+      const alpha = a.depth === 0 ? 0.34 : Math.max(0.10, 0.30 - a.depth * 0.035);
+      const col = DM.rgba(P.hairlineStrong, alpha);
+      if (a.kind === 'line') {
+        const [sx, sy0] = toUHP(a.x, 0);
+        const [, sy1] = toUHP(a.x, visTop);
+        DM.line(ctx, sx, sy0, sx, sy1, col, a.depth === 0 ? 1.0 : 0.8);
+      } else {
+        const [scx, scy] = toUHP(a.cx, 0);
+        const rPx = a.r * uhpCam.scale;
+        ctx.beginPath();
+        ctx.arc(scx, scy, rPx, PI, TAU);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = a.depth <= 2 ? 0.95 : 0.7;
+        ctx.stroke();
+      }
+    }
+
+    // Full earthquake horocycle (dashed)
+    const horo = horocycleCircleUHP(spec);
+    if (horo.kind === 'line') {
+      const [xA, yA] = toUHP(visLeft, horo.y);
+      const [xB, yB] = toUHP(visRight, horo.y);
+      DM.dashed(ctx, xA, yA, xB, yB, DM.rgba(P.vermilion, 0.38), 1.3, [5, 4]);
+    } else {
+      const [scx, scy] = toUHP(horo.cx, horo.cy);
+      const rPx = horo.r * uhpCam.scale;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(scx, scy, rPx, 0, TAU);
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = DM.rgba(P.vermilion, 0.38);
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Teichmuller geodesic ray from tau0 = i toward boundary cusp p/q (when toggled)
+    if (showGeodesic) {
+      if (spec.q === 0) {
+        const [gx, gy0] = toUHP(0, 1);
+        const [, gy1] = toUHP(0, visTop);
+        DM.dashed(ctx, gx, gy0, gx, gy1, DM.rgba(P.verdigris, 0.48), 1.3, [4, 4]);
+      } else {
+        const targetPt = [spec.p / spec.q, 0];
+        const gRay = uhpGeodesicCircle(eq.tau0, targetPt);
+        const pts = [];
+        const nSeg = 36;
+        if (gRay.kind === 'line') {
+          pts.push(toUHP(gRay.x, 1), toUHP(gRay.x, 0));
+        } else {
+          for (let i = 0; i <= nSeg; i++) {
+            const ang = gRay.a1 + (gRay.a2 - gRay.a1) * (i / nSeg);
+            pts.push(toUHP(gRay.cx + gRay.r * Math.cos(ang), gRay.r * Math.sin(ang)));
+          }
+        }
+        DM.polyline(ctx, pts, DM.rgba(P.verdigris, 0.45), 1.3, { dash: [4, 4] });
+      }
+    }
+
+    // Active traversed earthquake horocycle arc from 0 to u
+    if (u > 0.005) {
+      const steps = Math.max(72, Math.ceil(u * 80));
+      const arcPts = [];
+      for (let i = 0; i <= steps; i++) {
+        const s = (u * i) / steps;
+        const st = earthquakeState(slopeId, s);
+        arcPts.push(toUHP(st.tau[0], st.tau[1]));
+      }
+      DM.polyline(ctx, arcPts, P.vermilion, 2.5, { glow: isDark ? 6 : 0 });
+    }
+
+    // Active Teichmuller geodesic segment between tau0 = i and tau(u)
+    if (showGeodesic && u > 0.005) {
+      const gSeg = uhpGeodesicCircle(eq.tau0, eq.tau);
+      const pts = [];
+      if (gSeg.kind === 'line') {
+        pts.push(toUHP(gSeg.x, gSeg.y1), toUHP(gSeg.x, gSeg.y2));
+      } else {
+        const nSeg = 32;
+        for (let i = 0; i <= nSeg; i++) {
+          const ang = gSeg.a1 + (gSeg.a2 - gSeg.a1) * (i / nSeg);
+          pts.push(toUHP(gSeg.cx + gSeg.r * Math.cos(ang), gSeg.r * Math.sin(ang)));
+        }
+      }
+      DM.polyline(ctx, pts, P.verdigris, 2.1, { glow: isDark ? 5 : 0 });
+    }
+
+    // Integer Dehn twist stations u = 1, 2 along the horocycle
+    for (const k of [1, 2]) {
+      const stK = earthquakeState(slopeId, k);
+      const sk = toUHP(stK.tau[0], stK.tau[1]);
+      DM.dot(ctx, sk[0], sk[1], u >= k ? 4.2 : 3.2, u >= k ? P.ochre : P.surface, {
+        stroke: P.vermilion,
+        strokeWidth: 1.5,
+      });
+    }
+
+    ctx.restore();
+
+    // Real boundary axis R = dH^2
+    const [rx0, ry0] = toUHP(visLeft, 0);
+    const [rx1] = toUHP(visRight, 0);
+    DM.line(ctx, rx0, ry0, rx1, ry0, P.ink2, 1.35);
+
+    // Tick marks along R
+    for (const tx of [-2, -1, 0, 0.5, 1, 2, 3]) {
+      if (tx < visLeft + 0.08 || tx > visRight - 0.08) continue;
+      const [sx, sy] = toUHP(tx, 0);
+      DM.line(ctx, sx, sy - 3, sx, sy + 4, P.ink2, 1);
+    }
+
+    // Highlight target cusp on R (or oo arrow)
+    if (spec.q === 0) {
+      const [cxTop, cyTop] = toUHP(eq.tau[0], visTop - 0.14);
+      DM.arrow(ctx, cxTop, cyTop + 14, cxTop, cyTop, P.vermilion, 1.8, 7);
+    } else {
+      const [scx, scy] = toUHP(spec.p / spec.q, 0);
+      DM.dot(ctx, scx, scy, 4.6, P.vermilion, { stroke: P.surface, strokeWidth: 1.4 });
+    }
+
+    // Starting metric tau0 = i and current metric tau(u)
+    const sTau0 = toUHP(eq.tau0[0], eq.tau0[1]);
+    const sTau = toUHP(eq.tau[0], eq.tau[1]);
+    DM.dot(ctx, sTau0[0], sTau0[1], 4.4, P.surface, { stroke: P.cobalt, strokeWidth: 1.8 });
+    DM.dot(ctx, sTau[0], sTau[1], 5.4, P.vermilion, {
+      stroke: P.surface,
+      strokeWidth: 1.6,
+      glow: isDark ? 8 : 0,
+    });
+  });
+
+  /* ===== Pinned KaTeX Stage Labels ===== */
+  if (labels) {
+    const items = [];
+    const faultMid = sampleGeodesicDisk(wRep, wAtt, 10)[7];
+    const faultPrev = sampleGeodesicDisk(wRep, wAtt, 10)[6];
+    const fdx = faultMid[0] - faultPrev[0];
+    const fdy = -(faultMid[1] - faultPrev[1]);
+    const fn = Math.hypot(fdx, fdy) || 1;
+    const fNorm = [-fdy / fn, fdx / fn];
+    const fPos = toDiskScreen(faultMid[0], faultMid[1]);
+    items.push({
+      key: 'gamma',
+      tex: `\\gamma_{${spec.tex}}`,
+      x: fPos[0] + fNorm[0] * 14,
+      y: fPos[1] + fNorm[1] * 14,
+      color: P.vermilion,
+      size: 13,
+    });
+
+    const dualPts = sampleGeodesicDisk(utRep, utAtt, 12);
+    const dMid = dualPts[8];
+    const dPrev = dualPts[7];
+    const ddx = dMid[0] - dPrev[0];
+    const ddy = -(dMid[1] - dPrev[1]);
+    const dn = Math.hypot(ddx, ddy) || 1;
+    const dNorm = [-ddy / dn, ddx / dn];
+    const dPos = toDiskScreen(dMid[0], dMid[1]);
+    items.push({
+      key: 'ut',
+      tex: 'U_t',
+      x: dPos[0] + dNorm[0] * 15,
+      y: dPos[1] + dNorm[1] * 15,
+      color: P.cobalt,
+      size: 13,
+    });
+
+    const sTau0 = toUHP(0, 1);
+    items.push({
+      key: 'tau0',
+      tex: '\\tau_0=i',
+      x: sTau0[0] - 10,
+      y: sTau0[1] - 12,
+      align: 'right',
+      color: P.cobalt,
+      size: 12.5,
+    });
+
+    if (u > 0.08) {
+      const sTau = toUHP(eq.tau[0], eq.tau[1]);
+      const horo = horocycleCircleUHP(spec);
+      let ox = 12, oy = -10, al = 'left';
+      if (horo.kind === 'circle') {
+        const vx = eq.tau[0] - horo.cx;
+        const vy = -(eq.tau[1] - horo.cy);
+        const vn = Math.hypot(vx, vy) || 1;
+        ox = (vx / vn) * 18;
+        oy = (vy / vn) * 14 - (eq.tau[1] < 0.25 ? 10 : 0);
+        al = ox >= 0 ? 'left' : 'right';
+      }
+      items.push({
+        key: 'taut',
+        tex: '\\tau(t)',
+        x: sTau[0] + ox,
+        y: sTau[1] + oy,
+        align: al,
+        color: P.vermilion,
+        size: 12.5,
+      });
+    }
+
+    // Boundary axis labels on H^2
+    for (const [val, tex] of [[-2, '-2'], [-1, '-1'], [0, '0'], [0.5, '\\tfrac{1}{2}'], [1, '1'], [2, '2']]) {
+      if (val < visLeft + 0.16 || val > visRight - 0.16) continue;
+      if (val === 0.5 && slopeId !== '1/2') continue;
+      const [sx, sy] = toUHP(val, 0);
+      const isTarget = spec.q !== 0 && Math.abs(val - spec.p / spec.q) < 1e-6;
+      items.push({
+        key: 'tick-' + val,
+        tex,
+        x: sx,
+        y: sy + 13,
+        color: isTarget ? P.vermilion : P.muted,
+        size: 11.5,
+      });
+    }
+
+    labels.set(items);
+  }
+
+  /* ===== Live Readout & Legend ===== */
+  const areaOk = Math.abs(eq.commTr + 2) < 1e-9 && tiles[0].verts.every(v => Math.abs(Math.hypot(v[0], v[1]) - 1) < 1e-8);
+  const markovOk = eq.markovErr < 1e-7;
+
+  app.readout(
+    `<span class="big">${DM.tex(`t = ${DM.fmt(eq.tAbs, 2)}`)}</span> · ${DM.tex(`\\ell_t = ${DM.fmt(eq.ellU, 2)}`)}<br>` +
+    `${DM.tex(`A = 2\\pi`)} ${DM.check(areaOk, 'exact')} · ${DM.tex(`d_{\\mathcal{T}} = ${DM.fmt(eq.dTeich, 2)}`)} ${DM.check(markovOk, 'Markov')}`
+  );
+
+  app.legend([
+    { label: 'Earthquake', color: P.vermilion, line: true },
+    { label: 'Dual curve', color: P.cobalt, line: true },
+    { label: 'Teichmüller geodesic', color: P.verdigris, line: true },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '027',
+  title: 'Thurston’s Earthquake Theorem & Teichmüller Geodesics',
+  hook: 'Shearing hyperbolic tiles along a lamination curves the punctured torus across Teichmüller space.',
+  date: '2026-12-14',
+  defaultTheme: 'light',
+  hint: 'drag disk or horocycle to shear',
+  panes: [
+    { id: 'disk', weight: 1.18, label: 'Universal cover' },
+    { id: 'teich', weight: 1.0, label: 'Teichmüller space' },
+  ],
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'slope',
+      label: 'Lamination slope',
+      options: [
+        { value: '0/1', label: '0/1' },
+        { value: '1/0', label: '1/0' },
+        { value: '1/1', label: '1/1' },
+        { value: '1/2', label: '1/2' },
+      ],
+      value: '0/1',
+    },
+    {
+      type: 'slider',
+      id: 'shear',
+      label: 't/ℓ',
+      min: 0,
+      max: 2.5,
+      step: 0.01,
+      value: 0,
+      format: v => DM.fmt(v, 2),
+    },
+    {
+      type: 'toggle',
+      id: 'geodesic',
+      label: 'Geodesic ray',
+      value: true,
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Start with the symmetric square punctured torus of area $2\\pi$ and two perpendicular geodesics in $\\mathbb{D}^2$.'),
+      enter: a => {
+        a.pause();
+        a.set('slope', '0/1');
+        a.set('shear', 0);
+        a.set('geodesic', true);
+      },
+    },
+    {
+      text: DM.texify('Shear left along slope $0/1$: tiles slide across fault lines while $\\tau$ curves along a horocycle.'),
+      enter: a => {
+        a.pause();
+        a.set('slope', '0/1');
+        a.set('geodesic', true);
+        a.pulse('shear');
+        a.tween(1100, u => a.set('shear', 0.62 * u), { key: 'shear' });
+      },
+    },
+    {
+      text: DM.texify('Switch to slope $1/2$: fractional shears deform the torus between integer Dehn twists.'),
+      enter: a => {
+        a.pause();
+        a.set('slope', '1/2');
+        a.set('geodesic', true);
+        a.pulse('slope');
+        a.tween(1100, u => a.set('shear', 0.35 + 1.05 * u), { key: 'shear' });
+      },
+    },
+    {
+      text: DM.texify('Compare the curving earthquake horocycle against the straight hyperbolic Teichmüller geodesic in $\\mathbb{H}^2$.'),
+      enter: a => {
+        a.pause();
+        a.set('slope', '1/1');
+        a.set('geodesic', true);
+        a.pulse('geodesic');
+        a.tween(1100, u => a.set('shear', 0.5 + 1.25 * u), { key: 'shear' });
+      },
+    },
+  ],
+  math: DM.texify(
+    `<p><b>Thurston’s Earthquake Theorem</b> (William Thurston, 1986; Steven Kerckhoff, 1983) proves that any two hyperbolic metrics on a surface are joined by a unique left earthquake along a measured geodesic lamination.</p>` +
+    `<p>For a punctured torus $S_{1,1}$ with $\\pi_1(S_{1,1}) = \\langle W, U\\rangle$ and parabolic cusp $\\operatorname{tr}[W, U] = -2$, a left earthquake of magnitude $t \\ge 0$ along simple closed geodesic $\\gamma = W$ shifts $U \\mapsto E_W(-t)U$, keeping area $2\\pi$ and the Markov identity $x^2 + y^2 + z^2 = xyz$ exact.</p>` +
+    `<p>Integer multiples $t = n\\ell(\\gamma)$ recover pure Dehn twists, while fractional shears trace horocycles in Teichmüller space $\\mathbb{H}^2$ converging to $p/q$, diverging from the shorter hyperbolic Teichmüller geodesic.</p>` +
+    `<p class="ref">William Thurston (1986) · Steven Kerckhoff (1983) · Daily Math Atelier.</p>`
+  ),
+  setup: a => {
+    labels = DM.texLabels(a);
+  },
+  step: (dt, a) => {
+    let next = a.get('shear') + dt * 0.28;
+    if (next > 2.5) next -= 2.5;
+    a.set('shear', next);
+  },
+  draw,
+});
+
+app.pointer({
+  down: p => {
+    const diskPane = app.pane('disk');
+    const teichPane = app.pane('teich');
+    dragStartU = app.get('shear');
+    if (diskPane && diskPane.contains(p)) {
+      dragMode = 'disk';
+      app.pause();
+    } else if (teichPane && teichPane.contains(p)) {
+      dragMode = 'uhp';
+      app.pause();
+      if (uhpCam) {
+        const w = uhpCam.toWorld(p.x, p.y);
+        const slopeId = app.get('slope');
+        if (slopeId === '1/0') {
+          app.set('shear', DM.clamp(-w[0], 0, 2.5));
+        } else {
+          // Project pointer onto horocycle parameter u
+          const spec = SLOPES[slopeId];
+          let bestU = dragStartU, bestD = Infinity;
+          for (let i = 0; i <= 125; i++) {
+            const cand = (2.5 * i) / 125;
+            const st = earthquakeState(slopeId, cand);
+            const d = Math.hypot(st.tau[0] - w[0], st.tau[1] - w[1]);
+            if (d < bestD) { bestD = d; bestU = cand; }
+          }
+          app.set('shear', bestU);
+        }
+      }
+    } else {
+      dragMode = null;
+    }
+  },
+  drag: (p, delta) => {
+    if (dragMode === 'disk') {
+      const slopeId = app.get('slope');
+      const spec = SLOPES[slopeId];
+      const [wAtt, wRep] = hyperbolicFixedPointsUHP(spec.W).map(uhpToDisk);
+      const ax = wRep[0] - wAtt[0];
+      const ay = -(wRep[1] - wAtt[1]); // screen y-down
+      const len = Math.hypot(ax, ay) || 1;
+      const proj = (delta.dx * ax + delta.dy * ay) / len;
+      const next = DM.clamp(app.get('shear') + proj / Math.max(80, diskGeom.r * 0.72), 0, 2.5);
+      app.set('shear', next);
+    } else if (dragMode === 'uhp' && uhpCam) {
+      const w = uhpCam.toWorld(p.x, p.y);
+      const slopeId = app.get('slope');
+      if (slopeId === '1/0') {
+        app.set('shear', DM.clamp(-w[0], 0, 2.5));
+      } else {
+        let bestU = app.get('shear'), bestD = Infinity;
+        for (let i = 0; i <= 150; i++) {
+          const cand = (2.5 * i) / 150;
+          const st = earthquakeState(slopeId, cand);
+          const d = Math.hypot(st.tau[0] - w[0], st.tau[1] - w[1]);
+          if (d < bestD) { bestD = d; bestU = cand; }
+        }
+        app.set('shear', bestU);
+      }
+    }
+  },
+  up: () => {
+    dragMode = null;
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('parabolic commutator trace -2 and Markov equation hold for all slopes and shears', () => {
+  for (const id of Object.keys(SLOPES)) {
+    for (const u of [0, 0.37, 1, 1.65, 2.5]) {
+      const eq = earthquakeState(id, u);
+      if (Math.abs(m2Det(eq.W) - 1) > 1e-11) return `det(W) != 1 at ${id}, u=${u}`;
+      if (Math.abs(m2Det(eq.Ut) - 1) > 1e-11) return `det(Ut) != 1 at ${id}, u=${u}`;
+      if (Math.abs(eq.commTr + 2) > 1e-9) return `tr([W, Ut]) = ${eq.commTr} at ${id}, u=${u}`;
+      if (eq.markovErr > 1e-8) return `Markov error ${eq.markovErr} at ${id}, u=${u}`;
+    }
+  }
+  return true;
+});
+
+DM.test('integer shear u = 1 acts as an exact left Dehn twist preserving square-torus spectrum', () => {
+  for (const id of Object.keys(SLOPES)) {
+    const eq = earthquakeState(id, 1);
+    const expectedUt = m2Mul(m2Inv(eq.W), eq.U0);
+    for (let k = 0; k < 4; k++) {
+      if (Math.abs(eq.Ut[k] - expectedUt[k]) > 1e-10) return `Ut != W^{-1}U0 at ${id}`;
+    }
+    const [X1, Y1] = eq.spec.recoverXY(eq.W, eq.Ured);
+    if (Math.abs(Math.abs(m2Tr(X1)) - 2 * SQRT2) > 1e-10) return `X1 trace mismatch at ${id}`;
+    if (Math.abs(Math.abs(m2Tr(Y1)) - 2 * SQRT2) > 1e-10) return `Y1 trace mismatch at ${id}`;
+  }
+  return true;
+});
+
+DM.test('Teichmuller earthquake horocycles lie on circles tangent to p/q and satisfy d_T = d_H / 2', () => {
+  for (const id of Object.keys(SLOPES)) {
+    const eq0 = earthquakeState(id, 0);
+    if (Math.hypot(eq0.tau[0], eq0.tau[1] - 1) > 1e-12) return `tau(0) != i at ${id}`;
+    const eqFar = earthquakeState(id, 1e4);
+    const spec = SLOPES[id];
+    if (spec.q === 0) {
+      if (Math.abs(eqFar.tau[0] + 1e4) > 1e-6 || Math.abs(eqFar.tau[1] - 1) > 1e-9) return '1/0 horocycle drift';
+    } else {
+      const cusp = spec.p / spec.q;
+      if (Math.hypot(eqFar.tau[0] - cusp, eqFar.tau[1]) > 1e-3) return `${id} did not converge to ${cusp}`;
+      const horo = horocycleCircleUHP(spec);
+      for (const u of [0.25, 0.75, 1.5, 2.2]) {
+        const eq = earthquakeState(id, u);
+        const radErr = Math.abs(Math.hypot(eq.tau[0] - horo.cx, eq.tau[1] - horo.cy) - horo.r);
+        if (radErr > 1e-11) return `off horocycle at ${id}, u=${u}`;
+      }
+    }
+    const eq1 = earthquakeState(id, 1);
+    if (Math.abs(eq1.dTeich - 0.5 * eq1.dHyp) > 1e-12 || eq1.dTeich <= 0) return `Teichmuller distance check failed at ${id}`;
+  }
+  return true;
+});
+</script>
+</body>
+</html>
