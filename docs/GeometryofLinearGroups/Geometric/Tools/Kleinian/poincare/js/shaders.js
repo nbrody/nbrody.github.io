@@ -22,6 +22,11 @@ export const vertexShader = `
     }
 `;
 
+// Rationalize (1 - |W.xyz - W.w p|) / W.w using the unit
+// Minkowski norm. Unlike centre-radius subtraction this is regular at w=0.
+export const ballDistance = `return (2.0*dot(W.xyz,p) - W.w*(1.0+dot(p,p))) /
+            (1.0 + length(W.xyz - W.w*p));`;
+
 export const fragmentShader = `
     precision highp float;
     varying vec3 vWorldPosition;
@@ -72,13 +77,7 @@ export const fragmentShader = `
             if (rr <= 0.0) return 1e9;
             return sign(d) * (length(p - c) - sqrt(rr));
         }
-        if (abs(W.w) < PLANE_EPS) {
-            return dot(p, normalize(W.xyz));
-        }
-        vec3 c = W.xyz / W.w;
-        float r = 1.0 / abs(W.w);
-        float s = W.w > 0.0 ? -1.0 : 1.0;
-        return s * (length(p - c) - r);
+        ${ballDistance}
     }
 
     // Hyperbolic reflection in a wall: inversion in its sphere, or a mirror.
@@ -151,8 +150,7 @@ export const fragmentShader = `
             vec3 c = vec3(-W.x / d, 0.0, -W.y / d);
             return sign(d) * normalize(p - c);
         }
-        if (abs(W.w) < PLANE_EPS) return normalize(W.xyz);
-        return -sign(W.w) * normalize(p - W.xyz / W.w);
+        return normalize(W.xyz - W.w*p);
     }
 
     // Tie-Dye shades with the gradient of the UNFOLDED distance, as poincare2

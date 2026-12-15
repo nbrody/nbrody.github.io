@@ -102,7 +102,15 @@ const fragmentShader = `
 export function createPostFX(renderer) {
     const size = new THREE.Vector2();
     const origin = new THREE.Vector2(0, 0);
-    let frame = null;
+    let frame = null, history = null;
+    const average = new THREE.ShaderMaterial({
+        uniforms: { previous: {value:null}, current: {value:null}, weight:{value:1} },
+        vertexShader, depthTest:false, depthWrite:false, blending:THREE.NoBlending,
+        fragmentShader: `varying vec2 vUv;
+            uniform sampler2D previous, current;
+            uniform float weight;
+            void main() { gl_FragColor = mix(texture2D(previous,vUv), texture2D(current,vUv), weight); }`
+    });
     let enabled = true;
     const material = new THREE.ShaderMaterial({
         uniforms: {
@@ -123,12 +131,13 @@ export function createPostFX(renderer) {
         setEnabled(on) { enabled = !!on; },
         isEnabled: () => enabled,
         /** Render the scene, then smooth it in place. `bg` is the page colour behind the canvas. */
-        render(scene, camera, bg) {
+        render(scene, camera, bg, sample = -1) {
             renderer.render(scene, camera);
             if (!enabled) return;
             renderer.getDrawingBufferSize(size);
             if (!frame || frame.image.width !== size.x || frame.image.height !== size.y) {
                 if (frame) frame.dispose();
+                history?.dispose(); history = null;
                 frame = new THREE.FramebufferTexture(size.x, size.y);
                 frame.minFilter = frame.magFilter = THREE.LinearFilter;
                 material.uniforms.tFrame.value = frame;
@@ -139,6 +148,19 @@ export function createPostFX(renderer) {
             const autoClear = renderer.autoClear;
             renderer.autoClear = false;
             renderer.render(quadScene, quadCamera);
+            if (sample >= 0) {
+                if (!history) history = new THREE.FramebufferTexture(size.x, size.y);
+                if (sample > 0) {
+                    renderer.copyFramebufferToTexture(origin, frame);
+                    average.uniforms.previous.value = history;
+                    average.uniforms.current.value = frame;
+                    average.uniforms.weight.value = 1 / (sample + 1);
+                    quad.material = average;
+                    renderer.render(quadScene, quadCamera);
+                    quad.material = material;
+                }
+                if (sample < 3) renderer.copyFramebufferToTexture(origin, history);
+            }
             renderer.autoClear = autoClear;
         }
     };

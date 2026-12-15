@@ -285,3 +285,27 @@ test('Delaunay domain declines infinite covolume', () => {
     assert.equal(R.ok, false);
     assert.equal(R.reason, 'infinite');
 });
+
+test('local Delaunay duals are in the original Dirichlet frame', () => {
+    for (const name of ['Weeks manifold (closed)','Figure eight knot group','Right-angled dodecahedron (12 mirrors)']) {
+        const {home} = dirichlet(preset(name));
+        const {dual} = computeDelaunayDomain(home);
+        assert.equal(dual.faces.length,home.walls.length);
+        assert.equal(dual.edges.length,home.poly.edges.length);
+        assert.equal(dual.vertices.length,home.poly.vertices.length);
+        dual.faces.forEach(({points:[p,q]},i) => {
+            assert.ok(p.distanceTo(ballToKlein(home.conePoint)) < 1e-8);
+            const w = home.walls[i].cov;
+            const residual = x => (w.x*x.x+w.y*x.y+w.z*x.z-w.w)/Math.sqrt(1-x.lengthSq());
+            assert.ok(Math.abs(residual(p)+residual(q)) < 1e-6);
+        });
+        dual.edges.forEach(g => assert.equal(g.links.length,g.points.length));
+        dual.vertices.forEach((g,i) => {
+            assert.equal(!!g.cusp,!!home.poly.vertices[i].ideal);
+            if (!g.cusp) {
+                assert.ok(g.points.length >= 4);
+                assert.ok(g.links.length >= 1.5*g.points.length);
+            }
+        });
+    }
+});

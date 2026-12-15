@@ -15,9 +15,11 @@ import { createQuestTiling } from './questTiling.js';
 import { createHoneycombView } from './honeycombView.js';
 import { createLimitSet } from './limitSet.js';
 import { mirrorFragmentShader, mirrorDefaults } from './mirror.js';
+import { marbleFragmentShader, marbleDefaults } from './marble.js';
 import { vertexShader } from './shaders.js';
 import { setupMatrixInput, getMatricesFromUI, getExactContext, getInputState, applyInputState, loadExample } from './matrixInput.js';
-import { setupControlPanel, readBoundedInteger, updateToggleBtn, setCustomPalette, setCurrentPalette, getCurrentPalette, getPaletteColors, colorPalettes } from './controlPanel.js';
+import { createDrawing } from './drawing.js';
+import { setupSheet, setupControlPanel, readBoundedInteger, updateToggleBtn, setCustomPalette, setCurrentPalette, getCurrentPalette, getPaletteColors, colorPalettes } from './controlPanel.js';
 import { isHexList } from './paletteColors.js';
 import { delaunayContacts } from './faceColoring.js';
 import { exampleLibrary } from './groupLibrary.js';
@@ -72,6 +74,7 @@ const service = createDomainService({ version: window.APP_VERSION || '' });
 const limitSet = createLimitSet(scene);
 const domainFragment = material.fragmentShader;
 let mirrorMode = false;
+let marbleMode = false;
 
 function makeTessMaterial(fragmentShader) {
     const uniforms = {
@@ -100,16 +103,26 @@ const render = { honeycomb: false, manifold: false, tieDye: false, unwrapped: fa
 // is remembered per browser.
 const postfx = createPostFX(renderer);
 const QUALITY_KEY = 'poincare.quality';
-let quality = 'fast';
-try { if (localStorage.getItem(QUALITY_KEY) === 'smooth') quality = 'smooth'; } catch (e) { /* storage blocked */ }
+let quality = 'adaptive';
+let reduced = false, lastMotion = -Infinity, dirty = true, samples = 0;
+function invalidate() { dirty = true; samples = 0; }
+function moving() { lastMotion = performance.now(); invalidate(); }
+controls.addEventListener('change', moving);
+for (const kind of ['click','input','change','keydown','resize','poincare:layout','poincare:refreshed']) {
+    window.addEventListener(kind, invalidate, true);
+}
+renderer.domElement.addEventListener('webglcontextrestored', invalidate);
+try { const q = localStorage.getItem(QUALITY_KEY); if (['fast','smooth'].includes(q)) quality = q; } catch (e) { /* storage blocked */ }
 
 function applyPixelRatio() {
     const base = Math.min(window.devicePixelRatio, 2);
-    renderer.setPixelRatio(base * (quality === 'smooth' ? 1.5 : 1));
+    const ratio = quality === 'adaptive' && reduced ? Math.min(1.25, base * 0.75) : base * (quality === 'smooth' ? 1.5 : 1);
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+    invalidate();
 }
 
 function setQuality(q, remember = true) {
-    quality = q === 'smooth' ? 'smooth' : 'fast';
+    quality = ['fast','smooth'].includes(q) ? q : 'adaptive';
     if (remember) try { localStorage.setItem(QUALITY_KEY, quality); } catch (e) { /* storage blocked */ }
     document.querySelectorAll('.quality-opt').forEach(b => b.classList.toggle('active', b.dataset.quality === quality));
     applyPixelRatio();
@@ -124,6 +137,25 @@ const planar = { on: false, available: false, groupKey: null, keep3d: false };
 // assembled into one polyhedron whose corners are all copies of the
 // basepoint. A view of the same group, drawn instead of the Dirichlet domain.
 const delaunayView = createDelaunayView();
+const drawing = createDrawing({
+    prepare() {
+        if (insideView.isActive()) setInsideView(false);
+        if (app.fordOn) setCuspView(false);
+        if (view.model !== 'ball') setViewModel('ball');
+        if (dl.on) setDelaunay(false);
+        if (planar.on) setPlanar(false);
+        if (mirrorMode) setMirrorMode(false);
+        if (marbleMode) setMarbleMode(false);
+        if (render.tieDye) setTieDye(false);
+        if (render.honeycomb) setHoneycomb(false);
+        if (questTilingOn) setQuestTiling(false);
+        clearFaceSelection();
+        controls.autoRotate = false;
+        updateToggleBtn(document.getElementById('auto-rotate'), false);
+    },
+    result:delaunayResult, invalidate, changed:updatePermalink,
+    warn:msg => setBanner('warning',msg)
+});
 const dl = { on: false, result: null, home: null, dim: 0, colors: [], verified: false };
 
 /** The Delaunay result for the domain on screen (cached per domain and dimension). */
@@ -185,11 +217,13 @@ function rebuildDelaunay() {
 
 /** Show the Delaunay domain instead of the Dirichlet one (or back). */
 function setDelaunay(on, { quiet = false } = {}) {
+    if (on && drawing.active) drawing.set(false,false);
     on = !!on;
     if (on) {
         if (app.fordOn) setCuspView(false);
         if (insideView.isActive()) setInsideView(false);
         if (mirrorMode) setMirrorMode(false);
+        if (marbleMode) setMarbleMode(false);
         if (render.tieDye) setTieDye(false);
         clearFaceSelection();
     }
@@ -285,6 +319,7 @@ function placeDelaunayLabels() {
 
 /** The raymarched domain and the plane share the polyhedron opacity. */
 function syncDomainVisibility() {
+    invalidate();
     const o = material.uniforms.u_opacity.value;
     const dlOn = delaunayShowing();
     // While unwrapped (unwrap.js) the domain is drawn among its neighbours as a mesh.
@@ -315,7 +350,7 @@ function syncMaterial() {
     if (mesh.material !== m) mesh.material = m;
     syncDomainVisibility();
     if (m === material) {
-        const frag = mirrorMode ? mirrorFragmentShader : domainFragment;
+        const frag = mirrorMode ? mirrorFragmentShader : marbleMode ? marbleFragmentShader : domainFragment;
         if (material.fragmentShader !== frag) { material.fragmentShader = frag; material.needsUpdate = true; }
     }
     if (m !== material) {
@@ -337,23 +372,42 @@ function syncMaterial() {
 }
 
 function setMirrorMode(on) {
+    if (on && drawing.active) drawing.set(false,false);
     if (on && render.honeycomb) setHoneycomb(false);
     if (on && questTilingOn) setQuestTiling(false);
     if (on && planar.on) setPlanar(false);
     if (on && dl.on) setDelaunay(false);
     if (on && render.tieDye) setTieDye(false);
+    if (on && marbleMode) setMarbleMode(false);
     mirrorMode = on;
     updateToggleBtn(document.getElementById('toggle-mirror'), on);
     syncMaterial();
 }
 
-/** Tie-Dye is a uniform of the domain shader; Mirror and Honeycomb replace
+function setMarbleMode(on) {
+    if (on && drawing.active) drawing.set(false,false);
+    if (on && insideView.isActive()) setInsideView(false);
+    if (on && view.model !== 'ball') setViewModel('ball');
+    if (on && render.honeycomb) setHoneycomb(false);
+    if (on && questTilingOn) setQuestTiling(false);
+    if (on && planar.on) setPlanar(false);
+    if (on && dl.on) setDelaunay(false);
+    if (on && render.tieDye) setTieDye(false);
+    if (on && mirrorMode) setMirrorMode(false);
+    marbleMode = on;
+    updateToggleBtn(document.getElementById('toggle-marble'), on);
+    syncMaterial();
+}
+
+/** Tie-Dye is a uniform of the domain shader; Mirror, Glass Marble, and Honeycomb replace
     that shader, so they exclude it. */
 function setTieDye(on) {
+    if (on && drawing.active) drawing.set(false,false);
     if (on && questTilingOn) setQuestTiling(false);
     if (on && planar.on) setPlanar(false);
     if (on && dl.on) setDelaunay(false);
     if (on && mirrorMode) setMirrorMode(false);
+    if (on && marbleMode) setMarbleMode(false);
     if (on && render.honeycomb) setHoneycomb(false);
     render.tieDye = on;
     material.uniforms.u_tieDye.value = on;
@@ -366,8 +420,10 @@ function rebuildHoneycomb() {
 }
 
 function setHoneycomb(on) {
+    if (on && drawing.active) drawing.set(false,false);
     if (on && insideView.isActive()) setInsideView(false);
     if (on && mirrorMode) setMirrorMode(false);
+    if (on && marbleMode) setMarbleMode(false);
     if (on && questTilingOn) setQuestTiling(false);
     if (on && planar.on) setPlanar(false);
     if (on && app.fordOn) setCuspView(false);
@@ -409,11 +465,13 @@ function rebuildQuestTiling() {
 }
 
 function setQuestTiling(on) {
+    if (on && drawing.active) drawing.set(false,false);
     if (on) {
         if (insideView.isActive()) setInsideView(false);
         if (planar.on) setPlanar(false);
         if (app.fordOn) setCuspView(false);
         if (mirrorMode) setMirrorMode(false);
+        if (marbleMode) setMarbleMode(false);
         if (render.tieDye) setTieDye(false);
         if (render.honeycomb) setHoneycomb(false);
         if (view.model !== 'ball') setViewModel('ball');
@@ -430,6 +488,7 @@ function setQuestTiling(on) {
 
 /** Everything that rides the scene isometry. `fast` while moving. */
 function onSceneMoved({ fast = false } = {}) {
+    if (fast) moving(); else invalidate();
     retargetScene();
     if (insideHoneycombOn) insideHoneycomb.setFrame(sceneMatrix());
     if (questTilingOn) questTiling.setFrame(sceneMatrix());
@@ -482,7 +541,24 @@ function updateLimitSet() {
 
 // ---------------- computing ----------------
 
-let computeSeq = 0;
+let computeSeq = 0, previewEpoch = 0, settleTimer = null, previewing = false;
+let appliedInputs = null, editsPending = false;
+function editStatus() {
+    editsPending = !!appliedInputs && JSON.stringify(getInputState()) !== JSON.stringify(appliedInputs);
+    document.getElementById('apply-inputs').hidden = !editsPending;
+    document.getElementById('copy-link').disabled = editsPending || previewing || app.computing || !!inputError;
+    document.getElementById('field-status').hidden = editsPending;
+}
+function acceptInputs() {
+    appliedInputs = getInputState();
+    editStatus();
+}
+window.addEventListener('poincare:edit', () => {
+    const was = editsPending;
+    editStatus();
+    if (editsPending) setBanner('stale', 'Unapplied edits · the picture and certificate describe the previous input.', {persist:true});
+    else if (was && !app.computing) showReportBanner();
+});
 
 function computeInput() {
     const exact = getExactContext();
@@ -490,12 +566,29 @@ function computeInput() {
         gens: homeGenerators().map(matToArr),
         origGens: app.matrices.map(matToArr),
         B: matToArr(app.basepoint),
+        basepointBall: app.basepointBall.slice(),
         maxFaces: app.maxFaces,
         maxDepth: app.depth,
         fullDirichlet: app.fullDirichlet,
         exact: exact ? serializeTowerContext(exact) : null,
         ford: app.fordOn ? { cusp: app.fordCusp } : null,
     };
+}
+
+function showPreview(result) {
+    installResult(result);
+    invalidateSkeleton();
+    clearFaceSelection();
+    clearGeodesicSelection();
+    renderCertificate(null);
+    renderPresentation(null, false);
+    renderInvariants(applyMatrixWord);
+    renderStabilizer();
+    onSceneMoved({ fast: true });
+    syncMaterial();
+    updateEdgeCycles();
+    rebuildFaceLabels();
+    window.dispatchEvent(new CustomEvent('poincare:preview'));
 }
 
 let installedSig = null;      // input signature of the domain on screen
@@ -506,38 +599,62 @@ let pendingSig = null;        // …and of the request in flight
  * identical to the one on screen or in flight is not repeated — loading a
  * preset fires both the exact-field handler and the editor's refresh.
  */
-async function requestCompute({ quiet = false, force = false } = {}) {
+async function requestCompute({ quiet = false, force = false, preview = false } = {}) {
+    if (!preview) { clearTimeout(settleTimer); settleTimer = null; previewEpoch++; }
+    const epoch = previewEpoch;
     if (!app.matrices.length) {
         setBanner('warning', 'Add at least one generator.');
         return;
     }
     const input = computeInput();
+    if (preview) input.preview = true;
     const sig = JSON.stringify(input);
     if (!force && sig === pendingSig) return;
     if (!force && sig === installedSig && !pendingSig) {
-        if (staleShown) showReportBanner();      // a typo was fixed back to the group on screen
+        editStatus();
+        if (preview) return;
+        showReportBanner();      // a typo was fixed back to the group on screen
         window.dispatchEvent(new CustomEvent('poincare:refreshed'));
         return;
     }
     pendingSig = sig;
     const seq = ++computeSeq;
     app.computing = true;
+    editStatus();
+    if (preview && !previewing) {
+        previewing = true;
+        document.documentElement.classList.add('previewing');
+        setBanner('pending', 'Preview · checks resume when the basepoint settles', {persist:true});
+    }
     const pendingTimer = quiet ? null : setTimeout(() => {
         if (seq === computeSeq && app.computing) setBanner('pending', 'Computing the domain and its certificate…', { persist: true });
     }, 150);
     const t0 = performance.now();
     const res = await service.request(input);
     if (pendingTimer) clearTimeout(pendingTimer);
-    if (res.stale || seq !== computeSeq) return;
+    if (res.stale) return;
+    if (seq !== computeSeq) {
+        // While dragging faster than the worker, display the last FINISHED
+        // preview as it starts the next. A full request closes that epoch.
+        if (preview && epoch === previewEpoch && res.result) showPreview(res.result);
+        return;
+    }
     app.computing = false;
+    if (!preview) {
+        previewing = false;
+        document.documentElement.classList.remove('previewing');
+    }
+    editStatus();
     pendingSig = null;
     installedSig = res.error ? null : sig;
     if (res.error) {
+        document.getElementById('copy-link').disabled = true;
         console.error('[compute]', res.error);
         setBanner('failed', `Computation error: ${res.error}`, { persist: true });
         return;
     }
     const result = res.result;
+    if (preview) return showPreview(result);
     installResult(result);
     if (app.fordOn && (!app.ford || app.ford.error)) {
         const msg = app.ford ? app.ford.error : 'Cusp view unavailable.';
@@ -599,14 +716,15 @@ function showInputError() {
 }
 
 function showReportBanner() {
+    if (editsPending) { setBanner('stale', 'Unapplied edits · the picture and certificate describe the previous input.', {persist:true}); return; }
     if (inputError) { showInputError(); return; }
     if (staleShown) { staleShown = false; renderCertificate(app.report); }
     const faces = app.home ? app.home.walls.length : 0;
     const exactCtx = getExactContext();
     const exactNote = app.report && app.report.exactUsed && exactCtx
         ? ` Relations exact over ${exactCtx.field.describe()}; geometry numerical.` : '';
-    if (app.home && app.home.stabilizer.capped && !(app.report && app.report.nondiscrete)) {
-        setBanner('failed', '✗ Basepoint stabilizer did not close into a finite group — the group is likely NOT discrete.');
+    if (app.home?.stabilizer.capped && !app.report?.nondiscrete && !app.report?.classical && app.report?.status !== 'verified') {
+        setBanner('warning', 'Stabilizer search limit reached. Its order is unresolved. See Info for the domain checks.');
     } else {
         bannerForReport(app.report, faces, exactNote);
     }
@@ -616,7 +734,10 @@ function showReportBanner() {
 function refreshFromUI() {
     const errorEl = document.getElementById('matrix-error-message');
     try {
-        app.matrices = getMatricesFromUI();
+        const parsed = getMatricesFromUI();
+        if (!parsed.length) throw new Error('Add at least one generator.');
+        app.matrices = parsed;
+        acceptInputs();
         app.exactCtx = getExactContext();
         const wl = document.getElementById('wordLength');
         if (wl) app.depth = readBoundedInteger(wl, 8);
@@ -737,6 +858,7 @@ function entryFlyMatrix() {
 }
 
 function setInsideView(on) {
+    if (on && drawing.active) drawing.set(false,false);
     if (on === insideView.isActive()) return;
     if (on && questTilingOn) setQuestTiling(false);
     if (!on) { insideView.exit(); return; }
@@ -744,6 +866,7 @@ function setInsideView(on) {
     if (dl.on) setDelaunay(false);
     if (view.model !== 'ball') setViewModel('ball');
     if (mirrorMode) setMirrorMode(false);
+    if (marbleMode) setMarbleMode(false);
     if (render.honeycomb) setHoneycomb(false);
     clearFaceSelection();
     app.flyMatrix = entryFlyMatrix();
@@ -808,6 +931,7 @@ function flyBy(delta) {
 // ---------------- view model / theme ----------------
 
 function setViewModel(model) {
+    if (model !== 'ball' && drawing.active) drawing.set(false,false);
     if (model === view.model) return;
     view.model = model;
     const uhs = model === 'uhs';
@@ -818,12 +942,13 @@ function setViewModel(model) {
     if (uhs) {
         if (questTilingOn) setQuestTiling(false);
         if (mirrorMode) setMirrorMode(false);
+        if (marbleMode) setMarbleMode(false);
         if (render.honeycomb) setHoneycomb(false);
     }
     if (planar.on) framePlanarCamera(camera, controls, model); else setModelCamera();
     clearFaceSelection();
     invalidateSkeleton();
-    for (const id of ['toggle-mirror', 'toggle-honeycomb']) {
+    for (const id of ['toggle-mirror', 'toggle-marble', 'toggle-honeycomb']) {
         const b = document.getElementById(id);
         if (b) b.disabled = uhs;
     }
@@ -879,6 +1004,7 @@ function syncPlanarControls() {
 
 /** Draw a group in PGL₂(ℝ) as its tiling of the plane over ℝ (true), or in 3D. */
 function setPlanar(on) {
+    if (on && drawing.active) drawing.set(false,false);
     on = !!on && planar.available;
     if (on === planar.on) { syncPlanarControls(); return; }
     planar.on = on;
@@ -888,6 +1014,7 @@ function setPlanar(on) {
         if (app.fordOn) setCuspView(false);
         if (render.honeycomb) setHoneycomb(false);
         if (mirrorMode) setMirrorMode(false);
+        if (marbleMode) setMarbleMode(false);
         controls.autoRotate = false;
         updateToggleBtn(document.getElementById('auto-rotate'), false);
         if (Math.abs(app.basepointBall[1]) > 1e-12) {
@@ -913,6 +1040,7 @@ function setPlanar(on) {
 let opacityBeforeCusp = null;
 
 function setCuspView(on, { recompute = true } = {}) {
+    if (on && drawing.active) drawing.set(false,false);
     if (on && planar.on) setPlanar(false);
     if (on && dl.on) setDelaunay(false);
     app.fordOn = on;
@@ -984,15 +1112,25 @@ function frameCuspCamera() {
 function setBasepointFromBall(p) {
     const r = Math.hypot(p[0], p[1], p[2]);
     app.basepointBall = p.slice();
-    if (r < 1e-9) app.basepoint = Matrix2x2.identity();
+    if (r === 0) app.basepoint = Matrix2x2.identity();
     else {
         const dir = new THREE.Vector3(p[0] / r, p[1] / r, p[2] / r);
         app.basepoint = translationTowards(dir, 2 * Math.atanh(Math.min(r, 0.999)));
     }
     const out = document.getElementById('basepoint-readout');
     if (out) out.textContent = r < 1e-9 ? 'at j = (0, 0, 1)' : `hyperbolic distance ${(2 * Math.atanh(r)).toFixed(3)} from j`;
-    if (app.home) onSceneMoved({ fast: true });
-    requestCompute({ quiet: true });
+    // A preview deliberately carries no report. Views that require a
+    // certified dual, Ford frame or tiling retain their last completed model.
+    moving();
+    clearTimeout(settleTimer);
+    if (!(app.fordOn || dl.on || questTilingOn || render.honeycomb || insideView.isActive() || drawing.active)) {
+        requestCompute({ quiet:true, preview:true });
+    } else {
+        previewing = true;
+        editStatus();
+        setBanner('pending', 'Updating the basepoint…', {persist:true});
+    }
+    settleTimer = setTimeout(() => requestCompute({force:true}), 210);
 }
 
 // ---------------- permalinks ----------------
@@ -1016,7 +1154,7 @@ function defaultCameraPose() {
 }
 
 function currentState() {
-    const inputs = getInputState();
+    const inputs = appliedInputs || getInputState();
     const palKey = getCurrentPalette();
     const palette = palKey === 'studio' ? getPaletteColors('studio') : (palKey !== 'hiroshige' ? palKey : undefined);
     const defaultPoly = app.fordOn ? 0.45 : 1.0;
@@ -1045,14 +1183,14 @@ function currentState() {
     }
 
     const defaultSpin = !planar.on && !inside;
-    const spin = !inside && controls.autoRotate !== defaultSpin ? controls.autoRotate : undefined;
+    const spin = !inside && (drawing.active || controls.autoRotate !== defaultSpin) ? controls.autoRotate : undefined;
     const ceilVal = material.uniforms.u_ceiling.value;
     const cut = view.model === 'uhs' && (cutawayTouched || (!app.fordOn && ceilVal > 1e-3)) && ceilVal > 1e-3
         ? roundN(ceilVal, 3) : undefined;
     const redWord = reduceWord(app.cumulativeWord);
 
     return {
-        v: 1,
+        v: 1, drawing: drawing.state(),
         mats: inputs.mats,
         anti: inputs.anti && inputs.anti.some(Boolean) ? inputs.anti : undefined,
         consts: inputs.consts && inputs.consts.length ? inputs.consts : undefined,
@@ -1060,7 +1198,7 @@ function currentState() {
         depth: app.depth !== 8 ? app.depth : undefined,
         faces: app.maxFaces !== 96 ? app.maxFaces : undefined,
         full: app.fullDirichlet ? true : undefined,
-        bp: app.basepointBall.some(x => Math.abs(x) > 1e-9) ? roundArr(app.basepointBall, 4) : undefined,
+        bp: app.basepointBall.some(x => Math.abs(x) > 1e-9) ? app.basepointBall.slice() : undefined,
         cusp: app.fordOn ? app.fordCusp : undefined,
         horo: app.fordOn && !horo.on ? false : undefined,
         cut,
@@ -1069,6 +1207,7 @@ function currentState() {
         theme: view.theme !== 'dark' ? view.theme : undefined,
         palette,
         mirror: mirrorMode ? true : undefined,
+        marble: marbleMode ? true : undefined,
         tieDye: render.tieDye ? true : undefined,
         honeycomb: render.honeycomb ? true : undefined,
         hcWalls: render.honeycomb && hcW > 1e-3 ? roundN(hcW, 2) : undefined,
@@ -1109,6 +1248,7 @@ async function applyState(st, { skipInputs = false, updateHash = true } = {}) {
     if (!st || st.v !== 1 || !Array.isArray(st.mats) || !st.mats.length) return false;
     const seq = ++applySeq;
     applyingState = true;
+    if (drawing.active) drawing.set(false,false);
     try {
         if (st.panel === 'closed') document.getElementById('control-panel')?.classList.add('collapsed');
         if (insideView.isActive()) setInsideView(false);
@@ -1119,6 +1259,7 @@ async function applyState(st, { skipInputs = false, updateHash = true } = {}) {
 
         // Clear mutually exclusive shader/tiling modes first so setters don't collide.
         if (mirrorMode) setMirrorMode(false);
+        if (marbleMode) setMarbleMode(false);
         if (render.tieDye) setTieDye(false);
         if (render.honeycomb) setHoneycomb(false);
         if (questTilingOn) setQuestTiling(false);
@@ -1163,11 +1304,11 @@ async function applyState(st, { skipInputs = false, updateHash = true } = {}) {
         else setCurrentPalette(colorPalettes[st.palette] ? st.palette : 'hiroshige');
         invalidateFaceColors();
 
-        const bp = Array.isArray(st.bp) && st.bp.length === 3 ? st.bp.map(Number) : [0, 0, 0];
+        const bp = Array.isArray(st.bp) && st.bp.length === 3 && Math.hypot(...st.bp) < 1 ? st.bp.map(Number) : [0, 0, 0];
         ['bp-x', 'bp-y', 'bp-z'].forEach((id, i) => { const el = document.getElementById(id); if (el) el.value = String(bp[i]); });
         app.basepointBall = bp.slice();
         const bpR = Math.hypot(...bp);
-        app.basepoint = bpR < 1e-9
+        app.basepoint = bpR === 0
             ? Matrix2x2.identity()
             : translationTowards(new THREE.Vector3(bp[0] / bpR, bp[1] / bpR, bp[2] / bpR), 2 * Math.atanh(Math.min(bpR, 0.999)));
         const bpOut = document.getElementById('basepoint-readout');
@@ -1176,7 +1317,10 @@ async function applyState(st, { skipInputs = false, updateHash = true } = {}) {
         if (!skipInputs) applyInputState(st);
 
         const errorEl = document.getElementById('matrix-error-message');
-        app.matrices = getMatricesFromUI();
+        const parsed = getMatricesFromUI();
+        if (!parsed.length) throw new Error('Add at least one generator.');
+        app.matrices = parsed;
+        acceptInputs();
         app.exactCtx = getExactContext();
         if (errorEl) errorEl.textContent = '';
         inputError = null;
@@ -1190,7 +1334,7 @@ async function applyState(st, { skipInputs = false, updateHash = true } = {}) {
         planar.groupKey = groupKey(app.matrices);
         planar.keep3d = false;
         const force3d = st.plane === false || st.cusp !== undefined || st.inside || st.manifold || st.insideHc
-            || st.mirror || st.honeycomb || st.tiling || st.tieDye;
+            || st.mirror || st.marble || st.honeycomb || st.tiling || st.tieDye;
         setPlanar(planar.available && !force3d);
         syncPlanarControls();
 
@@ -1282,6 +1426,7 @@ async function applyState(st, { skipInputs = false, updateHash = true } = {}) {
         }
 
         if (st.mirror) setMirrorMode(true);
+        if (st.marble) setMarbleMode(true);
         if (st.tieDye) setTieDye(true);
         if (st.honeycomb) setHoneycomb(true);
         if (st.tiling) setQuestTiling(true);
@@ -1325,6 +1470,11 @@ async function applyState(st, { skipInputs = false, updateHash = true } = {}) {
         }
 
         if (st.poly !== undefined) setPolyhedronOpacity(Number(st.poly));
+        if (st.drawing) {
+            drawing.restore(st.drawing);
+            controls.autoRotate = st.spin === true;
+            updateToggleBtn(document.getElementById('auto-rotate'), controls.autoRotate);
+        }
         onSceneMoved();
         rebuildFaceLabels();
     } catch (e) {
@@ -1342,17 +1492,17 @@ async function applyState(st, { skipInputs = false, updateHash = true } = {}) {
 
 // What the tracer's poincare scene reads (demos/poincareScene.ts there): the displayed domain's
 // walls in the ball model (a plane n·q ≤ 0, or a sphere s·(|q − c| − r) ≤ 0), their face colours
-// as the raymarcher shows them (pastel in light mode) converted to linear light, a point inside
-// the domain, and the camera. Outside the ball model the camera is the ball model's default.
-// It carries the Path Trace button's Advanced options; when their look is Mirror (as it is by
-// default in Mirror mode) it also carries the mirror shader's settings, for the tracer's mirror
-// look (the walls reflecting along hyperbolic geodesics, the edges glowing).
-function pathTraceScene(options = { look: mirrorMode ? 'mirror' : 'matte' }) {
+// as the raymarcher shows them (pastel in light mode, richer in marble mode) converted to linear
+// light, a point inside the domain, and the camera. Outside the ball model the camera is the ball
+// model's default. It carries the Path Trace button's Advanced options; when their look is Mirror
+// or Glass Marble it also carries that mode's settings.
+function pathTraceScene(options = { look: mirrorMode ? 'mirror' : marbleMode ? 'marble' : 'matte' }) {
     if (delaunayShowing()) throw new Error('it draws Dirichlet and Ford domains; set Domain to Dirichlet first.');
     const D = displayedDomain();
     if (!D || !D.walls.length) throw new Error('compute a domain first.');
     const light = view.theme === 'light';
-    const lin = (c) => (light ? c.map((x) => x + (1 - x) * 0.62) : c).map(srgbToLinear);
+    const wash = options.look === 'marble' ? 0.12 : 0.62;
+    const lin = (c) => (light ? c.map((x) => x + (1 - x) * wash) : c).map(srgbToLinear);
     const xyz = (v) => [v.x, v.y, v.z];
     const walls = D.walls.map(({ geom: g }) => (g.type === 'plane'
         ? { type: 'plane', n: xyz(g.n) }
@@ -1370,12 +1520,13 @@ function pathTraceScene(options = { look: mirrorMode ? 'mirror' : 'matte' }) {
         theme: view.theme,
         options,
         ...(options.look === 'mirror' ? { mirror: { ...mirrorDefaults } } : {}),
+        ...(options.look === 'marble' ? { marble: { ...marbleDefaults } } : {}),
         provenance: `poincare ${window.APP_VERSION}, ${walls.length} faces, ${options.look}: ${updatePermalink() || location.href}`,
     };
 }
 
 function updatePermalink() {
-    if (EMBED || TUTORIAL || inputError || applyingState) return null; // the URL keeps the last valid group
+    if (EMBED || TUTORIAL || inputError || applyingState || editsPending || previewing || app.computing) return null; // the URL keeps the last valid group
     try {
         const st = currentState();
         lastWrittenHash = encodeState(st);
@@ -1448,6 +1599,7 @@ window.addEventListener('poincare:geodesic', (e) => {
 });
 
 function initUI() {
+    if (!EMBED) setupSheet();
     setUnwrapHooks({
         onSceneMoved,
         setDomainHidden(on) { render.unwrapped = on; syncDomainVisibility(); },
@@ -1477,6 +1629,7 @@ function initUI() {
 
     bindToggle('toggle-planar', () => setPlanar(!planar.on));
     bindToggle('toggle-mirror', () => setMirrorMode(!mirrorMode));
+    bindToggle('toggle-marble', () => setMarbleMode(!marbleMode));
     bindToggle('toggle-tiedye', () => setTieDye(!render.tieDye));
     bindToggle('toggle-honeycomb', () => setHoneycomb(!render.honeycomb));
     bindToggle('toggle-manifold', () => setManifold(!render.manifold));
@@ -1601,9 +1754,14 @@ function initUI() {
         return p;
     };
     bp.forEach(el => el?.addEventListener('input', () => setBasepointFromBall(readBp())));
+    bp.forEach(el => el?.addEventListener('change', () => {
+        if (settleTimer) requestCompute({force:true});
+    }));
+    document.getElementById('apply-inputs').addEventListener('click', refreshFromUI);
     document.getElementById('bp-reset')?.addEventListener('click', () => {
         bp.forEach(el => { if (el) el.value = '0'; });
         setBasepointFromBall([0, 0, 0]);
+        requestCompute({force:true});
     });
 
     // Permalink
@@ -1644,8 +1802,8 @@ function initUI() {
         traceBtn.title = 'Render this domain in Steve Trettel\'s path tracer, running on this computer (opens in a new tab)';
         const traceOptions = mountPathTraceOptions(traceBtn, {
             app: 'poincare',
-            looks: [['auto', 'As shown (Mirror in Mirror mode)'], ['matte', 'Matte'], ['metal', 'Metal'], ['glass', 'Glass'], ['mirror', 'Mirror']],
-            autoLook: () => (mirrorMode ? 'mirror' : 'matte'),
+            looks: [['auto', 'As shown (Glass Marble / Mirror when active)'], ['matte', 'Matte'], ['metal', 'Metal'], ['glass', 'Glass'], ['marble', 'Glass Marble'], ['mirror', 'Mirror']],
+            autoLook: () => (mirrorMode ? 'mirror' : marbleMode ? 'marble' : 'matte'),
             formulaHint: ' and c, the face colour (a solid checker: mix(c, vec3(1.0), mod(dot(floor(6.0*p), vec3(1.0)), 2.0)))',
         });
         wirePathTrace(traceBtn, {
@@ -1666,8 +1824,9 @@ function initUI() {
     let downPos = null;
     renderer.domElement.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
     renderer.domElement.addEventListener('click', (e) => {
-        if (app.animating || !app.scene || insideView.isActive() || delaunayShowing()) return;
+        if (app.animating || previewing || !app.scene || insideView.isActive() || delaunayShowing()) return;
         if (downPos && (e.clientX - downPos.x) ** 2 + (e.clientY - downPos.y) ** 2 > 36) return;
+        if (drawing.active && drawing.pick(e,pickAt(e).index)) return;
         if (!e.shiftKey && !planar.on) {
             const v = pickVertex(e.clientX, e.clientY);
             if (v) { selectVertex(v, () => { if (layers.showTiling) updateTiling(); }); return; }
@@ -1727,6 +1886,15 @@ function animate(time) {
         controls.update();
     }
     if (orbitRun && orbitRun.dirty) updateOrbitInstances(time);
+    const motion = app.animating || controls.autoRotate || performance.now() - lastMotion < 180;
+    const low = quality === 'adaptive' && motion;
+    if (low !== reduced) { reduced = low; applyPixelRatio(); }
+    const dynamic = motion || insideView.isActive() || TUTORIAL || EMBED || orbitRun || render.unwrapped ||
+        document.getElementById('face-info').style.display !== 'none' || document.querySelector('.cert-line.active');
+    if (dynamic) invalidate();
+    const refine = !dynamic && quality === 'adaptive' && !drawing.paper;
+    if (!dirty && (!refine || samples >= 4)) return;
+    dirty = false;
     if (planar.on) planarView.setSelection(app.scene, delaunayShowing() ? -1 : inspect.selectedFace);
     updateFaceLabels();
     if (dl.on) { delaunayView.setFrame(sceneMatrix(), view.model === 'uhs'); placeDelaunayLabels(); }
@@ -1734,7 +1902,19 @@ function animate(time) {
     if (m.uniforms.u_cameraPos) m.uniforms.u_cameraPos.value.copy(camera.position);
     material.uniforms.u_cameraPos.value.copy(camera.position);
     material.uniforms.u_time.value = time * 0.001;
-    postfx.render(scene, camera, material.uniforms.u_bgColor.value);
+    camera.updateMatrixWorld();
+    if (drawing.active) drawing.paint();
+    if (drawing.paper) return;
+    // A rotated grid of four subpixel positions, accumulated only once the
+    // camera settles. Keep the projection used by labels and picking intact.
+    const n = refine ? samples++ : 0;
+    const P = camera.projectionMatrix.elements, x = P[8], y = P[9];
+    if (refine) {
+        P[8] += [-.75,.25,.75,-.25][n] / renderer.domElement.width;
+        P[9] += [-.25,-.75,.25,.75][n] / renderer.domElement.height;
+    }
+    try { postfx.render(scene, camera, material.uniforms.u_bgColor.value, refine ? n : -1); }
+    finally { P[8] = x; P[9] = y; }
 }
 
 controls.addEventListener('start', () => {
@@ -1768,6 +1948,7 @@ function paletteChanged() {
  * uniform upload, no relayout, so a frame can be drawn and read at once.
  */
 function previewFaceColors() {
+    invalidate();
     invalidateFaceColors();
     const D = displayedDomain();
     if (!D) return;
@@ -1817,17 +1998,18 @@ window.PoincareAPI = {
     isAnimating: () => app.animating,
     isViewDirty: viewIsDirty,
     setPolyhedronOpacity,
-    setDomainVisible(v) { material.uniforms.u_faceCount.value = (v && displayedDomain()) ? displayedDomain().count : 0; },
-    setWallsOpacity,
-    setCayleyMode(mode) { layers.cayleyMode = mode; updateCayley(); },
+    setDomainVisible(v) { invalidate(); material.uniforms.u_faceCount.value = (v && displayedDomain()) ? displayedDomain().count : 0; },
+    setWallsOpacity(value) { invalidate(); setWallsOpacity(value); },
+    setCayleyMode(mode) { invalidate(); layers.cayleyMode = mode; updateCayley(); },
     setTiling(on) { setQuestTiling(!!on); },
     setLimitSet(on) {
+        invalidate();
         limitSet.setEnabled(on);
         updateToggleBtn(document.getElementById('toggle-limitset'), on);
         document.getElementById('limit-depth-row')?.classList.toggle('disabled', !on);
         if (on && app.scene) limitSet.update(app.scene, limitWallColor);
     },
-    setLimitDepth(n) { limitSet.setIterations(n); },
+    setLimitDepth(n) { invalidate(); limitSet.setIterations(n); },
     setInsideView,
     isInsideView: () => insideView.isActive(),
     setManifold, setHoneycomb, setCuspView, setViewModel,
@@ -1835,14 +2017,15 @@ window.PoincareAPI = {
     delaunay: () => delaunayResult(),
     setQuality,
     getQuality: () => quality,
-    setAntialias(on) { postfx.setEnabled(on); },
+    setAntialias(on) { invalidate(); postfx.setEnabled(on); },
     /** Draw one frame now (the loop may be paused in a hidden tab). */
     renderNow() {
         // the raymarcher reads the eye from a uniform the frame loop sets
         camera.updateMatrixWorld();
         if (mesh.material.uniforms.u_cameraPos) mesh.material.uniforms.u_cameraPos.value.copy(camera.position);
         material.uniforms.u_cameraPos.value.copy(camera.position);
-        postfx.render(scene, camera, material.uniforms.u_bgColor.value);
+        if (drawing.active) drawing.paint();
+        if (!drawing.paper) postfx.render(scene, camera, material.uniforms.u_bgColor.value);
     },
     setHoneycombWalls(v) {
         const el = document.getElementById('honeycomb-walls');
@@ -1855,11 +2038,13 @@ window.PoincareAPI = {
     setBasepoint: (p) => setBasepointFromBall(p),
     flyBy,
     setDual(mode) {
+        invalidate();
         layers.dualMode = mode;
         document.getElementById('dual-opacity-row')?.classList.toggle('disabled', mode === 'off');
         updateDual();
     },
     setMirror(on) { if (on !== mirrorMode) setMirrorMode(on); },
+    setMarble(on) { if (on !== marbleMode) setMarbleMode(on); },
     setTieDye(on) { if (on !== render.tieDye) setTieDye(on); },
     setTheme,
     getTheme: () => view.theme,

@@ -213,7 +213,7 @@ export function applyViewOffset(panelWidth) {
     document.documentElement.style.setProperty('--panel-space', `${room}px`);
 }
 
-window.addEventListener('resize', () => {
+new ResizeObserver(() => {
     renderer.setSize(container.clientWidth, container.clientHeight);
     window.dispatchEvent(new CustomEvent('poincare:layout'));
-});
+}).observe(container);

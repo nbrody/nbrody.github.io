@@ -35,27 +35,35 @@ export function getExactContext() {
 export function buildGroup(state) {
     const read = readGroup(state);
     const matrices = read.entries.map((e, g) => {
-        const [a, b, c, d] = e.map(z => new Complex(z.re, z.im));
-        const det = a.mul(d).sub(b.mul(c));
-        // Written so that NaN fails too (NaN < x is false for every x).
-        if (!(det.normSq() >= 1e-12)) {
-            const err = new Error(`g${g + 1} has determinant 0 (not invertible)`);
+        // readGroup already tested det exactly in PGL. Keep those original
+        // entries for proofs. Scale only the floating representative for SL.
+        const fail = why => {
+            const err = new Error(`g${g + 1} ${why}`);
             err.where = { gen: g };
             throw err;
-        }
-        // Normalize to determinant 1 so all downstream formulas (orbit maps,
-        // log/exp animation) can assume SL(2,C).
-        return new Matrix2x2(a, b, c, d, !!(state.anti && state.anti[g])).normalized();
+        };
+        const scale = Math.max(...e.map(z => Math.hypot(z.re, z.im)));
+        if (scale === 0 && !read.exact) fail('has determinant 0 (not invertible)');
+        if (!(scale > 0 && Number.isFinite(scale))) fail('cannot be represented at rendering precision');
+        const [a,b,c,d] = e.map(z => new Complex(z.re / scale, z.im / scale));
+        const det = a.mul(d).sub(b.mul(c));
+        const size = Math.hypot(det.re, det.im);
+        if (size === 0 && !read.exact) fail('has determinant 0 (not invertible)');
+        if (!(size > 32 * Number.EPSILON * (Math.sqrt(a.normSq()*d.normSq()) + Math.sqrt(b.normSq()*c.normSq())))
+            || size < 1e-150) fail('is too ill-conditioned for numerical geometry');
+        return new Matrix2x2(a,b,c,d, !!state.anti?.[g]).normalized();
     });
     return { matrices, exactCtx: read.exact ? { field: read.field, gens: read.gens } : null, read };
 }
 
 // ---------------- MathQuill helpers ----------------
 
+function edited() { window.dispatchEvent(new Event('poincare:edit')); }
+
 function mathField(span, initial) {
     const MQ = window.MathQuill ? window.MathQuill.getInterface(2) : null;
     if (!MQ) { span.textContent = initial; return; }
-    const mf = MQ.MathField(span, { spaceBehavesLikeTab: true, handlers: { edit: () => { } } });
+    const mf = MQ.MathField(span, { spaceBehavesLikeTab: true, handlers: { edit: () => { if (span.MathQuill) edited(); } } });
     mf.latex(String(initial ?? '').replace(/\*\*/g, '^'));
     span.MathQuill = () => mf;
 }
@@ -121,7 +129,7 @@ function constantBlock(kind) {
                <span class="constant-expr-input"></span>
                <button class="delete-constant-btn" title="Remove" aria-label="Remove constant">✖</button>
            </div>`;
-    block.querySelector('.delete-constant-btn').addEventListener('click', () => block.remove());
+    block.querySelector('.delete-constant-btn').addEventListener('click', () => { block.remove(); edited(); });
     container.appendChild(block);
     return block;
 }
@@ -274,9 +282,11 @@ export function addMatrixInput(values = ['1', '0', '0', '1'], anti = false) {
 
     matrixBlock.querySelector('.delete-matrix-btn').addEventListener('click', () => {
         matrixBlock.remove();
+        edited();
         updateMatrixLabels();
     });
 
+    matrixBlock.querySelector('.anti-checkbox').addEventListener('change', edited);
     container.appendChild(matrixBlock);
     matrixBlock.querySelectorAll('.mq-matrix-input').forEach((span, k) => mathField(span, values[k] ?? '0'));
     updateMatrixLabels();
@@ -603,6 +613,8 @@ export function setupMatrixInput(onRefresh, initialState = null) {
         const name = ['w', 'u', 'v', 'x', 'y'].find(n => !used.has(n)) || '';
         addRootInput(name, name ? `${name}^2+1` : '');
     });
+
+    for (const id of ['addMatrixBtn','addConstantBtn','addRootBtn']) document.getElementById(id)?.addEventListener('click', edited);
 
     // Refresh button
     const refreshBtn = document.getElementById('refresh-btn');

@@ -59,3 +59,25 @@ Uses the existing sibling `vendor/three` files; no dependency installation is re
 
 The non-discreteness searches stop on a wall-clock budget, so when every file runs at once on a
 busy machine two of them can run out of time; `--test-concurrency=1` runs the files one by one.
+
+## Stabilizer and display checks
+
+`stabilizer.test.mjs` covers projective rescaling, near-translations, exact
+fixed-point tests at a moved centre, conjugating generators, large cyclic
+groups, and a preview with no certificate. The local dual tests in
+`delaunay.test.mjs` also check the orbit centres before the fundamental
+pieces are reassembled.
+
+The orbit search is bounded and numerical. It sends candidate words to an
+exact projective test at the decimal ball coordinates when available. A
+capped search leaves the order unresolved. The arithmetic used is shown in
+Info. A successful candidate test alone does not prove that a bounded
+search found every symmetry.
+
+For a browser smoke test, serve the docs root. In the figure-eight preset,
+move the basepoint and check that the preview gives way to a fresh certificate
+on release. In View → Geometry enable Illustration and Duality. Select an
+edge, then a finite vertex. The dual should change from a polygon to a cell.
+An ideal vertex shows just the immediate neighbours in its infinite star.
+Check both SVG and PNG export, then reopen a copied link. At phone width
+drag the grip to each height and check that picking follows the canvas.
