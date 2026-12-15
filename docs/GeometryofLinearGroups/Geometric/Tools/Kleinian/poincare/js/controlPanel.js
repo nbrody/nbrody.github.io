@@ -96,6 +96,27 @@ export function getPaletteColors(key = currentPalette) {
     return p && p.colors ? p.colors.slice() : null;
 }
 
+/** Representative hex colors (up to `count`) for any discrete or cosine palette, for UI swatches. */
+export function getPaletteSampleColors(key = currentPalette, count = 8) {
+    const p = colorPalettes[key];
+    if (!p) return [];
+    if (p.colors && p.colors.length) return p.colors.slice(0, count);
+    const toHex = (v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0');
+    return Array.from({ length: count }, (_, i) => {
+        const t = (i + 0.5) / count;
+        if (p.mode === 1) {
+            const g = 0.32 + 0.48 * t;
+            return `#${toHex(g)}${toHex(g)}${toHex(Math.min(1, g * 1.04))}`;
+        }
+        const x = t * 2 * Math.PI * Math.max(1, (p.freq ?? 0.5) * 2.2);
+        const off = p.offset || { x: 0, y: 0, z: 0 };
+        const r = 0.5 + 0.5 * Math.cos(x + off.x);
+        const g = 0.5 + 0.5 * Math.cos(x + off.y);
+        const b = 0.5 + 0.5 * Math.cos(x + off.z);
+        return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+    });
+}
+
 /** Choose a palette by key; returns false for an unknown key. */
 export function setCurrentPalette(key) {
     if (!colorPalettes[key]) return false;
@@ -125,8 +146,17 @@ export function syncPaletteSelect() {
     if (!sel) return;
     const keys = Object.keys(colorPalettes);
     const have = [...sel.options].map((o) => o.value);
-    if (have.join() !== keys.join() || [...sel.options].some((o) => o.textContent !== colorPalettes[o.value].name)) {
+    const sigOf = (k) => `${colorPalettes[k].name}|${getPaletteSampleColors(k, 8).join(',')}`;
+    if (have.join() !== keys.join() || [...sel.options].some((o) => o.dataset.sig !== sigOf(o.value))) {
         sel.textContent = '';
+        const supportsBaseSelect = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('appearance', 'base-select');
+        if (supportsBaseSelect) {
+            const trigger = document.createElement('button');
+            trigger.type = 'button';
+            trigger.className = 'pal-select-trigger';
+            trigger.appendChild(document.createElement('selectedcontent'));
+            sel.appendChild(trigger);
+        }
         const groups = { studio: 'From the Design Studio', discrete: 'Palettes', classic: 'Classic' };
         const kind = (k) => (k === 'studio' ? 'studio' : colorPalettes[k].colors ? 'discrete' : 'classic');
         for (const g of ['studio', 'discrete', 'classic']) {
@@ -137,8 +167,22 @@ export function syncPaletteSelect() {
             for (const k of ks) {
                 const opt = document.createElement('option');
                 opt.value = k;
-                opt.textContent = colorPalettes[k].name;
+                opt.dataset.sig = sigOf(k);
                 if (colorPalettes[k].source) opt.title = colorPalettes[k].source;
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'pal-opt-name';
+                nameSpan.textContent = colorPalettes[k].name;
+                opt.appendChild(nameSpan);
+                const swatches = document.createElement('span');
+                swatches.className = 'pal-swatches';
+                swatches.setAttribute('aria-hidden', 'true');
+                for (const hex of getPaletteSampleColors(k, 8)) {
+                    const chip = document.createElement('span');
+                    chip.className = 'pal-swatch';
+                    chip.style.background = hex;
+                    swatches.appendChild(chip);
+                }
+                opt.appendChild(swatches);
                 og.appendChild(opt);
             }
             sel.appendChild(og);
@@ -494,4 +538,57 @@ export function updateIsometryButtons(matrices, onAnimateIsometry) {
     if (window.MathJax && window.MathJax.typesetPromise) {
         window.MathJax.typesetPromise([container]);
     }
+}
+
+/** A bottom sheet on narrow screens. The canvas uses the remaining space,
+ * so picking, labels and the camera all have the same coordinate system. */
+export function setupSheet() {
+    const panel = document.getElementById('control-panel');
+    const grip = document.getElementById('sheet-grip');
+    const narrow = matchMedia('(max-width:700px)');
+    let start = null, height = 0.42, moved = false;
+    function layout() {
+        const open = narrow.matches && !panel.classList.contains('collapsed');
+        // Leave room for a usable control below the open guide. Folding
+        // the guide returns the sheet to the user's last chosen height.
+        const guide = panel.querySelector('#guide-card:not([hidden])');
+        const minimum = guide ? Math.min(innerHeight*.8, guide.offsetHeight + 215) : 0;
+        const h = Math.round(Math.max(innerHeight * height, minimum));
+        panel.style.setProperty('--sheet-height', h + 'px');
+        document.documentElement.style.setProperty('--sheet-space', (open ? h : 0) + 'px');
+        grip.setAttribute('aria-label', height < .6 ? 'Expand controls' : 'Shrink controls');
+    }
+    grip.addEventListener('pointerdown', e => {
+        start = {y:e.clientY, h:height};
+        moved = false;
+        grip.setPointerCapture(e.pointerId);
+    });
+    grip.addEventListener('pointermove', e => {
+        if (!start || Math.abs(start.y-e.clientY) < 4 && !moved) return;
+        moved = true;
+        height = Math.min(.88, Math.max(.17, start.h + (start.y-e.clientY)/innerHeight));
+        layout();
+    });
+    function settle() {
+        if (!start) return;
+        start = null;
+        if (moved) height = height < .29 ? .19 : height < .63 ? .42 : .82;
+        layout();
+    }
+    grip.addEventListener('lostpointercapture', settle);
+    grip.addEventListener('click', e => {
+        if (!moved || e.detail === 0) { height = height < .6 ? .82 : .42; layout(); }
+    });
+    new MutationObserver(layout).observe(panel, {attributes:true, attributeFilter:['class']});
+    // Leaving sheet mode can animate the width from 100% to the desktop
+    // panel width. The canvas resize only observed the initial width.
+    panel.addEventListener('transitionend', e => {
+        if (e.target === panel && e.propertyName === 'width') {
+            window.dispatchEvent(new Event('poincare:layout'));
+        }
+    });
+    panel.addEventListener('guide-layout',layout);
+    narrow.addEventListener('change',layout);
+    window.addEventListener('resize',layout);
+    layout();
 }

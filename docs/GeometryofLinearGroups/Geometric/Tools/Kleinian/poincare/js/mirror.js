@@ -1,3 +1,4 @@
+import { ballDistance } from './shaders.js';
 /**
  * Mirror rendering: multi-bounce reflections that travel along
  * HYPERBOLIC GEODESICS of the Poincaré ball.
@@ -39,13 +40,7 @@ export const mirrorFragmentShader = `
     const float PLANE_EPS = 1e-6;
 
     float sdWall(vec3 p, vec4 W) {
-        if (abs(W.w) < PLANE_EPS) {
-            return dot(p, normalize(W.xyz));
-        }
-        vec3 c = W.xyz / W.w;
-        float r = 1.0 / abs(W.w);
-        float s = W.w > 0.0 ? -1.0 : 1.0;
-        return s * (length(p - c) - r);
+        ${ballDistance}
     }
 
     // Distance to domain boundary including the sphere at infinity
@@ -75,10 +70,7 @@ export const mirrorFragmentShader = `
 
     vec3 wallNormal(vec3 p, int idx) {
         vec4 W = u_faces[idx];
-        if (abs(W.w) < PLANE_EPS) return normalize(W.xyz);
-        vec3 c = W.xyz / W.w;
-        float s = W.w > 0.0 ? -1.0 : 1.0;
-        return s * normalize(p - c);
+        return normalize(W.xyz - W.w*p);
     }
 
     vec3 getNormal(vec3 p) {

@@ -145,16 +145,15 @@ export function renderStabilizer() {
     const stabInfo = document.getElementById('stabilizer-info');
     const H = app.home && app.home.stabilizer;
     if (!stabInfo || !H) return;
-    if (H.order <= 1) {
-        stabInfo.innerHTML = '<span class="stab-trivial">Basepoint stabilizer: trivial</span>';
-    } else {
-        const capNote = H.capped ? ' <strong class="stab-warning">(did not close — likely non-discrete!)</strong>' : '';
-        const note = app.fullDirichlet
-            ? `Showing the full Dirichlet domain — ${H.order} copies of a fundamental domain (symmetric view).`
-            : 'Domain = Dirichlet domain ∩ fundamental cone for the stabilizer.';
-        stabInfo.innerHTML = `Basepoint stabilizer: order <strong>${H.order}</strong>${capNote}` +
-            `<br><span class="stab-note">${note}</span>`;
-    }
+    const method = H.arithmetic === 'exact' ? 'Candidate tests and closure use exact projective arithmetic.'
+        : H.arithmetic === 'filtered' ? 'No candidates passed the numerical distance filter.'
+        : 'Numerical stabilizer test. Exact arithmetic unavailable.';
+    const result = H.capped ? `<strong class="stab-warning">search limit reached (${H.order} elements found), order unresolved</strong>`
+        : H.order === 1 ? 'trivial in this search' : `order <strong>${H.order}</strong>`;
+    const note = H.capped || H.order === 1 ? '' : app.fullDirichlet
+        ? `Showing the full Dirichlet domain — ${H.order} copies of a fundamental domain.`
+        : 'The perturbed centre cuts out a fundamental cone.';
+    stabInfo.innerHTML = `Basepoint stabilizer · ${result}<br><span class="stab-note">${method} ${note}</span>`;
     const fullBtn = document.getElementById('toggle-full-domain');
     if (fullBtn) fullBtn.disabled = H.order <= 1 && !app.fullDirichlet;
 }

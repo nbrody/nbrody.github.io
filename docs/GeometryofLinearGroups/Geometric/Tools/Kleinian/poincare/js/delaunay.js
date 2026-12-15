@@ -317,21 +317,29 @@ export function computeDelaunayDomain(home, { dim = 3, frame = null } = {}) {
     const edgePoint = (e, t) => e.p0.clone().addScaledVector(e.d, t);
 
     /** The cells hD containing the point x of D̄, by walking across the walls through it. */
-    const starOf = (x) => {
+    // Preserve the incidence graph in the original Dirichlet frame, before
+    // the fundamental pieces are moved apart and glued. Adjacent tiles
+    // contribute one geodesic joining their two orbit centres.
+    const dual = { faces: walls.map(w => ({ points:[p,w.q], links:[[0,1]] })), edges:[], vertices:[] };
+    const starOf = (x, target, idx) => {
         const out = [{ h: El.id(), y: x }];
-        const seen = new Set([pslKey(out[0].h.m)]);
+        const seen = new Map([[pslKey(out[0].h.m),0]]);
+        const links = [];
         for (let qi = 0; qi < out.length; qi++) {
             const { h, y } = out[qi];
             for (const m of wallsAt(y)) {
                 const h2 = h.mul(walls[m].g);
                 const key = pslKey(h2.m);
+                const next = seen.get(key) ?? out.length;
+                if (qi < next) links.push([qi,next]);
                 if (seen.has(key)) continue;
-                seen.add(key);
+                seen.set(key, next);
                 out.push({ h: h2, y: walls[m].gi.apply(y) });
                 if (out.length > STAR_CAP) throw new Error('too many cells meet at one point');
             }
         }
-        return out;
+        target[idx] = {points:out.map(s => s.h.apply(p)), links};
+        return target[idx].points;
     };
 
     try {
@@ -340,13 +348,18 @@ export function computeDelaunayDomain(home, { dim = 3, frame = null } = {}) {
         const bC = V.map(v => (v.ideal ? v.k.clone().normalize() : null));
         const cellSize = V.map(() => 0);
         V.forEach((v, w) => {
-            if (v.ideal) return;
-            const S = starOf(v.k);
+            if (v.ideal) {
+                // Infinite star at a cusp: show only neighbours of this tile.
+                const near = wallsAt(v.k);
+                dual.vertices[w] = { points:[p,...near.map(i => walls[i].q)], links:near.map((_,i)=>[0,i+1]), cusp:true };
+                return;
+            }
+            const S = starOf(v.k, dual.vertices, w);
             cellSize[w] = S.length;
-            bC[w] = barycentre(S.map(s => s.h.apply(p)));
+            bC[w] = barycentre(S);
         });
         // Delaunay face dual to the edge e of D (3D): the orbit points nearest e.
-        const bE = dim === 3 ? E.map(e => barycentre(starOf(edgePoint(e, 0.5 * (e.lo + e.hi))).map(s => s.h.apply(p)))) : [];
+        const bE = dim === 3 ? E.map(e => barycentre(starOf(edgePoint(e, 0.5 * (e.lo + e.hi)), dual.edges, e.id))) : [];
         // Delaunay edge [p, q_F] dual to the face F of D: its midpoint (on F).
         const bW = walls.map(w => barycentre([p, w.q]));
 
@@ -757,7 +770,7 @@ export function computeDelaunayDomain(home, { dim = 3, frame = null } = {}) {
         const corners = verts.filter(v => v.corner);
         const simplices = flags.map((f, n) => ({ pts: f.pts, ideal: f.ideal, T: T[n] }));
         return {
-            ok: true, dim, basepoint: F0.apply(p), centre, simplices, raw, sides, pairs, faces, lines, chains,
+            ok: true, dim, dual, basepoint: F0.apply(p), centre, simplices, raw, sides, pairs, faces, lines, chains,
             vertices: verts, cycles, relators, convex,
             stats: {
                 cells: cellInfo.length, cellSizes: cellInfo.map(c => c.size), cellSymmetry: cellInfo.map(c => c.symmetry),

@@ -50,8 +50,14 @@ import {
 } from './math.js';
 import { buildPolyhedron, kleinToBall, ballToKlein } from './polyhedron.js';
 
-const STABILIZER_CAP = 130;       // |H| cap (largest finite case is A5 ≅ 60 in PSL)
-const STAB_TOL = 1e-7;            // squared Euclidean dist for "fixes basepoint"
+// A resource bound, never a classification of finite groups. Cyclic and
+// dihedral point stabilizers have no uniform order bound.
+const STABILIZER_CAP = 256;
+function fixesBasepoint(oracle, word, pt) {
+    const d2 = pt.lengthSq();
+    if (!(d2 < 1e-7)) return false; // generous candidate filter only
+    return oracle?.fixes(word) ?? (d2 < 1e-16);
+}
 const CUT_TOL = 1e-10;            // Klein residual that counts as cutting the domain
 const ON_DOMAIN_TOL = 1e-8;       // Klein residual still counted as "in the domain"
 
@@ -67,7 +73,7 @@ const ORIGIN = new THREE.Vector3(0, 0, 0);
  * Returns { orbit: [{matrix, word, orbitPt, dist}], stabilizers: [{matrix, word}],
  *           words: Map(pslKey → shortest word found) }.
  */
-function searchOrbit(generators, { maxDepth, beamWidth, maxOrbit }) {
+function searchOrbit(generators, { maxDepth, beamWidth, maxOrbit, oracle }) {
     // Everything here is in the BASEPOINT FRAME: the beam starts at the
     // identity, the basepoint is the ball origin (image of (0,0,1) ∈ UHS),
     // and all elements are pure words in the user's generators. The view
@@ -120,7 +126,7 @@ function searchOrbit(generators, { maxDepth, beamWidth, maxOrbit }) {
 
         for (const entry of beam) {
             entry.back = uhsToBall(imageOfOriginUHS(entry.matrix.inv()));
-            if (entry.orbitPt.lengthSq() < STAB_TOL) {
+            if (fixesBasepoint(oracle, entry.word, entry.orbitPt)) {
                 stabilizers.push({ matrix: entry.matrix, word: entry.word });
             } else if (orbit.length < maxOrbit) {
                 orbit.push(entry);
@@ -137,28 +143,45 @@ function searchOrbit(generators, { maxDepth, beamWidth, maxOrbit }) {
 /**
  * Close the found stabilizer elements into a group (BFS over products).
  * Returns { elements: [{matrix, word}], capped: bool }.
- * elements[0] is the identity. If discrete, H is finite (≤ 60 in PSL(2,C)
- * for non-elementary stabilizers of a point: cyclic, dihedral, A4, S4, A5).
+ * elements[0] is the identity. A capped enumeration is only a lower bound.
  */
-function closeStabilizer(stabGens) {
+function closeStabilizer(stabGens, oracle) {
     const identity = { matrix: Matrix2x2.identity(), word: [] };
-    if (stabGens.length === 0) return { elements: [identity], capped: false };
-
-    const seen = new Map([[pslKey(identity.matrix), identity]]);
+    if (!stabGens.length) return { elements: [identity], capped: false };
+    const exact = oracle?.available ? oracle : null;
+    const initial = exact?.element([]);
+    const seen = new Map([[exact ? exact.key(initial) : pslKey(identity.matrix), identity]]);
+    const products = new Map([[identity, initial]]);
     const queue = [identity];
-    let head = 0;
     let capped = false;
-
-    while (head < queue.length) {
-        const cur = queue[head++];
-        for (const g of stabGens) {
-            const next = cur.matrix.mul(g.matrix).normalized();
-            const key = pslKey(next);
-            if (seen.has(key)) continue;
-            if (seen.size >= STABILIZER_CAP) { capped = true; break; }
-            const entry = { matrix: next, word: reduceWord([...cur.word, ...g.word]) };
-            seen.set(key, entry);
-            queue.push(entry);
+    // The beam often supplies every member of H. Grow a generating set
+    // incrementally, closing only the new column and the newly added rows.
+    // This avoids doing |H|² exact products to check a two-generator group.
+    const basis = [];
+    for (const g of stabGens) {
+        const seed = exact?.element(g.word);
+        const id = exact ? exact.key(seed) : pslKey(g.matrix);
+        const prior = seen.get(id);
+        if (prior) {
+            if (g.word.length < prior.word.length) prior.word = g.word.slice();
+            continue;
+        }
+        basis.push({g,seed});
+        const old = queue.length;
+        for (let h = 0; h < queue.length && !capped; h++) {
+            const cur = queue[h];
+            for (let i = h < old ? basis.length - 1 : 0; i < basis.length; i++) {
+                const step = basis[i];
+                const next = cur.matrix.mul(step.g.matrix).normalized();
+                const product = exact && products.get(cur).mul(step.seed);
+                const key = exact ? exact.key(product) : pslKey(next);
+                if (seen.has(key)) continue;
+                if (seen.size >= STABILIZER_CAP) { capped = true; break; }
+                const entry = { matrix: next, word: reduceWord([...cur.word, ...step.g.word]) };
+                seen.set(key, entry);
+                if (exact) products.set(entry, product);
+                queue.push(entry);
+            }
         }
         if (capped) break;
     }
@@ -340,7 +363,8 @@ function closeWalls(seeds, generators, ctx) {
         const el = { matrix: m, word: wd, key, pt, dist: hypDistProxy(conePoint, pt) };
         known.set(key, el);
         tried.push(el);
-        if (uhsToBall(imageOfOriginUHS(m)).lengthSq() < STAB_TOL) stab.push(el);
+        el.fixes = fixesBasepoint(ctx.oracle, wd, uhsToBall(imageOfOriginUHS(m)));
+        if (el.fixes) stab.push(el);
         return el;
     };
     const tryAdd = (el) => {
@@ -348,7 +372,7 @@ function closeWalls(seeds, generators, ctx) {
         const cov = bisectorCov(conePoint, el.pt);
         if (!cov || walls.some(w => covClose(w.cov, cov))) return false;
         if (maxViolation(poly, cov) <= CUT_TOL) return false;
-        const isStab = uhsToBall(imageOfOriginUHS(el.matrix)).lengthSq() < STAB_TOL;
+        const isStab = el.fixes;
         const wall = makeWall(cov, { matrix: el.matrix, word: el.word.slice(), kind: isStab ? 'cone' : 'face' });
         walls.push(wall);
         wallOf.set(el.key, wall);
@@ -612,10 +636,10 @@ export function computeCanonicalDomain(generators = [], viewMat = Matrix2x2.iden
 
     // Phase 1: orbit of the basepoint in the basepoint frame (pure words);
     // stabilizer elements fix the frame origin.
-    const { orbit, stabilizers, words } = searchOrbit(generators, { maxDepth, beamWidth, maxOrbit });
+    const { orbit, stabilizers, words } = searchOrbit(generators, { maxDepth, beamWidth, maxOrbit, oracle: options.oracle });
 
     // Phase 2: stabilizer closure
-    let { elements: H, capped } = closeStabilizer(stabilizers);
+    let { elements: H, capped } = closeStabilizer(stabilizers, options.oracle);
 
     // Phase 3: perturbed basepoint q0 (basepoint frame). If the stabilizer is
     // nontrivial, nudge in a fixed generic direction. All walls are bisectors
@@ -653,12 +677,12 @@ export function computeCanonicalDomain(generators = [], viewMat = Matrix2x2.iden
         ...(fullDirichlet ? [] : H.filter(h => distFromIdentityPSL(h.matrix) >= 1e-7)),
         ...extra, ...generatorSeeds, ...orbit.slice(0, SEED_WALLS)
     ];
-    const close = (extra) => closeWalls(seedsWith(extra), generators, { viewMat, q0, conePoint, maxFaces, wordCap, words });
+    const close = (extra) => closeWalls(seedsWith(extra), generators, { viewMat, q0, conePoint, maxFaces, wordCap, words, oracle: options.oracle });
     let closed = close([]);
     if (H.length <= 1 && closed.stab.length && !fullDirichlet) {
         // An element fixing the basepoint that the beam did not reach (a
         // product of walls): perturb, and close again from the walls found.
-        ({ elements: H, capped } = closeStabilizer(closed.stab.map(e => ({ matrix: e.matrix, word: e.word }))));
+        ({ elements: H, capped } = closeStabilizer(closed.stab.map(e => ({ matrix: e.matrix, word: e.word })), options.oracle));
         placeBasepoint();
         closed = close(closed.walls.map(w => ({ matrix: w.elem, word: w.word })));
     }
@@ -671,7 +695,7 @@ export function computeCanonicalDomain(generators = [], viewMat = Matrix2x2.iden
     for (const el of closed.tried) {
         if (inOrbit.has(el.key)) continue;
         const orbitPt = uhsToBall(imageOfOriginUHS(el.matrix));
-        if (orbitPt.lengthSq() < STAB_TOL) continue;
+        if (el.fixes) continue;
         orbit.push({ matrix: el.matrix, word: el.word, orbitPt, dist: hypDistProxy(ORIGIN, orbitPt) });
     }
     orbit.sort((a, b) => a.dist - b.dist);
@@ -687,7 +711,7 @@ export function computeCanonicalDomain(generators = [], viewMat = Matrix2x2.iden
         facesBuffer: _paddedBuffer, count: 0, walls,
         stabilizer: { elements: H, capped, order: H.length },
         basepoint, conePoint, q0, poly, orbit, words, notes,
-        _complete: { viewMat, vInv, wordCap, maxFaces }
+        _complete: { viewMat, vInv, wordCap, maxFaces, oracle: options.oracle }
     };
     if (!skipPairings) completeWalls(domain, { dirichlet: dirichletCheck });
     loadFacesBuffer(domain);
@@ -734,7 +758,7 @@ function completeWalls(domain, { dirichlet }) {
             const cov = covFor(matrix);
             if (!cov || walls.some(w => covClose(w.cov, cov))) continue;
             if (maxViolation(poly, cov) <= CUT_TOL) continue;
-            const isStab = uhsToBall(imageOfOriginUHS(matrix)).lengthSq() < STAB_TOL;
+            const isStab = fixesBasepoint(domain._complete.oracle, word, uhsToBall(imageOfOriginUHS(matrix)));
             walls.push(makeWall(cov, { matrix, word, kind: isStab ? 'cone' : 'face' }));
             poly = buildPolyhedron(walls);
             added++;
@@ -893,7 +917,7 @@ export function computeFordDomain(generators = [], maxFaces = 96, options = {}) 
     if (!generators.length) {
         return { ...computeCanonicalDomain([], I, maxFaces), mode: 'ford', ref: new THREE.Vector3() };
     }
-    const { orbit, stabilizers, words } = searchOrbit(generators, { maxDepth, beamWidth, maxOrbit });
+    const { orbit, stabilizers, words } = searchOrbit(generators, { maxDepth, beamWidth, maxOrbit, oracle: options.oracle });
     const elems = [];
     const seen = new Set([pslKey(I)]);
     const addElem = (m, word) => {

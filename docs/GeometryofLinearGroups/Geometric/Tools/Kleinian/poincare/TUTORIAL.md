@@ -10,6 +10,14 @@ embeds its own frozen copy, `docs/Talks/MathFest/poincareTutorial` (taken from a
 earlier poincare2 snapshot, free to diverge for talk purposes), so changes here do
 not reach the talk unless copied over.
 
+## In-app guide
+
+Open **?** in the panel header or press **?** outside a field. Start the walkthrough, expand a chapter or search for a feature. Enter opens the first search result. Each step explains the geometry and suggests an action on the current scene. **Show me** returns to the highlighted control. The guide only navigates the interface. If you want to try a different group, save a link before loading an example.
+
+Use **Back** and **Next** or the left and right arrows to step. **−** folds the instructions. **Guide** opens the chapter list. Close the walkthrough with **×** or **Esc** and choose **Resume walkthrough** to pick up where you left off. The browser remembers the last topic when local storage is available. **Math demo** opens the separate figure-eight presentation described below.
+
+The chapters, targets and search rules live in `js/guide.js`. A step can list alternative selectors separated by `|` when a result is optional. Keep a fallback in the page markup. The guide UI in `js/welcome.js` runs on the regular page only. The first visit uses the existing welcome preference.
+
 ## The idea
 
 The existing tool is a free-form explorer: matrix generators in, Dirichlet domain +

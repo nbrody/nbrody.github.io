@@ -13,6 +13,7 @@
 import { Matrix2x2, Complex, pslKey, applyMatrixToBall } from './math.js';
 import { computeCanonicalDomain, computeFordDomain, completeDirichlet } from './canonical.js';
 import { certifyDomain, transportBoundary } from './certifier.js';
+import { stabilizerOracle } from './stabilizer.js';
 import { deserializeExactContext } from './exact.js';
 import { deserializeTowerContext } from './tower.js';
 import { polyhedronVolume } from './polyhedron.js';
@@ -44,7 +45,7 @@ function serializeDomain(D) {
                 partner: w.pairing.partner, residual: w.pairing.residual
             } : null
         })),
-        stabilizer: { order: D.stabilizer.order, capped: D.stabilizer.capped },
+        stabilizer: { order: D.stabilizer.order, capped: D.stabilizer.capped, arithmetic: D.stabilizer.arithmetic, checked: D.stabilizer.checked },
         q0: v3(D.q0), conePoint: v3(D.conePoint), basepoint: v3(D.basepoint), ref: v3(D.ref),
         notes: D.notes || [], maxRadius: D.maxRadius ?? null, z0: cx(D.z0)
     };
@@ -146,7 +147,11 @@ function attachClassical(rep, exactCtx) {
 
 // ---------------- invariants ----------------
 
-function computeInvariants(D, rep, k, exactCtx) {
+// The invariant trace field only depends on the original exact group.
+// Its arithmeticity flag also depends on finite covolume. Keep one entry
+// per worker, never reuse the domain-dependent presentation or volume.
+let lastField = null;
+function computeInvariants(D, rep, k, exactCtx, data) {
     const out = { finiteVolume: !!D.poly.finiteVolume };
     try {
         out.volume = D.poly.finiteVolume ? polyhedronVolume(D.poly) : null;
@@ -180,8 +185,12 @@ function computeInvariants(D, rep, k, exactCtx) {
     } catch (e) { out.spectrum = []; }
     if (exactCtx) {
         try {
-            const tf = invariantTraceField(exactCtx, { finiteVolume: !!D.poly.finiteVolume });
-            out.traceField = tf ? JSON.parse(JSON.stringify(tf)) : null;
+            const key = JSON.stringify([data, out.finiteVolume]);
+            if (lastField?.key !== key) {
+                const tf = invariantTraceField(exactCtx, { finiteVolume: out.finiteVolume });
+                lastField = { key, value:JSON.stringify(tf || null) };
+            }
+            out.traceField = JSON.parse(lastField.value);
         } catch (e) {
             out.traceField = { note: `trace field: ${e.message}` };
         }
@@ -270,6 +279,7 @@ function fordFrame(origGens, xi) {
  * @param input {
  *   gens: [arr],        computational-frame generators (B-conjugated)
  *   origGens: [arr],    the generators as typed (for the Ford frame)
+ *   basepointBall: [x,y,z], preview: boolean, // optional geometry-only pass
  *   B: arr,             basepoint isometry (home frame → original)
  *   maxFaces, maxDepth, fullDirichlet, exact: serialized exact context | null,
  *   ford: { cusp: index } | null
@@ -279,13 +289,20 @@ export function runCompute(input) {
     const t0 = Date.now();
     const gens = input.gens.map(arrToMat);
     const interleaved = gens.flatMap(g => [g, g.inv().normalized()]);
-    const exactCtx = !input.exact ? null
-        : input.exact.kind === 'tower' ? deserializeTowerContext(input.exact) : deserializeExactContext(input.exact);
     // The Dirichlet check of a compact domain waits for the certificate: a
     // verified certificate already proves the walls complete.
+    const oracle = stabilizerOracle(input);
     const D = computeCanonicalDomain(interleaved, Matrix2x2.identity(), input.maxFaces, {
-        maxDepth: input.maxDepth, fullDirichlet: !!input.fullDirichlet, dirichletCheck: false
+        oracle, maxDepth: input.maxDepth, fullDirichlet: !!input.fullDirichlet, dirichletCheck: false
     });
+    const describe = () => {
+        D.stabilizer.arithmetic = !oracle?.available ? 'numerical' : oracle.checked ? 'exact' : 'filtered';
+        D.stabilizer.checked = oracle?.checked || 0;
+        return serializeDomain(D);
+    };
+    if (input.preview) return { preview: true, domain: describe(), timing: {domain: Date.now()-t0} };
+    const exactCtx = !input.exact ? null
+        : input.exact.kind === 'tower' ? deserializeTowerContext(input.exact) : deserializeExactContext(input.exact);
     let t1 = Date.now();
 
     let rep;
@@ -293,7 +310,7 @@ export function runCompute(input) {
         const k = D.stabilizer.order;
         const lines = [
             'Full Dirichlet domain at the basepoint.',
-            `Basepoint stabilizer order |H| = ${k}.`,
+            `Basepoint stabilizer order |H| ${D.stabilizer.capped ? "≥" : "="} ${k}.`,
             'This polyhedron is H-invariant — it is |H| copies of a fundamental',
             'domain — so the Poincaré fundamental-domain conditions do not apply.',
             'Turn off "Full Domain" to certify the canonical fundamental domain.'
@@ -316,7 +333,7 @@ export function runCompute(input) {
         if (rep.status !== 'verified' && !(rep.nondiscrete && rep.nondiscrete.exact)) attachClassical(rep, exactCtx);
     }
     const t2 = Date.now();
-    const inv = rep.status === 'full' ? { finiteVolume: false } : computeInvariants(D, rep, gens.length, exactCtx);
+    const inv = rep.status === 'full' ? { finiteVolume: false } : computeInvariants(D, rep, gens.length, exactCtx, input.exact);
     const t3 = Date.now();
 
     let ford = null;
@@ -350,7 +367,7 @@ export function runCompute(input) {
     const t4 = Date.now();
 
     return {
-        domain: serializeDomain(D),
+        domain: describe(),
         report: serializeReport(rep),
         invariants: inv,
         ford,
