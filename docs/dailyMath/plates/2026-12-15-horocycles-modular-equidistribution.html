@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Horocycles &amp; Modular Equidistribution · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+<style>.dm-tex-label{font-weight:500;text-shadow:0 0 7px var(--dm-bg),0 0 3px var(--dm-bg);}</style>
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-exact.js"></script>
+<script src="../atelier/math-complex.js"></script>
+<script src="../atelier/gl.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: SL2(Z) reduction, Ford horocycle circles & periodic geodesic ---------- */
+
+const SQRT3_2 = Math.sqrt(3) / 2;
+const AREA_F = Math.PI / 3;
+const CAP_Y = 2.0;
+const MU_CAP_THEORY = (AREA_F - 1 / CAP_Y) / AREA_F; // 1 - 3/(2*pi)
+
+function gcdInt(a, b) {
+  a = Math.abs(a);
+  b = Math.abs(b);
+  while (b !== 0) {
+    const t = a % b;
+    a = b;
+    b = t;
+  }
+  return a;
+}
+
+function inFundamentalDomain(x, y, tol = 1e-11) {
+  return y > 0 && Math.abs(x) <= 0.5 + tol && x * x + y * y >= 1 - tol;
+}
+
+function reduceSL2ZFast(x, y) {
+  if (y <= 1e-12) return [0, 1];
+  for (let i = 0; i < 64; i++) {
+    x -= Math.round(x);
+    const r2 = x * x + y * y;
+    if (r2 >= 1 - 1e-12) break;
+    x = -x / r2;
+    y = y / r2;
+  }
+  return [x, y];
+}
+
+// Returns reduced z0 in F and matrix [[a,b],[c,d]] in SL2(Z) such that z0 = (a*z + b)/(c*z + d)
+function reduceSL2ZWithMatrix(z) {
+  let x = z[0], y = z[1];
+  let a = 1, b = 0, c = 0, d = 1;
+  for (let i = 0; i < 64; i++) {
+    const k = Math.round(x);
+    if (k !== 0) {
+      x -= k;
+      a -= k * c;
+      b -= k * d;
+    }
+    const r2 = x * x + y * y;
+    if (r2 >= 1 - 1e-12) break;
+    x = -x / r2;
+    y = y / r2;
+    const na = -c, nb = -d, nc = a, nd = b;
+    a = na; b = nb; c = nc; d = nd;
+  }
+  return { z: [x, y], m: [a, b, c, d] };
+}
+
+function applySL2Z(m, z) {
+  const [a, b, c, d] = m;
+  return DM.cx.div([a * z[0] + b, a * z[1]], [c * z[0] + d, c * z[1]]);
+}
+
+// Exact circles C_{c,d}(eps): (x + d/c)^2 + (y - R_c)^2 = R_c^2 with R_c = 1/(2*c^2*eps)
+// that intersect the visible region of F: [-0.5, 0.5] x [sqrt(3)/2, yMax].
+function horocycleCirclesInKeyhole(eps, yMax) {
+  const out = [];
+  if (eps <= 1e-4) return out;
+  const cMax = Math.floor(Math.sqrt(2 / (SQRT3_2 * eps)));
+  const yLo = SQRT3_2;
+  for (let c = 1; c <= cMax; c++) {
+    const R = 1 / (2 * c * c * eps);
+    const yHi = Math.min(2 * R, yMax);
+    if (yHi < yLo - 1e-9) continue;
+    const hLo = Math.sqrt(Math.max(0, yLo * (2 * R - yLo)));
+    const hHi = Math.sqrt(Math.max(0, yHi * (2 * R - yHi)));
+    const hMin = Math.min(hLo, hHi);
+    const hMax = (R >= yLo && R <= yHi) ? R : Math.max(hLo, hHi);
+    const dMax = Math.floor(c * (hMax + 0.5)) + 1;
+    for (let d = -dMax; d <= dMax; d++) {
+      if (gcdInt(c, d) !== 1) continue;
+      const x0 = -d / c;
+      const ax = Math.abs(x0);
+      if (hMax >= ax - 0.5 - 1e-9 && hMin <= ax + 0.5 + 1e-9) {
+        out.push({ cx: x0, cy: R, r: R, c, d });
+      }
+    }
+  }
+  return out;
+}
+
+// Closed periodic geodesic of M = [[2, 1], [1, 1]] inside F:
+// Two circular arcs (x + 1/2)^2 + y^2 = 5/4 (x in [-1/2, 0]) and (x - 1/2)^2 + y^2 = 5/4 (x in [0, 1/2]).
+function closedGeodesicPoint(u) {
+  const s = ((u % 1) + 1) % 1;
+  const r = Math.sqrt(1.25);
+  const aLeft0 = Math.PI / 2;
+  const aLeft1 = Math.acos(0.5 / r); // at x = 0, y = 1
+  if (s < 0.5) {
+    const t = s * 2;
+    const ang = aLeft0 - t * (aLeft0 - aLeft1);
+    return [-0.5 + r * Math.cos(ang), r * Math.sin(ang)];
+  }
+  const t = (s - 0.5) * 2;
+  const aRight0 = Math.PI - aLeft1; // at x = 0, y = 1
+  const aRight1 = Math.PI / 2;       // at x = 0.5, y = sqrt(5)/2
+  const ang = aRight0 - t * (aRight0 - aRight1);
+  return [0.5 + r * Math.cos(ang), r * Math.sin(ang)];
+}
+
+// Exact hyperbolic area integral of F up to y = Y
+function areaFUpTo(Y) {
+  if (Y <= SQRT3_2) return 0;
+  if (Y >= 1) return AREA_F - 1 / Y;
+  const s = Math.sqrt(1 - Y * Y);
+  return 2 * (Math.PI / 6 - Math.asin(s) - (0.5 - s) / Y);
+}
+
+/* ---------- empirical equidistribution histogram for WebGL2 texture ---------- */
+
+const HIST_NX = 36;
+const HIST_NY = 54;
+const HIST_X0 = -0.5;
+const HIST_X1 = 0.5;
+const HIST_Y0 = 0.85;
+const HIST_Y1 = 2.28;
+
+const cellArea = new Float32Array(HIST_NX * HIST_NY);
+(function precomputeCellAreas() {
+  const dx = (HIST_X1 - HIST_X0) / HIST_NX;
+  const dy = (HIST_Y1 - HIST_Y0) / HIST_NY;
+  const sub = 4;
+  const subArea = (dx / sub) * (dy / sub);
+  for (let j = 0; j < HIST_NY; j++) {
+    for (let i = 0; i < HIST_NX; i++) {
+      let sum = 0;
+      for (let sy = 0; sy < sub; sy++) {
+        const y = HIST_Y0 + (j + (sy + 0.5) / sub) * dy;
+        for (let sx = 0; sx < sub; sx++) {
+          const x = HIST_X0 + (i + (sx + 0.5) / sub) * dx;
+          if (x * x + y * y >= 1 && Math.abs(x) <= 0.5) {
+            sum += subArea / (y * y);
+          }
+        }
+      }
+      cellArea[j * HIST_NX + i] = sum;
+    }
+  }
+})();
+
+function computeEquidistributionStats(eps, sampleN = 18000) {
+  const raw = new Float32Array(HIST_NX * HIST_NY);
+  const dx = (HIST_X1 - HIST_X0) / HIST_NX;
+  const dy = (HIST_Y1 - HIST_Y0) / HIST_NY;
+  let inCap = 0;
+
+  for (let k = 0; k < sampleN; k++) {
+    const x = -0.5 + (k + 0.5) / sampleN;
+    const [x0, y0] = reduceSL2ZFast(x, eps);
+    if (y0 <= CAP_Y) inCap++;
+    if (y0 >= HIST_Y0 && y0 < HIST_Y1) {
+      const ix = Math.min(HIST_NX - 1, Math.max(0, Math.floor((x0 - HIST_X0) / dx)));
+      const iy = Math.min(HIST_NY - 1, Math.max(0, Math.floor((y0 - HIST_Y0) / dy)));
+      raw[iy * HIST_NX + ix] += 1;
+    }
+  }
+
+  // Normalized hyperbolic density rho = (raw / sampleN) / (cellArea / AREA_F)
+  let rho = new Float32Array(HIST_NX * HIST_NY);
+  for (let idx = 0; idx < rho.length; idx++) {
+    const ca = cellArea[idx];
+    if (ca > 1e-6) {
+      rho[idx] = (raw[idx] / sampleN) / (ca / AREA_F);
+    }
+  }
+
+  // Two-pass spatial smoothing inside valid F cells so discrete arcs blend into empirical measure
+  for (let pass = 0; pass < 2; pass++) {
+    const next = new Float32Array(HIST_NX * HIST_NY);
+    for (let j = 0; j < HIST_NY; j++) {
+      for (let i = 0; i < HIST_NX; i++) {
+        const idx = j * HIST_NX + i;
+        if (cellArea[idx] <= 1e-6) continue;
+        let acc = 0, wSum = 0;
+        for (let dj = -1; dj <= 1; dj++) {
+          const jj = j + dj;
+          if (jj < 0 || jj >= HIST_NY) continue;
+          for (let di = -1; di <= 1; di++) {
+            const ii = i + di;
+            if (ii < 0 || ii >= HIST_NX) continue;
+            const nIdx = jj * HIST_NX + ii;
+            if (cellArea[nIdx] <= 1e-6) continue;
+            const w = (di === 0 && dj === 0) ? 4 : (di === 0 || dj === 0) ? 2 : 1;
+            acc += w * rho[nIdx];
+            wSum += w;
+          }
+        }
+        next[idx] = wSum > 0 ? acc / wSum : rho[idx];
+      }
+    }
+    rho = next;
+  }
+
+  const rgba = new Uint8Array(HIST_NX * HIST_NY * 4);
+  for (let idx = 0; idx < rho.length; idx++) {
+    const val = Math.max(0, Math.min(1, rho[idx] / 2.0)); // 0.5 => exact uniform rho=1
+    const base = idx * 4;
+    rgba[base] = Math.round(val * 255);
+    rgba[base + 1] = cellArea[idx] > 1e-6 ? 255 : 0;
+    rgba[base + 2] = 0;
+    rgba[base + 3] = 255;
+  }
+
+  return {
+    muCap: inCap / sampleN,
+    rgba,
+  };
+}
+
+/* ---------- WebGL2 shader ---------- */
+
+const FRAG = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+
+uniform vec4 u_uhp;       // xmin, xmax, ymin, ymax
+uniform float u_tiling;
+uniform float u_density;
+uniform sampler2D u_histTex;
+//#DM_PALETTE
+
+void main() {
+  vec2 z = vec2(mix(u_uhp.x, u_uhp.y, v_uv.x), mix(u_uhp.z, u_uhp.w, v_uv.y));
+  vec3 bg = dm_bg();
+  vec3 bgAlt = dm_bg_alt();
+  vec3 ink = dm_ink();
+
+  if (z.y <= 0.001) {
+    fragColor = vec4(bg, 1.0);
+    return;
+  }
+
+  bool inF = (abs(z.x) <= 0.5 && dot(z, z) >= 1.0);
+
+  // Reduce z into F via SL2(Z) to render modular tiles cleanly
+  vec2 z0 = z;
+  int steps = 0;
+  for (int i = 0; i < 28; i++) {
+    float kx = floor(z0.x + 0.5);
+    if (abs(kx) > 0.5) {
+      z0.x -= kx;
+      steps++;
+    }
+    float r2 = dot(z0, z0);
+    if (r2 >= 1.0) break;
+    z0 = vec2(-z0.x, z0.y) / max(r2, 1e-9);
+    steps++;
+  }
+
+  float edgeX = abs(abs(z0.x) - 0.5);
+  float edgeC = abs(length(z0) - 1.0);
+  float edge = min(edgeX, edgeC);
+  float fw = max(fwidth(z0.x) + fwidth(z0.y), 0.003);
+  float lineMask = 1.0 - smoothstep(0.0, fw * 1.35, edge);
+
+  vec3 col = bg;
+  if (u_tiling > 0.5) {
+    float parity = mod(float(steps), 2.0);
+    float cuspFade = clamp(1.0 / (0.65 + 0.55 * z0.y), 0.0, 1.0);
+    vec3 tileA = mix(bg, bgAlt, mix(0.32, 0.52, u_dark));
+    vec3 tileB = mix(bg, dm_cobalt(), mix(0.04, 0.09, u_dark));
+    col = mix(tileA, tileB, parity * 0.65 * cuspFade);
+    col = mix(col, mix(ink, dm_cobalt(), 0.25), lineMask * mix(0.14, 0.24, u_dark));
+  }
+
+  if (inF) {
+    if (u_density > 0.5) {
+      vec2 huv = vec2(z.x + 0.5, clamp((z.y - 0.85) / (2.28 - 0.85), 0.0, 1.0));
+      float rho = texture(u_histTex, huv).r * 2.0;
+      vec3 cZero = mix(bgAlt, bg, 0.35);
+      vec3 cEq = mix(bgAlt, dm_verdigris(), mix(0.56, 0.64, u_dark));
+      vec3 cHot = mix(dm_ochre(), dm_vermilion(), 0.48);
+      vec3 dCol = rho <= 1.25
+        ? mix(cZero, cEq, smoothstep(0.0, 0.85, rho))
+        : mix(cEq, cHot, smoothstep(1.25, 2.0, rho));
+      col = mix(col, dCol, 0.90);
+    } else {
+      vec3 fTint = mix(bgAlt, dm_cobalt(), mix(0.06, 0.14, u_dark));
+      col = mix(col, fTint, mix(0.65, 0.78, u_dark));
+    }
+  }
+
+  fragColor = vec4(col, 1.0);
+}`;
+
+/* ---------- state ---------- */
+
+const UHP = { xmin: -1.55, xmax: 1.55, ymin: -0.06, ymax: 2.28 };
+const ASPECT = (UHP.xmax - UHP.xmin) / (UHP.ymax - UHP.ymin);
+
+let prog = null, quad = null, histTex = null, labels = null;
+let fieldRect = { x: 40, y: 40, w: 400, h: 300 };
+let draggingEps = false;
+let geoPhase = 0;
+let lastHistEps = -1;
+let cachedStats = null;
+
+function flowToEps(t) {
+  return Math.exp(-t);
+}
+
+function epsToFlow(eps) {
+  return -Math.log(Math.max(0.02, eps));
+}
+
+function toScreen(x, y) {
+  return [
+    fieldRect.x + ((x - UHP.xmin) / (UHP.xmax - UHP.xmin)) * fieldRect.w,
+    fieldRect.y + (1 - (y - UHP.ymin) / (UHP.ymax - UHP.ymin)) * fieldRect.h,
+  ];
+}
+
+function toWorld(px, py) {
+  return [
+    UHP.xmin + ((px - fieldRect.x) / fieldRect.w) * (UHP.xmax - UHP.xmin),
+    UHP.ymin + (1 - (py - fieldRect.y) / fieldRect.h) * (UHP.ymax - UHP.ymin),
+  ];
+}
+
+function updateHistogram(gl, eps) {
+  if (Math.abs(eps - lastHistEps) < 1e-6 && cachedStats) return cachedStats;
+  lastHistEps = eps;
+  cachedStats = computeEquidistributionStats(eps, 18000);
+  if (gl && histTex) {
+    gl.bindTexture(gl.TEXTURE_2D, histTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, HIST_NX, HIST_NY, 0, gl.RGBA, gl.UNSIGNED_BYTE, cachedStats.rgba);
+  }
+  return cachedStats;
+}
+
+function clipKeyholePath(ctx) {
+  const [xL, yTop] = toScreen(-0.5, UHP.ymax);
+  const [xR] = toScreen(0.5, UHP.ymax);
+  const [xLrho, yRho] = toScreen(-0.5, SQRT3_2);
+  const [cx0, cy0] = toScreen(0, 0);
+  const unitR = (fieldRect.w / (UHP.xmax - UHP.xmin));
+  ctx.beginPath();
+  ctx.moveTo(xL, yTop);
+  ctx.lineTo(xLrho, yRho);
+  // Canvas y-down: world angles 2pi/3 -> pi/3 become -2pi/3 -> -pi/3 (clockwise = ccw=false)
+  ctx.arc(cx0, cy0, unitR, -2 * Math.PI / 3, -Math.PI / 3, false);
+  ctx.lineTo(xR, yTop);
+  ctx.closePath();
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const gl = app.gl;
+  const ctx = app.octx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  const t = app.get('flow');
+  const eps = flowToEps(t);
+  const mode = app.get('mode') || 'curves';
+  const tiling = !!app.get('tiling');
+
+  const stats = updateHistogram(gl, eps);
+
+  if (gl && prog && quad) {
+    const bg = DM.hexToRgb(P.bg);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0, 0, Math.round(app.W * app.dpr), Math.round(app.H * app.dpr));
+    gl.clearColor(bg[0] / 255, bg[1] / 255, bg[2] / 255, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    DM.gl.viewport(gl, app, fieldRect);
+    prog.use(app);
+    prog.f4('u_uhp', UHP.xmin, UHP.xmax, UHP.ymin, UHP.ymax);
+    prog.f1('u_tiling', tiling ? 1 : 0);
+    prog.f1('u_density', mode === 'density' ? 1 : 0);
+    if (histTex) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, histTex);
+      prog.i1('u_histTex', 0);
+    }
+    quad.draw();
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  ctx.clearRect(0, 0, app.W, app.H);
+
+  const pxPerUnit = fieldRect.w / (UHP.xmax - UHP.xmin);
+
+  // Outer specimen frame
+  DM.polygon(
+    ctx,
+    [
+      [fieldRect.x, fieldRect.y],
+      [fieldRect.x + fieldRect.w, fieldRect.y],
+      [fieldRect.x + fieldRect.w, fieldRect.y + fieldRect.h],
+      [fieldRect.x, fieldRect.y + fieldRect.h],
+    ],
+    null,
+    P.hairlineStrong,
+    1
+  );
+
+  // Real axis boundary R and half-integer tick marks
+  const [rx0, ry0] = toScreen(UHP.xmin, 0);
+  const [rx1] = toScreen(UHP.xmax, 0);
+  DM.line(ctx, rx0, ry0, rx1, ry0, P.hairlineStrong, 1.3);
+  for (const tx of [-1, -0.5, 0, 0.5, 1]) {
+    const [sx, sy] = toScreen(tx, 0);
+    DM.line(ctx, sx, sy - 3, sx, sy + 3, P.muted, 1);
+  }
+
+  // Unit semicircle |z| = 1 across the lower plane when tiling is off or as primary guide
+  {
+    const [cx0, cy0] = toScreen(0, 0);
+    DM.arc(ctx, cx0, cy0, pxPerUnit, Math.PI, 2 * Math.PI, DM.rgba(P.hairlineStrong, tiling ? 0.55 : 0.8), 1.0, false);
+  }
+
+  // Clip inside keyhole F for folded horocycle, y=2 gauge, and closed geodesic
+  ctx.save();
+  clipKeyholePath(ctx);
+  ctx.clip();
+
+  // Subtle y = 2 test-region contour inside F (splits F into 52.25% body / 47.75% cusp)
+  {
+    const [cxL, cy2] = toScreen(-0.5, CAP_Y);
+    const [cxR] = toScreen(0.5, CAP_Y);
+    DM.dashed(
+      ctx,
+      cxL, cy2, cxR, cy2,
+      DM.rgba(P.ink, mode === 'density' ? 0.55 : 0.25),
+      mode === 'density' ? 1.2 : 0.85,
+      [4, 4]
+    );
+  }
+
+  // Folded horocycle arcs inside F
+  const circles = horocycleCirclesInKeyhole(eps, UHP.ymax);
+  const arcAlpha = mode === 'density'
+    ? (isDark ? 0.30 : 0.25)
+    : eps < 0.08 ? (isDark ? 0.84 : 0.78) : (isDark ? 0.94 : 0.9);
+  const arcWidth = eps < 0.08 ? 1.25 : 1.75;
+  const arcColor = DM.rgba(P.verdigris, arcAlpha);
+
+  ctx.save();
+  ctx.strokeStyle = arcColor;
+  ctx.lineWidth = arcWidth;
+  if (isDark && mode !== 'density' && eps > 0.08) {
+    ctx.shadowColor = DM.rgba(P.verdigris, 0.45);
+    ctx.shadowBlur = 5;
+  }
+  for (const circ of circles) {
+    const [scx, scy] = toScreen(circ.cx, circ.cy);
+    const sr = circ.r * pxPerUnit;
+    if (sr < 0.5) continue;
+    ctx.beginPath();
+    ctx.arc(scx, scy, sr, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (eps >= SQRT3_2 && eps <= UHP.ymax) {
+    const [hx0, hy0] = toScreen(-0.5, eps);
+    const [hx1] = toScreen(0.5, eps);
+    ctx.beginPath();
+    ctx.moveTo(hx0, hy0);
+    ctx.lineTo(hx1, hy0);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Closed periodic geodesic of [[2,1],[1,1]] in 'vs Geodesic' mode
+  if (mode === 'geodesic') {
+    const rGeo = Math.sqrt(1.25) * pxPerUnit;
+    const [gLx, gLy] = toScreen(-0.5, 0);
+    const [gRx, gRy] = toScreen(0.5, 0);
+    const a1 = -Math.PI / 2;
+    const a2 = -Math.acos(0.5 / Math.sqrt(1.25));
+    const geoCol = P.plum;
+    ctx.save();
+    ctx.strokeStyle = geoCol;
+    ctx.lineWidth = 2.6;
+    if (isDark) {
+      ctx.shadowColor = DM.rgba(geoCol, 0.55);
+      ctx.shadowBlur = 7;
+    }
+    ctx.beginPath();
+    ctx.arc(gLx, gLy, rGeo, a1, a2, false);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(gRx, gRy, rGeo, -Math.PI - a2, a1, false);
+    ctx.stroke();
+    ctx.restore();
+
+    const gp = closedGeodesicPoint(geoPhase);
+    const [gpx, gpy] = toScreen(gp[0], gp[1]);
+    DM.dot(ctx, gpx, gpy, 4.8, P.plum, { stroke: P.surface, strokeWidth: 1.4 });
+  }
+
+  ctx.restore();
+
+  // Fundamental domain F boundary in ochre
+  {
+    const [xL, yTop] = toScreen(-0.5, UHP.ymax);
+    const [xR] = toScreen(0.5, UHP.ymax);
+    const [xLrho, yRho] = toScreen(-0.5, SQRT3_2);
+    const [cx0, cy0] = toScreen(0, 0);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(xL, yTop);
+    ctx.lineTo(xLrho, yRho);
+    ctx.arc(cx0, cy0, pxPerUnit, -2 * Math.PI / 3, -Math.PI / 3, false);
+    ctx.lineTo(xR, yTop);
+    ctx.strokeStyle = P.ochre;
+    ctx.lineWidth = 1.9;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Elliptic fixed points i and rho
+  const [six, siy] = toScreen(0, 1);
+  const [srx, sry] = toScreen(-0.5, SQRT3_2);
+  DM.dot(ctx, six, siy, 3.1, P.surface, { stroke: P.ochre, strokeWidth: 1.3 });
+  DM.dot(ctx, srx, sry, 3.1, P.surface, { stroke: P.ochre, strokeWidth: 1.3 });
+
+  // Unfolded horocycle H_eps = {x + i*eps : x in [-0.5, 0.5]} + draggable handle
+  const [hx0, hy0] = toScreen(-0.5, eps);
+  const [hx1] = toScreen(0.5, eps);
+  const [hmx, hmy] = toScreen(0, eps);
+
+  // When 0.45 <= eps < 1, show dashed S-inversion link from (0, eps) to (0, 1/eps)
+  if (eps < 0.98 && 1 / eps <= UHP.ymax - 0.05 && mode === 'curves') {
+    const [, syInv] = toScreen(0, 1 / eps);
+    DM.dashed(ctx, hmx, hmy, hmx, syInv, DM.rgba(P.vermilion, 0.55), 1.1, [3, 3]);
+    DM.dot(ctx, hmx, syInv, 3.8, P.verdigris, { stroke: P.surface, strokeWidth: 1.2 });
+  }
+
+  DM.line(ctx, hx0, hy0, hx1, hy0, P.vermilion, 2.5, {
+    glow: isDark ? 6 : 0,
+  });
+  DM.dot(ctx, hx0, hy0, 2.8, P.vermilion);
+  DM.dot(ctx, hx1, hy0, 2.8, P.vermilion);
+  DM.circle(ctx, hmx, hmy, 8.5, DM.rgba(P.vermilion, 0.45), 1.3, {
+    fill: DM.rgba(P.vermilion, isDark ? 0.22 : 0.14),
+  });
+  DM.dot(ctx, hmx, hmy, 4.2, P.vermilion, { stroke: P.surface, strokeWidth: 1.3 });
+
+  // KaTeX pinned labels
+  if (labels) {
+    const [flx, fly] = toScreen(0, 2.13);
+    const [y2x, y2y] = toScreen(0.46, CAP_Y);
+    const [rlx, rly] = toScreen(1.42, 0.09);
+    const [hlx, hly] = toScreen(0.55, Math.max(0.09, eps));
+    const items = [
+      { key: 'F', x: flx, y: fly, tex: '\\mathcal{F}', color: P.ochre, size: 14 },
+      { key: 'i', x: six + 10, y: siy + 12, tex: 'i', color: P.ink, size: 12 },
+      { key: 'rho', x: srx - 14, y: sry + 11, tex: '\\rho', color: P.ink, size: 12 },
+      { key: 'R', x: rlx, y: rly, tex: '\\mathbb{R}', color: P.ink2, size: 12.5 },
+      { key: 'H', x: hlx, y: hly, tex: 'H_\\varepsilon', color: P.vermilion, size: 13, align: 'left' },
+    ];
+    if (mode === 'density') {
+      items.push({ key: 'y2', x: y2x - 8, y: y2y - 11, tex: 'y = 2', color: P.ink2, size: 11.5, align: 'right' });
+    }
+    labels.set(items);
+  }
+
+  // Live mathematical verification
+  const lengthVal = 1 / eps;
+  const areaErr = Math.abs(areaFUpTo(1e6) - AREA_F);
+  const diffMu = Math.abs(stats.muCap - MU_CAP_THEORY);
+  const equidisNote = eps <= 0.08
+    ? DM.check(diffMu < 0.05, 'equidistributed')
+    : DM.check(areaErr < 1e-5, DM.tex('\\operatorname{Area}(\\mathcal{F}) = \\pi/3'));
+
+  app.readout(
+    `<span class="big">${DM.tex(`\\varepsilon = ${DM.fmt(eps, 3)}`)}</span>` +
+    `<span style="opacity:.45;margin:0 6px">|</span>` +
+    `${DM.tex(`L = ${DM.fmt(lengthVal, 2)}`)} &nbsp; ${equidisNote}<br>` +
+    `<small>${DM.tex(`\\hat{\\mu}_\\varepsilon(y\\le 2) = ${DM.fmt(stats.muCap * 100, 1)}\\%`)} ` +
+    `<span style="opacity:.45;margin:0 4px">→</span> ` +
+    `${DM.tex(`1 - \\tfrac{3}{2\\pi} = ${DM.fmt(MU_CAP_THEORY * 100, 1)}\\%`)}</small>`
+  );
+
+  const leg = [
+    { color: P.ochre, label: `domain ${DM.tex('\\mathcal{F}')}`, line: true },
+    { color: P.vermilion, label: `horocycle ${DM.tex('H_\\varepsilon')}`, line: true },
+    { color: P.verdigris, label: `folded ${DM.tex('\\pi(H_\\varepsilon)')}`, line: true },
+  ];
+  if (mode === 'geodesic') leg.push({ color: P.plum, label: 'closed geodesic', line: true });
+  app.legend(leg);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '028',
+  title: 'Horocycles & Modular Equidistribution',
+  hook: 'Lowering a horocycle toward the real axis folds it uniformly across the modular keyhole.',
+  date: '2026-12-15',
+  defaultTheme: 'dark',
+  hint: 'drag the horizontal horocycle up or down',
+  stage: 'webgl2',
+  overlay: true,
+  controls: [
+    { type: 'play' },
+    {
+      type: 'slider',
+      id: 'flow',
+      label: DM.tex('t'),
+      min: -0.35,
+      max: 4.20,
+      step: 0.01,
+      value: 0.90,
+      format: v => DM.fmt(v, 2),
+    },
+    {
+      type: 'segmented',
+      id: 'mode',
+      label: 'Display mode',
+      value: 'curves',
+      options: [
+        { value: 'curves', label: 'Folded' },
+        { value: 'density', label: 'Density' },
+        { value: 'geodesic', label: 'vs Geodesic' },
+      ],
+    },
+    {
+      type: 'toggle',
+      id: 'tiling',
+      label: DM.tex('\\mathrm{PSL}_2(\\mathbb{Z})'),
+      value: true,
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('A high horocycle at $\\varepsilon = 1.25$ circles the cusp inside $\\mathcal{F}$ with length $1/\\varepsilon$.'),
+      enter: a => {
+        a.pause();
+        a.set('mode', 'curves', { silent: true });
+        a.set('tiling', true, { silent: true });
+        a.set('flow', epsToFlow(1.25), { silent: true });
+      },
+    },
+    {
+      text: DM.texify('Lower $\\varepsilon$ below $1$: $S(z) = -1/z$ and $T^k$ fold dipped segments upward as circles.'),
+      enter: a => {
+        a.pause();
+        a.set('mode', 'curves', { silent: true });
+        const s = a.get('flow');
+        const target = epsToFlow(0.52);
+        a.tween(520, u => a.set('flow', DM.lerp(s, target, u), { silent: true }), { key: 'flow' });
+      },
+    },
+    {
+      text: DM.texify('At $\\varepsilon = 0.04$, the folded horocycle wraps densely across $\\mathcal{F}$ while the closed geodesic stays trapped.'),
+      enter: a => {
+        a.set('mode', 'geodesic', { silent: true });
+        const s = a.get('flow');
+        const target = epsToFlow(0.04);
+        a.tween(620, u => a.set('flow', DM.lerp(s, target, u), { silent: true }), { key: 'flow' });
+        a.play();
+      },
+    },
+    {
+      text: DM.texify('Compare against hyperbolic area $dx\\,dy/y^2$: normalized density approaches $1$ uniformly throughout the keyhole.'),
+      enter: a => {
+        a.pause();
+        a.set('mode', 'density', { silent: true });
+        a.pulse('mode');
+        const s = a.get('flow');
+        const target = epsToFlow(0.018);
+        a.tween(520, u => a.set('flow', DM.lerp(s, target, u), { silent: true }), { key: 'flow' });
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>Peter Sarnak (1981)</b> and <b>Marina Ratner (1991)</b> proved that expanding closed horocycles $H_\\varepsilon = \\{x + i\\varepsilon : x \\in [0, 1]\\}$ on $\\mathrm{PSL}_2(\\mathbb{Z})\\backslash\\mathbb{H}^2$ equidistribute as $\\varepsilon \\to 0^+$ under normalized hyperbolic area $\\frac{3}{\\pi}\\frac{dx\\,dy}{y^2}$.</p>
+    <p>While the periodic geodesic of $\\begin{pmatrix}2&1\\\\1&1\\end{pmatrix}$ stays locked on one closed loop, folding $H_\\varepsilon$ via $S(z)=-1/z$ and $T(z)=z+1$ produces circular arcs $(x+d/c)^2 + (y - \\frac{1}{2c^2\\varepsilon})^2 = (\\frac{1}{2c^2\\varepsilon})^2$ that fill $\\mathcal{F}$, with convergence tied to Riemann zeta zeros (Zagier).</p>
+    <p class="ref">Plate 028 · Daily Math Atelier · Hyperbolic Geometry &amp; Ergodic Theory.</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+    const gl = a.gl;
+    if (gl) {
+      prog = DM.gl.program(gl, FRAG);
+      quad = DM.gl.quad(gl);
+      histTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, histTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      updateHistogram(gl, flowToEps(a.get('flow')));
+    }
+  },
+  step: (dt, a) => {
+    geoPhase = (geoPhase + dt * 0.35) % 1;
+    if (!draggingEps) {
+      const next = a.get('flow') + dt * 0.24;
+      a.set('flow', next > 4.20 ? -0.25 : next, { silent: true });
+    }
+  },
+  draw,
+});
+
+app.onResize(a => {
+  fieldRect = a.fitRect(ASPECT, 16);
+});
+
+app.pointer({
+  down(p) {
+    if (!fieldRect.contains(p)) return;
+    const [, wy] = toWorld(p.x, p.y);
+    const eps = DM.clamp(wy, 0.015, 1.42);
+    draggingEps = true;
+    app.pause();
+    app.set('flow', DM.clamp(epsToFlow(eps), -0.35, 4.20), { silent: true });
+    app.cursor('ns-resize');
+  },
+  drag(p) {
+    if (!draggingEps) return;
+    const [, wy] = toWorld(p.x, p.y);
+    const eps = DM.clamp(wy, 0.015, 1.42);
+    app.set('flow', DM.clamp(epsToFlow(eps), -0.35, 4.20), { silent: true });
+  },
+  up() {
+    draggingEps = false;
+    app.cursor('');
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('Modular fundamental domain area equals pi/3 and cap y <= 2 equals pi/3 - 1/2', () => {
+  // Exact 1D Simpson quadrature of int_{-1/2}^{1/2} (1 / sqrt(1 - x^2)) dx = pi/3
+  const N = 400;
+  let sumF = 0;
+  let sumCap = 0;
+  for (let i = 0; i <= N; i++) {
+    const x = -0.5 + i / N;
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    const yBottom = Math.sqrt(1 - x * x);
+    sumF += w / yBottom;
+    sumCap += w * (1 / yBottom - 1 / CAP_Y);
+  }
+  const areaFNum = (sumF / (3 * N));
+  const areaCapNum = (sumCap / (3 * N));
+  if (Math.abs(areaFNum - Math.PI / 3) > 1e-9) return `Area(F) mismatch: ${areaFNum}`;
+  if (Math.abs(areaCapNum - (Math.PI / 3 - 0.5)) > 1e-9) return `Area(F<=2) mismatch: ${areaCapNum}`;
+  return true;
+});
+
+DM.test('SL2(Z) reduction maps H_eps into F along exact Ford-type circles C_{c,d}(eps)', () => {
+  for (const eps of [0.42, 0.14, 0.04]) {
+    for (let k = 0; k < 25; k++) {
+      const x = -0.49 + 0.98 * (k / 24);
+      const { z, m } = reduceSL2ZWithMatrix([x, eps]);
+      if (!inFundamentalDomain(z[0], z[1])) return `Outside F at eps=${eps}, x=${x}`;
+      const det = m[0] * m[3] - m[1] * m[2];
+      if (det !== 1) return `det != 1: ${det}`;
+      const invM = [m[3], -m[1], -m[2], m[0]];
+      const orig = applySL2Z(invM, z);
+      if (Math.abs(orig[1] - eps) > 1e-10) return `Im(gamma^-1 z0) = ${orig[1]} != ${eps}`;
+      if (m[2] !== 0) {
+        const c = Math.abs(-m[2]);
+        const d = -m[2] > 0 ? m[0] : -m[0];
+        const R = 1 / (2 * c * c * eps);
+        const lhs = Math.pow(z[0] + d / c, 2) + Math.pow(z[1] - R, 2);
+        if (Math.abs(lhs - R * R) > 1e-9) return `Off circle C_{${c},${d}} at eps=${eps}`;
+      }
+    }
+  }
+  return true;
+});
+
+DM.test('Expanding horocycles equidistribute toward 1 - 3/(2*pi) while geodesic stays in F', () => {
+  const stats = computeEquidistributionStats(0.025, 12000);
+  const err = Math.abs(stats.muCap - MU_CAP_THEORY);
+  if (err > 0.03) return `Equidistribution error too large at eps=0.025: ${err}`;
+
+  // Verify periodic geodesic of M = [[2,1],[1,1]] remains in F and invariant under M
+  for (let i = 0; i <= 20; i++) {
+    const p = closedGeodesicPoint(i / 20);
+    if (!inFundamentalDomain(p[0], p[1], 1e-9)) return `Geodesic left F at i=${i}`;
+    const mp = applySL2Z([2, 1, 1, 1], p);
+    const { z } = reduceSL2ZWithMatrix(mp);
+    const onGeo = Math.abs((Math.abs(z[0]) - 0.5) * (Math.abs(z[0]) - 0.5) + z[1] * z[1] - 1.25);
+    if (onGeo > 1e-9) return `M(p) off closed geodesic: ${onGeo}`;
+  }
+  return true;
+});
+</script>
+</body>
+</html>

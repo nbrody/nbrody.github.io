@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '028',
+      date: '2026-12-15',
+      file: '2026-12-15-horocycles-modular-equidistribution.html',
+      title: 'Horocycles & Modular Equidistribution',
+      hook: 'Lowering a horocycle toward the real axis folds it uniformly across the modular keyhole.',
+      topics: ['hyperbolic', 'dynamics'],
+      defaultTheme: 'dark',
+      form: 'webgl2',
+    },
+    {
       plate: '027',
       date: '2026-12-14',
       file: '2026-12-14-thurston-earthquake-teichmuller.html',

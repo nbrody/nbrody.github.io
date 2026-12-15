@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Horocycles & Modular Equidistribution
-- topics: dynamics, hyperbolic · form: webgl2 (modular fundamental domain & folded horocycles) · theme: dark · modules: `gl`, `draw`, `math-exact`, `math-complex`, `tex`
-- idea: expanding a closed horocycle $y = \varepsilon \to 0$ in $\mathbb{H}^2$ folds back into the modular fundamental domain $\mathcal{F}$ and equidistributes uniformly under hyperbolic area $\frac{dx\,dy}{y^2}$.
-- gesture: drag the horocycle height $\varepsilon$ downward toward the real axis or scrub the hyperbolic geodesic flow parameter.
-- aha: while a periodic geodesic stays trapped on one closed loop, expanding horocycles wrap densely through every corner of $\mathcal{F}$ with uniform hyperbolic density.
-- live check: modular fundamental area $\operatorname{Area}(\mathcal{F}) = \pi/3$ and horocycle arc length $L(\varepsilon) = 1/\varepsilon$ (`DM.check`).
-- tour: high horocycle $y = 1.2$ circling the cusp -> lower $y$ below $1$ to see segments fold via $S$ and $T^k$ -> reach $y = 0.05$ where the folded curve fills $\mathcal{F}$ -> compare empirical measure against $dx\,dy/y^2$.
-- math: Peter Sarnak (1981) and Marina Ratner (1991); expanding horocycles on finite-volume hyperbolic surfaces equidistribute uniformly, with Zagier linking convergence on $\mathrm{PSL}_2(\mathbb{Z})\backslash\mathbb{H}^2$ to Riemann zeta zeros.
-
 ## Fenchel–Nielsen Coordinates & Hyperbolic Pants
 - topics: hyperbolic, topology · form: panes+plot (right-angled hexagons in Poincaré disk | collar length & twist parameter) · theme: light · modules: `draw`, `plot`, `math-complex`, `tex`
 - idea: any hyperbolic pair of pants splits along three geodesic seams into two identical right-angled hexagons uniquely determined by the three boundary cuff lengths $(\ell_1, \ell_2, \ell_3)$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: odd rainbow triangle count $\nu_{\text{rainbow}} \equiv 1 \pmod 2$ and zero-displacement Brouwer simplex containment (`DM.check`).
 - tour: proper boundary coloring of a coarse triangle -> tap interior vertices to see rainbow triangles move in pairs -> follow the highlighted dual door-walk from the boundary -> switch to a continuous deformation map finding a fixed point.
 - math: Emanuel Sperner (1928) and L. E. J. Brouwer (1911); Sperner’s combinatorial parity lemma yields a constructive proof of Brouwer’s fixed-point theorem via nested rainbow simplices.
+
+## Koebe–Andreev–Thurston Circle Packings
+- topics: geometry, hyperbolic · form: panes+plot (tangent circle packing on triangulated disk | angle-sum defect convergence) · theme: light · modules: `draw`, `plot`, `math-complex`, `tex`
+- idea: any finite planar triangulation can be realized as a tangency graph of circles whose radii adjust until every interior vertex’s flower angle sum equals $2\pi$.
+- gesture: drag boundary radii or switch triangulations to watch interior circle radii relax to a discrete conformal map.
+- aha: fixing boundary radii uniquely determines every interior circle radius by discrete maximum-principle monotonicity, approximating the Riemann mapping theorem.
+- live check: zero interior angle defect $\sum \theta_i - 2\pi \approx 0$ and pairwise external tangency residual (`DM.check`).
+- tour: initial unbalanced radii with overlapping flowers -> run Thurston’s relaxation step -> deform boundary circle sizes to induce discrete quasiconformal stretch -> inspect exponential error decay.
+- math: Paul Koebe (1936), E. M. Andreev (1970), and William Thurston (1985); circle packings provide constructive discrete analogs of conformal maps and hyperbolic polyhedra.
