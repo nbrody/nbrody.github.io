@@ -5,6 +5,14 @@ import { schreierGAP } from '../js/schreierGAP.js';
 export function complete(data) {
     const p = data?.pres;
     if (!p || p.error) return false;
+    if (p.route === 'indexed') {
+        const m=data.lambda?.gens?.length, a=p.action, e=p.extension;
+        return !!m && Array.isArray(data.lambda.relators) && Array.isArray(p.inputWords)
+            && !!a?.moves?.length && a.moves.every(row=>row.length===m)
+            && Array.isArray(a.factors) && p.kernelIndex===(e?2:1)
+            && p.nGenerators===p.index*m+(e?1:0)
+            && p.nRelators===p.index*(data.lambda.relators.length+1)-1+(e?1+e.pairs.length:0);
+    }
     if (p.route === 'table') {
         const m = data.lambda?.gens?.length;
         return !!m && Array.isArray(data.lambda.relators) && Array.isArray(p.inputWords) &&

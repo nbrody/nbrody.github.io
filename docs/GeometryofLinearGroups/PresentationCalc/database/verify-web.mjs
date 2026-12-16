@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { verifyAction } from '../js/indexedSchreier.js';
 import { complete } from './archive.js';
 import { indexValue, verifiedPresentation } from './indices.js';
 
@@ -50,7 +51,7 @@ for (const suffix of ['', '-nf']) {
         assert.ok(p.file, key);
         files.add(p.file);
     }
-    let tables = 0;
+    let tables = 0, indexed = 0;
     const keys = new Set();
     for (const file of files) {
         for (const data of JSON.parse(gunzipSync(read('full/' + file)))) {
@@ -65,7 +66,15 @@ for (const suffix of ['', '-nf']) {
                 const first = preview.pres.relators;
                 if (first) assert.deepEqual(p.relators.slice(0, first.length), first);
             }
-            if (p.route === 'table') {
+            if (p.route === 'indexed') {
+                const m=data.lambda.gens.length;
+                checkWords(data.lambda.relators,m);
+                checkWords(p.inputWords,m);
+                assert.equal(p.inputWords.length,data.g.length);
+                if (p.extension) checkWords([p.extension.square,...p.extension.pairs.flat()],m);
+                verifyAction(data);
+                indexed++;
+            } else if (p.route === 'table') {
                 checkTable(data);
                 tables++;
             } else {
@@ -76,5 +85,5 @@ for (const suffix of ['', '-nf']) {
         }
     }
     assert.equal(keys.size, suffix ? counts.downloadsNF : counts.downloadsQ);
-    console.log(suffix ? 'Number fields' : 'Q', keys.size, 'downloads checked, including', tables, 'tables');
+    console.log(suffix ? 'Number fields' : 'Q', keys.size, 'downloads checked, including', tables, 'tables and', indexed, 'indexed presentations');
 }

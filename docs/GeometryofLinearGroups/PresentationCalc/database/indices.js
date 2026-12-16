@@ -20,5 +20,9 @@ export function indexValue(r, p, kind = 'group') {
 export function verifiedPresentation(r, p) {
     const t = p?.pres;
     if (!t || t.error) return false;
+    if (t.route === 'indexed') {
+        const kind = t.kernelIndex > 1 ? 'intersection' : 'group';
+        return t.index > 0 && indexValue(r, p, kind) === t.index;
+    }
     return t.tableFrom !== 'congruence' || (t.index != null && indexValue(r, p) === t.index);
 }

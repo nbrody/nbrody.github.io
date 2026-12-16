@@ -6,6 +6,7 @@
 import { geometricDetails, sixthText, linkText } from '../js/zariskiView.js';
 import { FIELDS, polyText } from '../js/fields.js';
 import { databaseCspIndex } from '../js/indexEvidence.js';
+import { standalone } from './indexedDownload.js';
 import { complete, preferred, gapFile, readArchive } from './archive.js';
 import { indexValue, verifiedPresentation } from './indices.js';
 import { exhaustiveBound } from './exhaustive.js';
@@ -904,6 +905,11 @@ function presentationRows(p, r) {
         const det = C.classes.gamma === C.classes.lambda ? 'every class of determinants' : C.classes.basis.length ? `determinants ⟨${C.classes.basis.join(', ')}⟩ mod squares (${C.classes.gamma} of ${C.classes.lambda} classes)` : `square determinants only (1 of ${C.classes.lambda} classes)`;
         rows.push(['congruence subgroup', `level N = ${C.N}: Γ ∩ PSL₂(ℤ[1/S]) is ${sh}; Γ meets ${det}. Index ${C.classes.lambda / C.classes.gamma} · ${(C.ambient / C.image).toLocaleString()} = ${C.index.toLocaleString()}, as the coset table says.`]);
     }
+    if (P?.route === 'indexed') {
+        const target = P.kernelIndex > 1 ? 'K' : 'Γ';
+        const suffix = P.kernelIndex > 1 ? ' The parity kernel K has index two in Γ. The presentation includes the lift, its square and its conjugation relations.' : '';
+        rows.push(['coset action', 'Reidemeister–Schreier on ' + P.index.toLocaleString() + ' cosets of ' + target + '.' + suffix]);
+    }
     if (P && P.nGenerators != null && (!P.gens || P.gens.length < P.nGenerators)) {
         rows.push(['presentation', `${P.nGenerators} generators and ${P.nRelators} relators${P.abelian ? ' · H₁ = ' + H1text(P.abelian) : ''}.`]);
     } else if (P && !P.error) {
@@ -921,9 +927,12 @@ function presentationRows(p, r) {
         rows.push(['presentation', 'The index bound exceeded the presentation limit.']);
     } else if (P && P.error) rows.push(['presentation', `<span class="note">${esc(P.error)}</span>`]);
     if (p.file || complete(p) || complete(p.alternate)) {
-        const note = p.alternate ? 'The download uses a new Schreier presentation of the same group. The generators and relations can differ from the preview.' : '';
+        const note = P?.route === 'indexed' ?
+            'The module computes relator(0) through relator(nRelators - 1) in Node. In GAP use pcRelator(1) through pcRelator(pcCount).' +
+            (P.nRelators > 50000 ? ' Call pcBuild() only if you have enough memory for all the relations.' : '') :
+            p.alternate ? 'The download uses a new Schreier presentation of the same group. The generators and relations can differ from the preview.' : '';
         const button = type => '<button class="quiet" data-format="' + type + '" data-key="' + esc(p.key) + '">Download ' + type + '</button>';
-        rows.push(['full presentation', button('JSON') + ' · ' + button('GAP') +
+        rows.push(['full presentation', button('JSON') + (P?.route === 'indexed' ? ' · ' + button('Module') : '') + ' · ' + button('GAP') +
             '<div class="note" role="status">' + note + '</div>']);
     } else if (P && !P.error) rows.push(['archive', 'Only a preview was saved for this group.']);
     return rows;
@@ -951,6 +960,15 @@ function detail(r) {
     if (csp) rows.push(['proved subgroup index', tex('[\\Lambda : \\Gamma] = ' + csp) +
         '. The ' + (r.sarith.status === 'cusp' ? 'cusp' : 'covering and stabilizer') +
         ' calculation proves finite index. By the congruence subgroup property over this localization of ℤ, Γ equals its joint congruence closure.']);
+    if (r.sarith?.indexMethod === 'joint closure') {
+        const s = r.sarith;
+        const target = s.kernelIndex > 1 ? 'K' : 'Γ';
+        const frame = s.frame ? ' In the basis given by columns of (' + esc(s.frame.join(', ')) + ') in row-major order, ' : '';
+        rows.push(['proved index', frame + '[Λ : ' + target + '] = ' + s.index.toLocaleString() +
+            '. The ' + (s.status === 'cusp' ? 'cusp' : 'covering and stabilizer') +
+            ' calculation gives finite index. The congruence subgroup property then identifies ' + target +
+            ' with its joint closure at modulus ' + s.modulus + ' including determinant classes.']);
+    }
     if (linkText(J?.link)) rows.push(['at 5',esc(linkText(J.link))]);
     if (r.sarith?.quaternion && r.sarith.index) {
         const S = r.sarith;
@@ -1112,11 +1130,25 @@ function render() {
     renderRows();
 }
 
+function buildGAP(data) {
+    return new Promise((resolve,reject) => {
+        const worker = new Worker(new URL('./downloadWorker.js', import.meta.url), {type:'module'});
+        worker.onmessage = ({data}) => {
+            worker.terminate();
+            if (data.error) reject(Error(data.error));
+            else resolve(data.file);
+        };
+        worker.onerror = e => { worker.terminate(); reject(Error(e.message)); };
+        worker.postMessage(data);
+    });
+}
+
 async function downloadPresentation(button) {
     const { key, format } = button.dataset;
     const p = presentations.get(key);
     const status = button.parentElement.querySelector('[role=status]');
     const text = button.textContent;
+    const original = status.textContent;
     button.disabled = true;
     button.textContent = 'Loading…';
     try {
@@ -1126,13 +1158,15 @@ async function downloadPresentation(button) {
             : { key, ...p, ...p.alternate, g: all.find(r => r.key === key)?.g };
         if (!complete(data)) throw Error('The archive is incomplete');
         const gap = format === 'GAP';
-        const body = gap ? gapFile(data) : JSON.stringify(data);
+        const moduleFile = format === 'Module';
+        const body = moduleFile ? await standalone(data) : !gap ? JSON.stringify(data) :
+            data.pres.route === 'indexed' ? await buildGAP(data) : gapFile(data);
         const link = document.createElement('a');
-        link.href = URL.createObjectURL(new Blob([body], { type: gap ? 'text/plain' : 'application/json' }));
-        link.download = 'presentation-' + key.replace(/[^a-z0-9-]+/gi, '_').slice(0, 80) + (gap ? '.g' : '.json');
+        link.href = URL.createObjectURL(body instanceof Blob ? body : new Blob([body], { type: gap || moduleFile ? 'text/plain' : 'application/json' }));
+        link.download = 'presentation-' + key.replace(/[^a-z0-9-]+/gi, '_').slice(0, 80) + (gap ? '.g' : moduleFile ? '.mjs' : '.json');
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-        status.textContent = p.alternate ? 'The download uses a new Schreier presentation of the same group.' : '';
+        status.textContent = original;
     } catch (e) {
         status.textContent = 'Download failed. ' + e.message + '. Please try again.';
     } finally {
