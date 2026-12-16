@@ -468,8 +468,14 @@ export class Place {
      * @param F      GlobalField
      * @param p      prime (BigInt or number)
      * @param index  which prime above p (in the order of F.primesAbove(p))
+     * @param opts   maxResidue defaults to the drawing limit. Searches that
+     *               visit individual vertices can pass Infinity without
+     *               enabling enumeration of the whole residue field.
      */
-    constructor(F, p, index = 0) {
+    constructor(F, p, index = 0, { maxResidue = MAX_RESIDUE_FIELD } = {}) {
+        if (maxResidue !== Infinity && (!Number.isSafeInteger(maxResidue) || maxResidue < 0)) {
+            throw new RangeError('maxResidue must be a nonnegative safe integer or Infinity');
+        }
         p = BigInt(p);
         if (p < 2n || !isProbablePrime(p)) throw new Error(`${p} is not prime`);
         this.F = F;
@@ -482,7 +488,13 @@ export class Place {
         this.e = pr.e;
         this.f = pr.f;
         const qBig = pw(p, this.f);
-        if (qBig > BigInt(MAX_RESIDUE_FIELD)) throw new Error(`the residue field F_${p}^${this.f} is too large to draw`);
+        if (maxResidue !== Infinity && qBig > BigInt(maxResidue)) {
+            throw new RangeError(`the residue field F_${p}^${this.f} is too large to draw`);
+        }
+        // q and digit indices are stored as Numbers even for arithmetic.
+        if (qBig > BigInt(Number.MAX_SAFE_INTEGER)) {
+            throw new RangeError(`the residue field F_${p}^${this.f} is too large for exact digit indices`);
+        }
         this.q = Number(qBig);
         this.pNum = Number(p);
         const O = F.O, n = F.n;
@@ -758,7 +770,12 @@ export class Place {
         if (!vt.d.length) return r ? { k, lo: vt.k, d: [r] } : { k, lo: k, d: [] };
         return { k, lo: vt.lo, d: vt.d.concat([r]) };
     }
-    children(vt) { const out = []; for (let r = 0; r < this.q; r++) out.push(this.child(vt, r)); return out; }
+    children(vt) {
+        if (this.q > MAX_RESIDUE_FIELD) throw new RangeError('residue field too large to enumerate');
+        const out = [];
+        for (let r = 0; r < this.q; r++) out.push(this.child(vt, r));
+        return out;
+    }
     neighbors(vt) { return [this.parent(vt)].concat(this.children(vt)); }
     /** The point of P¹(F_q) naming neighbour u of vt: '∞' for the parent, else the digit index. */
     linkPoint(vt, u) {
