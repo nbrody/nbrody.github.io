@@ -35,11 +35,11 @@
   <div class="box math">Γ<sub>ρ</sub> = ⟨ X, Y ⟩, &nbsp; X = (1 1; 0 1), &nbsp; Y = (1 0; ρ 1).</div>
   <p>The <b>Riley slice</b> is the set of <span class="math">ρ</span> for which <span class="math">Γ<sub>ρ</sub></span>
     is discrete and free and its regular set uniformizes a sphere with four punctures (Keen–Series). It is
-    symmetric under <span class="math">ρ ↦ −ρ</span> and <span class="math">ρ ↦ ρ̄</span>, contains every
-    <span class="math">ρ</span> with <span class="math">|ρ| ≥ 4</span>, and its complement — the white
+    symmetric under <span class="math">ρ ↦ −ρ</span> and <span class="math">ρ ↦ ρ̄</span>. Its closure contains every
+    <span class="math">ρ</span> with <span class="math">|ρ| ≥ 4</span>, and the complement of the closure — the white
     <b>lens</b> — is a bounded region around the real segment <span class="math">[−4, 4]</span>. The lens
     contains the disk <span class="math">|ρ| &lt; 1</span>, where Shimizu's lemma already rules out
-    discreteness. Its boundary is a fractal curve made of <b>cusp groups</b>.</p>
+    discreteness. Its boundary is a fractal curve with a dense set of <b>cusp groups</b>.</p>
 
   <h2>Farey polynomials</h2>
   <p>Every slope <span class="math">p/q</span> gives a word <span class="math">W<sub>p/q</sub></span> in
@@ -79,13 +79,13 @@
     <span class="math">Γ<sub>ρ</sub></span>. This is the Ford domain of <span class="math">Γ<sub>ρ</sub></span>
     taken at <i>both</i> of its cusps. Outside <span class="math">|ρ| = 4</span> it has one face; each wall
     crossed inward adds faces, and the regions shrink and multiply toward the boundary. The viewer computes
-    these domains exactly, region by region along each row. <a href="rileyRegions.html">Riley's regions</a>
+    these domains by numerical power-cell clipping, region by region along each row. <a href="rileyRegions.html">Riley's regions</a>
     explains the faces, the walls and the palettes in detail, with its own explorer.</p>
 
   <h2>The square-root plane</h2>
   <p>The <b>√ρ</b> plane shows <span class="math">z</span> with <span class="math">ρ = z²</span>: the group
     <span class="math">⟨(1 z; 0 1), (1 0; z 1)⟩</span>, which conjugating by
-    <span class="math">diag(√z, 1/√z)</span> turns into <span class="math">Γ<sub>z²</sub></span>. The picture is the
+    <span class="math">diag(1/√z, √z)</span> turns into <span class="math">Γ<sub>z²</sub></span>. The picture is the
     pullback of the slice under <span class="math">z ↦ z²</span>, a double cover with the symmetry of a square and
     cusps at <span class="math">±2</span> and <span class="math">±2i</span>. There the first walls of Riley's
     regions are honest circles: <span class="math">|z| = 2</span> and <span class="math">|z ∓ 1| = 1</span>,
@@ -96,14 +96,73 @@
     <li><b>Plane:</b> switch between ρ and √ρ.</li>
     <li><b>Selection:</b> click any point, bead, cusp or dot. The panel reports
       <span class="math">ρ</span>, <span class="math">√ρ</span> and the Farey polynomial at a cusp or bead. It also
-      gives the region (its face count and the faces of the Ford domain, drawn in the inset), or a proof that
-      the group is not discrete, and the dominant slope. <b>Open in Dirichlet tool</b> sends the group to the
+      gives the region (its face count and the faces of the Ford domain, drawn in the inset), or a numerical Shimizu candidate, and the dominant slope. <b>Open in Dirichlet tool</b> sends the group to the
       Hyperbolic Polyhedron Viewer.</li>
     <li><b>Depth:</b> the largest denominators of the rays, dots and extensions. Deeper is finer and slower.</li>
     <li><b>Ford regions:</b> show the regions, the first walls, the outermost region; compute the Ford domain at
       both cusps (Riley's picture) or at ∞ alone; color by face count with a choice of palettes.</li>
     <li><b>Drag</b> to pan, <b>scroll</b> to zoom, <b>double-click</b> to reset.</li>
   </ul>
+
+  <h2 id="lab">Research lab</h2>
+  <p><a href="index.html">Open the viewer</a> and choose <b>Explore orbits</b>. Start with
+    the 1/4 example. Its polynomial ρ⁴ − 4ρ³ + 4ρ² + 4 has two cusp roots and two roots
+    inside the unit circle. A relation is an identity in matrix entries, so every embedding
+    preserves it. All four marked groups are free. The inner two are nondiscrete since
+    0 &lt; |ρ| &lt; 1 violates Shimizu's inequality for Y. Lift to z to see the factors
+    z⁴ + 2z³ + 2 and z⁴ − 2z³ + 2.</p>
+  <p>The open conjecture asks whether every free algebraic specialization has a discrete
+    faithful conjugate. The lab uses only the proved direction, which transfers freeness
+    from such a conjugate. The polygon joining cusps controls rendering, never a freeness verdict.</p>
+  <h2>Orbits and evidence</h2>
+  <p>Enter an integer polynomial in x or comma-separated coefficients in ascending order.
+    The variable selector chooses ρ or z with ρ = z². Each distinct irreducible factor
+    has its own orbit. Select a root on the canvas or in the list. The selected orbit is gold.
+    Switching planes factors the lift or projects by squaring. When starting from a polynomial
+    in z, only its original roots are shown on returning to z.</p>
+  <p>The exact factorizer has a four-second timeout and a degree cap of 96 including lifts.
+    Roots are approximated by simultaneous iteration and refined with fixed-point Newton steps.
+    An integer Taylor bound checks that the linear term dominates all others on a small circle
+    around each ρ root (Rouché's theorem). Hard clusters can remain unresolved. Cusp matching
+    uses polynomial divisibility and a numerical comparison with the pleating ray endpoint.
+    The gallery recognizes slopes through denominator 24 and the selected Farey slope.
+    The two-cusp Ford calculation is floating point. An exact Shimizu check, when available,
+    bounds the squared lower-left entry on the isolated disk using integer ball arithmetic.</p>
+  <p>Expand each verdict for its evidence. The search enumerates alternating powers through the
+    selected total letter length, checking divisibility of the lower-left entry by the
+    minimal polynomial. If a word W involving Y fixes ∞, then WXW⁻¹ commutes with X.
+    This supplies an explicit relation. Saved rational words are independently multiplied over
+    the rationals before use. Arithmetic refers to the S-arithmetic verdict of PresentationCalc
+    for the normalized group. That report is limited to degree 32 and may remain undecided.</p>
+  <p>Archived searches lists number-field inputs without a recorded solution in the saved
+    kknf_batch, kkbeam_rerun, kkbeam_rerun_noflash and bench_kkbeam runs, excluding the
+    Julia rescue certificates. Type “degree 6” or part of a polynomial. These are historical
+    search records. An unsuccessful search proves neither freeness nor the absence of a
+    discrete conjugate.</p>
+  <h2>Ford walls</h2>
+  <p>Choose <b>Example path</b> or pick two endpoints in the ρ plane. Drag the gold marker
+    or move the slider. The graph lists observed transitions between face sets. Each node
+    records its face count in parentheses. Select an edge to jump to the transition. Gold
+    highlights changing hemispheres when visible. A word ending in E uses the cusp swap.
+    The center and radius refer to one representative modulo translations.</p>
+  <p>For a hemisphere w, its power is the squared height above a point u. A face is exposed
+    wherever that power is positive and strictly greater than its competitors. The displayed
+    max-min equation is the implicit wall condition for the sampled candidates.
+    Simple walls also have a matching explicit equation. The path uses 96 intervals,
+    adaptive bisection, a word cap of 50 and a face cap of 36. Narrow regions can be missed.
+    An incomplete computation breaks the graph rather than establishing an adjacency.</p>
+  <h2>Dynamics</h2>
+  <p>The input here is always ρ in the displayed normalization. The second generator
+    of the indicated subgroup has lower-left entry f(ρ). Conjugating by a translation
+    fixing X brings the pair back to standard form whenever this entry is nonzero.
+    If it vanishes, the indicated pair commutes. Each substitution is injective in the
+    abstract free group, so a target relation gives a source relation.</p>
+  <p>Pink rings solve f²(ρ) = ρ numerically, including fixed points. Teal samples orbits
+    that enter |ρ| &lt; 0.012 within 80 steps on a finite grid. Cyan samples inverse images
+    of boundary cusps through denominator 28 at the selected depth. These overlays are
+    exploratory. For an algebraic pullback the lab instead composes the target polynomial
+    exactly and factors the result. Copy link saves the experiment in the URL fragment.
+    Reopening it runs the calculations again.</p>
 
   <h2>Further reading</h2>
   <ul>

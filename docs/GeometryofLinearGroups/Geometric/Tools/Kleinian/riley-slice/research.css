@@ -1,0 +1,191 @@
+#control-panel [hidden] {
+  display: none !important;
+}
+#control-panel .panel-tabs {
+  gap: 2px;
+}
+#control-panel .tab-btn {
+  padding-inline: 4px;
+}
+#control-panel .tab-navigation {
+  gap: 4px;
+  padding-inline: 9px;
+}
+#tab-lab select,
+#tab-lab input[type='text'],
+#tab-lab input[type='search'] {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--field-bg);
+  color: var(--ink);
+  padding: 8px;
+  font: inherit;
+  font-size: 12px;
+}
+#tab-lab input[type='text'],
+#tab-lab input[type='search'] {
+  width: 100%;
+  font:
+    14px ui-monospace,
+    monospace;
+}
+#tab-lab input[type='range'] {
+  accent-color: var(--accent);
+  min-width: 0;
+  flex: 1;
+}
+#tab-lab,
+.lab-section,
+#polyForm {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.lab-section,
+#polyForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-row,
+.lab-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.lab-links {
+  justify-content: flex-start;
+}
+#labModes button {
+  font-size: 12px;
+}
+#tab-lab summary,
+.proofs summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+#tab-lab details > * + *,
+.proofs details[open] > * + * {
+  margin-top: 8px;
+}
+.lab-choice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid var(--hairline);
+  border-radius: 7px;
+  cursor: pointer;
+  width: 100%;
+  padding: 7px;
+  color: var(--ink);
+  text-align: left;
+  font: 12px var(--font);
+  margin: 3px 0;
+  font-variant-numeric: tabular-nums;
+}
+.lab-choice:hover,
+.lab-choice.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+.lab-choice small {
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+.lab-factor {
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 4px 0;
+}
+.lab-factor.active:before {
+  content: '● ';
+  color: #eda927;
+}
+.lab-factor:not(.active):before {
+  content: '● ';
+  color: #479bf5;
+}
+.proofs {
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.proofs details {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.proofs summary span {
+  float: right;
+  color: var(--ink-dim);
+}
+.proofs summary [data-v='yes'] {
+  color: var(--success);
+}
+.proofs summary [data-v='no'] {
+  color: #ed8057;
+}
+#mapWords,
+#wallNow {
+  font-weight: 550;
+  line-height: 1.55;
+}
+#mapWords b {
+  color: var(--accent-2);
+}
+#labStatus:empty,
+#labProofs:empty,
+#pullResult:empty {
+  display: none;
+}
+#wallGraph .lab-choice {
+  border-left: 3px solid var(--accent);
+}
+#shareFallback {
+  max-width: 100%;
+  font-size: 13px;
+}
+#canvas {
+  touch-action: none;
+}
+@media (max-width: 430px) {
+  #control-panel:not(.collapsed) {
+    width: calc(100vw - 20px);
+    right: 10px;
+  }
+  #control-panel .tab-btn {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+  #control-panel .tab-navigation {
+    gap: 2px;
+  }
+  #control-panel .collapse-btn {
+    min-width: 24px;
+    width: 24px;
+    height: 26px;
+  }
+}
+#tab-lab .hint,
+.proofs .hint {
+  color: var(--ink-dim);
+}
+.proofs:not(:empty) {
+  border-radius: 10px;
+  background: var(--w05);
+  padding: 1px 10px;
+}
+.proofs details:last-child {
+  border-bottom: 0;
+}
+#labProofs {
+  margin-block: -5px;
+}
+#tab-lab .lab-row .share-view,
+#switchCover {
+  flex: 0 0 auto;
+}

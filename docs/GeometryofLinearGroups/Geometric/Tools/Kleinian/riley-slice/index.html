@@ -399,6 +399,7 @@
     *, *::before, *::after { transition-duration: 0.01ms !important; }
   }
 </style>
+<link rel="stylesheet" href="research.css">
 </head>
 <body>
 <div id="stage">
@@ -442,6 +443,7 @@
   <div class="tab-navigation">
     <div class="panel-tabs" role="tablist" aria-label="Controls">
       <button class="tab-btn active" data-tab="group">Group</button>
+      <button class="tab-btn" data-tab="lab">Lab</button>
       <button class="tab-btn" data-tab="view">View</button>
       <button class="tab-btn" data-tab="info">Info</button>
     </div>
@@ -468,6 +470,8 @@
 
       <div class="control-group">
         <p class="group-title">Selection</p>
+        <div class="lab-links"><button class="btn" id="openLab">Explore orbits</button><button class="btn share-view">Copy link</button></div>
+        <div id="groupProofs"></div>
         <div id="selInfo" class="hint">The preview (bottom left) shows the limit set or the
           Ford polyhedron of the group under the cursor. Click a bead, cusp, or dot &mdash; or any
           point of the plane &mdash; to inspect it and pin the preview there; dots and beads load
@@ -513,6 +517,89 @@
       </div>
     </div>
 
+    <div id="tab-lab" class="tab-content">
+      <div class="lab-row"><h2 class="panel-title">Research lab</h2><button class="btn share-view">Copy link</button></div>
+      <div id="labModes" class="seg">
+        <button class="active" data-lab="orbit">Orbits</button>
+        <button data-lab="wall">Ford walls</button>
+        <button data-lab="maps">Dynamics</button>
+      </div>
+      <div id="labProofs"></div>
+      <div id="lab-orbit" class="lab-section">
+        <div class="control-group">
+          <label class="group-title" for="examples">Examples</label>
+          <select id="examples">
+            <option value="x^4-4x^3+4x^2+4">1/4 cusp · four conjugates</option>
+            <option value="x^2+4">1/2 cusp · ±2i</option>
+            <option value="x^2-4x-1">One outer conjugate · 2 ± √5</option>
+            <option value="x-4">Sanov · 4</option>
+            <option value="x-1">Modular group · 1</option>
+            <option value="9x-35">Rational · 35/9</option>
+            <option value="13x-51">Rational · 51/13</option>
+            <option value="x^3-7x+6">Three rational factors</option>
+          </select>
+          <form id="polyForm">
+            <div class="lab-row"><label for="polynomial">Integer polynomial</label>
+              <select id="variable" aria-label="Polynomial variable"><option value="rho">ρ plane</option><option value="sqrt">z plane</option></select>
+            </div>
+            <input id="polynomial" type="text" spellcheck="false" maxlength="2048" value="x^4-4x^3+4x^2+4" aria-label="Integer polynomial">
+            <p class="hint">Use x for the selected variable or enter coefficients constant first. Degree ≤ 96.</p>
+            <div class="lab-row"><button class="btn primary">Plot roots</button><button type="button" class="btn" id="clearOrbit">Clear</button>
+            <label class="hint">Search length <select id="relDepth"><option>8</option><option selected>10</option><option>12</option></select></label></div>
+          </form>
+          <div id="labStatus" class="hint" role="status"></div>
+        </div>
+        <div class="control-group" id="orbitBox" hidden>
+          <div class="lab-row"><span class="group-title">Galois orbits</span><button class="btn" id="switchCover">Lift to z</button></div>
+          <div id="orbitList"></div>
+          <div class="hint">Gold marks the selected orbit. Other factors appear in blue. Select any root to pin its preview.</div>
+        </div>
+        <details class="control-group" id="frontier">
+          <summary>Archived searches</summary>
+          <p class="hint">Unresolved in the saved KKNF and beam runs. Later searches may have settled some cases. Times are recorded CPU seconds.</p>
+          <input id="findCase" type="search" placeholder="Search by polynomial or degree" aria-label="Search archived experiments">
+          <div class="lab-row"><button class="btn" id="prevCases">Previous</button><span class="hint" id="caseCount"></span><button class="btn" id="nextCases">Next</button></div>
+          <div id="caseList"></div>
+        </details>
+      </div>
+      <div id="lab-wall" class="lab-section" hidden>
+        <div class="control-group">
+          <p class="group-title">Compare two-cusp Ford domains</p>
+          <p class="hint">Choose two points in the ρ plane. Drag the gold marker or use the slider to cross the walls. Gold hemispheres change at the nearest crossing.</p>
+          <div class="lab-row"><button class="btn" id="wallPick">Pick endpoints</button><button class="btn" id="wallDemo">Example path</button><button class="btn" id="wallOff">Stop</button></div>
+          <div class="hint" id="wallStatus" role="status"></div>
+          <input type="range" min="0" max="10000" value="5000" id="wallT" aria-label="Position along segment" disabled>
+          <div id="wallNow"></div>
+        </div>
+        <div class="control-group">
+          <p class="group-title">Sampled adjacency graph</p>
+          <div id="wallGraph" class="hint">Choose a path to compare face sets.</div>
+          <div id="wallEq" class="hint"></div>
+        </div>
+      </div>
+      <div id="lab-maps" class="lab-section" hidden>
+        <div class="control-group">
+          <label class="group-title" for="subMap">Subgroup substitution</label>
+          <select id="subMap"><option value="cubic">ρ(1 − ρ)²</option><option value="square">−ρ²</option><option value="double">2ρ</option></select>
+          <div id="mapWords"></div>
+          <label class="lab-row">Iterates <input id="mapN" type="range" min="1" max="6" value="2"><output id="mapCount">2</output></label>
+          <label class="chk"><input type="checkbox" id="mapBoundary" checked> Boundary preimages</label>
+          <label class="chk"><input type="checkbox" id="mapBasins" checked> Shade attraction to 0</label>
+          <label class="chk"><input type="checkbox" id="mapPeriodic" checked> Fixed points and 2-cycles</label>
+          <div class="lab-row"><button class="btn primary" id="mapOn">Explore map</button><button class="btn" id="mapOff">Hide map</button></div>
+          <div class="hint">Click the plane to set ρ. Gold traces its orbit. Cyan dots sample the last boundary pullback. Pink rings mark periodic points. Teal shows numerical attraction over 80 steps.</div>
+          <div id="mapTrack"></div>
+        </div>
+        <div class="control-group">
+          <p class="group-title">Pull back a relation</p>
+          <label class="hint" for="targetPoly">Target polynomial in ρ</label>
+          <input type="text" id="targetPoly" value="x-1" maxlength="2048">
+          <button class="btn" id="pullRelation">Plot iterated preimages</button>
+          <div id="pullResult" class="hint" role="status"></div>
+        </div>
+      </div>
+
+    </div>
     <!-- View: how it is drawn -->
     <div id="tab-view" class="tab-content">
       <div><h2 class="panel-title">View Options</h2></div>
@@ -667,6 +754,11 @@
           <a href="explanation.html">Full explanation</a> &middot; <a href="../../../index.html">Geometric Tools</a></p>
       </div>
       <div class="info-section">
+        <h3 class="info-title">Research lab</h3>
+        <p>Try the 1/4 cusp in Lab → Orbits, then lift to the square-root plane. Select the inner roots and expand Free or Discrete for the evidence. The polygonal boundary is a drawing aid. It never certifies a relation.</p>
+        <p>Ford walls compares two-cusp face sets along a path. Dynamics tracks subgroup substitutions in the ρ plane. Use Copy link to save an experiment. <a href="explanation.html#lab">Methods and limits</a></p>
+      </div>
+      <div class="info-section">
         <h3 class="info-title">The picture</h3>
         <p>The region the rays surround is (approximately) where
           $\Gamma_\rho = \langle X, Y \rangle$, with $X = \left(\begin{smallmatrix}1&1\\0&1\end{smallmatrix}\right)$
@@ -695,7 +787,7 @@
           $\langle X, E \rangle$, $E(z) = 1/(\rho z)$, which swaps the cusps $\infty$ and $0$ and
           conjugates $X$ to $Y$: the Ford domain of $\Gamma_\rho$ taken at <b>both</b> of its cusps
           (Riley's palette: 1 black, 3 blue, 5 green, 7 red, …).</p>
-        <p>It is computed exactly (power cells by half-plane clipping, faces closed under
+        <p>It is computed numerically (power cells by half-plane clipping, faces closed under
           products) in parallel workers, once per region: along each row the walls come from
           the Ford domain's algebraic certificate, and nearly every wall is a corner of the
           ideal boundary being covered by a third circle.</p>
@@ -756,6 +848,8 @@
   </div>
 </div>
 
+<script src="researchCore.js"></script>
+<script src="frontier.js"></script>
 <script src="fordCore.js?v=2026-11-01"></script>
 <script src="previewCore.js?v=2026-11-01"></script>
 <script src="dotCore.js?v=2026-11-02"></script>
@@ -786,7 +880,7 @@ function buildPolynomials() {
   while (stack.length) {
     const [[pl, ql], [pr, qr], pth] = stack.pop();
     const pm = pl + pr, qm = ql + qr;
-    if (qm > QCAP) continue;
+    if (qm > DOT_QMAX) continue;
     const prod = convZ(polyZ.get(pl + "/" + ql), polyZ.get(pr + "/" + qr));
     const diff = polyZ.get(Math.abs(pr - pl) + "/" + Math.abs(qr - ql));
     const n = Math.max(prod.length, diff.length);
@@ -839,6 +933,7 @@ function phiRec(pth, zr, zi) {
 function evaluator(p, q) {            // (zr, zi) -> [Phi, Phi'] for this slope
   const pth = pathZ.get(p + "/" + q);
   if (pth !== null && pth !== undefined) return (zr, zi) => phiRec(pth, zr, zi);
+  if (q !== 1) throw Error("Farey slope not initialized");
   const s = p === 0 ? -1 : 1;                   // Phi = 2 - z  /  2 + z
   return (zr, zi) => {
     PHI_OUT[0] = 2 + s * zr; PHI_OUT[1] = s * zi;
@@ -1940,7 +2035,8 @@ function drawScene(g, W, H, pixelRatio) {
 
   if (ui.showDots.checked) drawDots(g, W, H, s, pixelRatio, toX, toY);
 
-  if (sel) {                                    // selection marker
+  window.RileyLab?.paint(g, toX, toY, pixelRatio, W, H);
+  if (sel && !window.RileyLab?.wallActive()) {
     const [px, py] = plane === "sqrt" ? [sel.zx, sel.zy] : [sel.x, sel.y];
     g.strokeStyle = "#6366f1";
     g.lineWidth = 2 * pixelRatio;
@@ -2146,6 +2242,7 @@ document.getElementById("planeSeg").addEventListener("click", e => {
   for (const x of e.currentTarget.querySelectorAll("button"))
     x.classList.toggle("active", x === b);
   plane = b.dataset.plane;
+  window.RileyLab?.planeChanged();
   fitView();
   draw();
   scheduleFord(100);
@@ -2232,7 +2329,7 @@ function drawFordInsetExt(faces, el) {
   const labels = [];
   for (const f of faces) {
     const hue = hueOf(f.word), cross = !FordCore.inGamma(f.word);
-    const fill = hue === null ? "hsl(215 30% 72%)" : `hsl(${hue.toFixed(0)} 70% ${cross ? 70 : 58}%)`;
+    const fill = window.RileyLab?.changed(f.word) ? "#ffb115" : hue === null ? "hsl(215 30% 72%)" : `hsl(${hue.toFixed(0)} 70% ${cross ? 70 : 58}%)`;
     let area = 0;
     for (let i = 0; i < f.poly.length; i++) {
       const p = f.poly[i], q = f.poly[(i + 1) % f.poly.length];
@@ -2284,7 +2381,7 @@ const DOMINANT_Q = 24;
 function dominantSlope(x, y) {
   let best = null;
   for (const [p, q] of fareyFractions) {
-    if (q > DOMINANT_Q) continue;
+    if (q > DOMINANT_Q) break;
     const e = evaluator(p, q)(x, y), a = Math.hypot(e[0], e[1]);
     if (!best || a < best.a) best = { p, q, a };
   }
@@ -2308,7 +2405,7 @@ function describeSelection() {
   lines.push(`ρ = ${fmtC(sel.x, sel.y, digits)}`);
   lines.push(`√ρ = ${fmtC(sel.zx, sel.zy, digits)}`);
   lines.push(...exactLines(sel));
-  if (sel.exact && sel.exact.F) lines.push(`<div id="pcBlock" class="pc-block"></div>`);
+  if (sel.exact && sel.exact.F && sel.kind!=="origin") lines.push(`<div id="pcBlock" class="pc-block"></div>`);
   exportBtn.textContent = sel.exact && sel.exact.F && sel.exact.deg <= 32
     ? "Open exactly in Dirichlet tool" : "Open in Dirichlet tool";
   if (sel.p !== undefined && sel.q !== undefined && !(sel.kind === "origin")) {
@@ -2324,22 +2421,19 @@ function describeSelection() {
       denominator &le; ${DOMINANT_Q}, W<sub>${d.p}/${d.q}</sub> has the smallest trace here,
       |Φ<sub>${d.p}/${d.q}</sub>(ρ)| = ${d.a.toPrecision(4)}`);
   }
-  if (sel.kind === "origin" || (inRegionPoly(sel.x, sel.y) && !sel.exact)) {
-    lines.push(`<b>Ford domain</b>: inside the non-discrete / non-free region
-      &mdash; no Ford domain to speak of${["root", "heckoid"].includes(sel.kind)
-        ? " (unless the group is discrete at this exact value)" : ""}.`);
-  } else if (fordEngine === "ext") {
+  if (sel.kind === "origin" || Math.hypot(sel.x,sel.y) < 1e-7) {
+    lines.push("Ford preview suppressed at or near the degenerate parameter.");
+  } else if (fordEngine === "ext" || inRegionPoly(sel.x,sel.y)) {
     // stabTol: at an exact value a word can fix infinity (c = 0 up to rounding)
-    const fd = FordCore.fordDomain(sel.x, sel.y, { polys: true, stabTol: 1e-7 });
+    const fd = FordCore.fordDomain(sel.x, sel.y, { polys: true, stabTol: 1e-7,group:fordEngine==="ext"?"ext":"gamma" });
+    sel.witness = fd.nondiscrete;
     if (fd.nondiscrete) {
       // Shimizu: an isometric circle of radius > 1 (|c| < 1 against A = z + 1)
       const w = fd.nondiscrete.word;
       let name = FordCore.gammaName(w).replace(/A/g, "X").replace(/B/g, "Y");
       if (name.length > 60) name = name.slice(0, 60) + `… (${w.length} syllables)`;
-      lines.push(`<b>Not discrete</b>: ${FordCore.inGamma(w) ? "" : "the element "}<i>${name}</i>
-        has an isometric circle of radius ${fd.nondiscrete.r.toFixed(4)} &gt; 1, so |c| &lt; 1 against
-        X = z + 1: Shimizu's lemma fails, Γ<sub>ρ</sub> (index ≤ 2 in ⟨X, E⟩) is not discrete, and ρ is
-        outside the Riley slice.`);
+      lines.push(`<b>Numerical Shimizu witness</b>: ${FordCore.inGamma(w) ? "" : "the element "}<i>${name}</i>
+        has an isometric circle of radius ${fd.nondiscrete.r.toFixed(4)} &gt; 1, giving an estimated 0 &lt; |c| &lt; 1 against X = z + 1. Check the inequality exactly near degeneracies.`);
       selInfoEl.innerHTML = lines.join("<br>");
       renderPC(sel);
       exportBtn.disabled = false;
@@ -2354,7 +2448,7 @@ function describeSelection() {
       .map(f => FordCore.inGamma(f.word) ? xy(f.word) : `<i>${xy(f.word)}</i>`);
     lines.push(`<b>Region</b>: <span style="display:inline-block;width:10px;height:10px;
       border-radius:2px;vertical-align:-1px;background:rgb(${c})"></span>
-      ${n} face${n === 1 ? "" : "s"} of the Ford domain at both cusps${fd.complete ? "" : fd.capped
+      ${n} face${n === 1 ? "" : "s"} of the Ford domain ${fordEngine==="ext"?"at both cusps":"at ∞"}${fd.complete ? "" : fd.capped
         ? " (undecided: the faces need words past the length cap)" : " (face cap reached)"}`);
     lines.push(`<b>Faces</b>: ${names.slice(0, 10).join(", &nbsp;")}${
       names.length > 10 ? ` &nbsp;+${names.length - 10} more` : ""}
@@ -2368,7 +2462,7 @@ function describeSelection() {
     const alg = algSignature(sel.x, sel.y, Math.max(+ui.fordQ.value, 30), 16);
     const facePart = alg.sig.split("||")[0];
     if (!facePart) {
-      lines.push(`<b>Region</b>: trivial &mdash; every |Φ<sub>p/q</sub>(ρ)| ≥ 2,
+      lines.push(`<b>Region</b>: no extra pairs at the tested slope depth,
         only the Y<sup>&plusmn;1</sup> hemispheres are visible.`);
     } else {
       const desc = facePart.split("|").map(s => {
@@ -2395,6 +2489,7 @@ function describeSelection() {
 }
 
 function handleClick(clientX, clientY) {
+  if (RileyLab.hit(screenToParam(clientX,clientY))) return;
   const pr = window.devicePixelRatio || 1;
   const rect = canvas.getBoundingClientRect();
   const mx = (clientX - rect.left) * pr, my = (clientY - rect.top) * pr;
@@ -2418,7 +2513,7 @@ function handleClick(clientX, clientY) {
     if (d < bestD) { bestD = d; best = it; }
   }
   for (let k = 0; k < DOTS.n; k++) {          // the dots on screen (q <= dotQv)
-    if (DOTS.q[k] > dotQv) continue;
+    if (!ui.showDots.checked || DOTS.q[k] > dotQv) continue;
     const d = Math.hypot(DOTS.x[k] - rx, DOTS.y[k] - ry);
     if (d < bestD) {
       bestD = d;
@@ -2426,6 +2521,7 @@ function handleClick(clientX, clientY) {
     }
   }
   stopPresentationCalc();
+  RileyLab.clear();
   sel = best ? { ...best } : { kind: "point", x: rx, y: ry };
   setSqrtBranch(sel, zx, zy);
   describeSelection();
@@ -2465,6 +2561,7 @@ async function makeExact(s) {
   describeSelection();
   draw();
   if (s.exact) {
+    RileyLab.attach(s);
     pvRequest(selTarget(), true);
     startPresentationCalc(s);
   }
@@ -2499,7 +2596,7 @@ function pcState(ex, limits) {
   const exactRat = ex.deg === 1;                 // F = w + c: rho = -c, no field needed
   return {
     v: 1, anti: [false, false],
-    mats: [["1", "1", "0", "1"], ["1", "0", exactRat ? String(-ex.F[0]) : "w", "1"]],
+    mats: [["1", "1", "0", "1"], ["1", "0", exactRat ? String(-ex.F[0]) + (ex.F[1] === 1n ? "" : "/" + ex.F[1]) : "w", "1"]],
     consts: exactRat ? [] : [{ name: "w", poly: polyLatex(ex.F, "w"), near: { re: ex.x, im: ex.y } }],
     ...limits,
   };
@@ -2517,7 +2614,7 @@ function stopPresentationCalc() {
 }
 function startPresentationCalc(s) {
   stopPresentationCalc();
-  if (!s.exact || !s.exact.F || s.exact.deg > 32) return;
+  if (!s.exact || !s.exact.F || s.exact.deg > 32 || s.kind==="origin") return;
   if (location.protocol === "file:") { s.pc = { error: "needs the page served over http(s)" }; renderPC(s); return; }
   s.pc = { rows: [], done: false, t0: performance.now() };
   pcFrame = document.createElement("iframe");
@@ -2579,13 +2676,15 @@ function readPresentationCalc(s) {
 }
 let pcKey = "";
 function renderPC(s) {
+  window.RileyLab?.proofs();
   const box = document.getElementById("pcBlock");
   if (!box || !s || !s.exact) return;
   const pc = s.pc;
   let html = `<div class="pc-head">PresentationCalc`;
   if (pc && !pc.error) html += ` <span class="pc-state">${pc.done ? "" : pc.timeout ? "stopped after " + PC_SECONDS + " s" : "computing…"}</span>`;
   html += ` <a class="pc-open" href="${pcLink(s)}" target="_blank" rel="noopener" title="The full report, in a new tab">report ↗</a></div>`;
-  if (!pc) html += `<div class="pc-row"><span class="pc-text">waiting for the exact value…</span></div>`;
+  if (s.exact.deg>32) html += "<div>Report limited to degree 32.</div>";
+  else if (!pc) html += `<div class="pc-row"><span class="pc-text">waiting for the exact value…</span></div>`;
   else if (pc.error) html += `<div class="pc-row"><span class="pc-text">${pc.error}</span></div>`;
   else if (!pc.rows.length) html += `<div class="pc-row"><span class="pc-text">starting…</span></div>`;
   for (const r of (pc && pc.rows) || []) {
@@ -2704,6 +2803,7 @@ const typingIn = e => !!(e.target && e.target.closest && e.target.closest("input
       b.tabIndex = on ? 0 : -1;
       document.getElementById(`tab-${b.dataset.tab}`).classList.toggle("active", on);
     }
+    document.querySelector(".panel-content").scrollTop=0;
     if (focus) btn.focus();
   };
   tabBtns.forEach((btn, i) => {
@@ -2777,11 +2877,13 @@ applyPreset(sceneColors());
 /* pan & zoom (a press that never moves is a selection click) */
 let dragging = null;
 canvas.addEventListener("pointerdown", e => {
+  if (RileyLab.startDrag(e)) return;
   dragging = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy, moved: false };
   stage.classList.add("dragging");
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener("pointermove", e => {
+  if (RileyLab.moveDrag(e)) return;
   if (!dragging) return;
   if (Math.abs(e.clientX - dragging.x) + Math.abs(e.clientY - dragging.y) > 4)
     dragging.moved = true;
@@ -2793,6 +2895,7 @@ canvas.addEventListener("pointermove", e => {
   draw();
 });
 canvas.addEventListener("pointerup", e => {
+  if (RileyLab.endDrag(e)) return;
   const wasClick = dragging && !dragging.moved;
   const panned = dragging && dragging.moved;
   dragging = null;
@@ -2981,7 +3084,8 @@ function polyLatex(F, v = "w") {
 }
 function closedForm(F, x, y) {                  // degree 1 or 2 only
   const neg = v => v.toString().replace("-", "−");
-  if (F.length === 2) return `ρ = ${neg(-F[0])}`;
+  if (F.length === 2) return "ρ = "+neg(-F[0])+(F[1]===1n?"":"/"+F[1]);
+  if (F.at(-1)!==1n) return null;
   if (F.length !== 3) return null;
   const b = F[1], c = F[0], D = b * b - 4n * c;
   let m = 1n, k = D < 0n ? -D : D;              // |D| = m^2 k, k squarefree
@@ -3002,6 +3106,7 @@ function exactLines(s) {
     degree ${s.exactTooBig}; past degree ${EXACT_DEG_MAX} it is left as a decimal.`];
   const e = s.exact;
   if (!e) return [];
+  if (s.kind==="algebraic") return ["<b>Minimal polynomial</b> "+polyHTML(e.F)+" (degree "+e.deg+")"];
   const bead = { 1: "2", 2: "0", 3: "−1", 4: "−√2", 6: "−√3" }[s.n] || `−2cos(π/${s.n})`;
   const what = `Φ<sub>${s.p}/${s.q}</sub>(ρ) = ${s.kind === "heckoid" ? bead : "−2"}`;
   const cf = closedForm(e.F, e.x, e.y);
@@ -3076,11 +3181,11 @@ const PV_SRC = `
       } else if (out.lambda && PC.floorCovered(fd.faces, out.lambda[0], out.lambda[1])) {
         out.verdict = "full";
       } else {
-        // not free: every node is keyed to skip repeats, so keep the budget small
+        // The polygon only controls computation cost. It cannot decide freeness.
         const img = PC.limitSetImage(m.rr, m.ri, { W: m.W, H: m.H, px: m.px,
           budget: lens ? Math.min(m.budget, 6e5) : m.budget,
           gain: m.gain, inks: m.inks, dedup: lens, maxDepth: lens ? 200 : 3000 });
-        out.verdict = lens ? "notfree" : "ok";
+        out.verdict = "ok";
         Object.assign(out, { rgba: img.rgba, W: m.W, H: m.H, frame: img.frame,
           nodes: img.nodes, leaves: img.leaves, truncated: img.truncated });
         transfer = [img.rgba.buffer];
@@ -3114,7 +3219,11 @@ function selTarget() {
 }
 /* t = {x, y (rho), zx, zy, src: "cursor" | "sel" | "start", exact} */
 function pvRequest(t, full) {
-  if (!t || pvEl.hidden || (t.x === 0 && t.y === 0)) return;
+  if (!t || pvEl.hidden) return;
+  if (Math.hypot(t.x,t.y)<1e-7) {
+    pv.current=null;pv.lastKey="";pvClear();
+    pvMsgEl.textContent="At or near the degenerate parameter.";pvFootEl.textContent="ρ ≈ 0";return;
+  }
   const [W, H, dpr] = pvSize();
   const group = fordEngine === "ext" ? "ext" : "gamma";
   const lim = pv.mode === "limit";
@@ -3134,7 +3243,8 @@ function pvRequest(t, full) {
   pv.busy = true;
   pvWorker().postMessage(job);
 }
-function pvRefresh() {                           // redo whatever is showing
+function pvRefresh() {
+  if(window.RileyLab?.wallActive()&&pv.current?.src==='wall'){pv.lastKey='';pvRequest(pv.current,true);return}                           // redo whatever is showing
   pv.lastKey = "";
   pvRequest(pv.pinned ? (selTarget() || pv.current) : (pv.current || selTarget()), true);
 }
@@ -3144,7 +3254,7 @@ function pvOnResult(e) {
   if (pv.pending) { const j = pv.pending; pv.pending = null; pv.busy = true; pv.worker.postMessage(j); }
   const job = pv.jobs.get(res.id);
   pv.jobs.delete(res.id);
-  if (!job || res.kind !== pv.mode || pvEl.hidden) return;
+  if (!job || job.t !== pv.current || res.kind !== pv.mode || pvEl.hidden) return;
   pvShow(res, job.t);
 }
 function pvClear() {
@@ -3159,9 +3269,8 @@ function pvShow(res, t) {
   const notes = [];
   if (res.verdict === "nondiscrete") {
     pvClear();
-    pvMsgEl.innerHTML = `<div><b>Not discrete.</b> The element <i>${res.witness}</i> of ⟨X, E⟩
-      has an isometric circle of radius ${res.witnessR.toFixed(3)} &gt; 1, so Shimizu's lemma fails
-      against X = z + 1: ρ is not in the Riley slice, and there is no Kleinian group to draw.</div>`;
+    pvMsgEl.innerHTML = `<div><b>Numerical Shimizu witness.</b> The element <i>${res.witness}</i> of ⟨X, E⟩
+      has an isometric circle of radius ${res.witnessR.toFixed(3)} &gt; 1, suggesting nondiscreteness. This does not decide freeness.</div>`;
   } else if (res.verdict === "error") {
     pvClear();
     pvMsgEl.textContent = "The preview failed: " + res.error;
@@ -3170,12 +3279,12 @@ function pvShow(res, t) {
     const n = res.faces.length;
     notes.push(`${n} face${n === 1 ? "" : "s"}, ${res.group === "ext" ? "both cusps" : "cusp ∞"}`);
     if (res.verdict === "undecided")
-      notes.push("non-free region, no verdict");
+      notes.push("incomplete search");
     else if (!res.complete) notes.push(res.capped ? "word cap reached" : "face cap reached");
     if (res.lambda) notes.push(`rank-2 cusp, λ = ${fmtC(res.lambda[0], res.lambda[1], 4)}`);
   } else if (res.verdict === "undecided") {
     pvClear();
-    pvMsgEl.innerHTML = `<div><b>Inside the non-free region.</b> No Shimizu witness turned up among
+    pvMsgEl.innerHTML = `<div><b>Inconclusive domain search.</b> No Shimizu witness turned up among
       words below the length cap, and no finite Ford domain either: nothing reliable to draw.</div>`;
   } else if (res.verdict === "full") {
     pvClear();
@@ -3186,7 +3295,7 @@ function pvShow(res, t) {
   } else {
     pvDrawLimit(res);
     notes.push(`${res.leaves.toLocaleString()} leaves`, `${Math.round(res.ms)} ms`);
-    if (res.verdict === "notfree") notes.push("not free: repeated elements skipped");
+
     if (res.truncated) notes.push("budget reached");
   }
   const where = plane === "sqrt" && t.zx !== undefined
@@ -3236,6 +3345,7 @@ function pvDrawLimit(res) {
    as glass.  A face and its partner share a hue; faces of the coset
    Gamma E (the cusp at 0) are a lighter tint of theirs.                   */
 function faceRGB(w, cross) {
+  if (window.RileyLab?.changed(w)) return [1,.59,.025];
   if (!w.length) return hslRgb(215 / 360, 0.3, 0.72).map(v => v / 255);
   const a = w.join(","), b = w.slice().reverse().map(n => -n).join(",");
   const hue = (hashStr(a < b ? a : b) * 0.618034 * 360) % 360;
@@ -3613,12 +3723,16 @@ canvas.addEventListener("pointerleave", () => {
   if (!pv.pinned && sel) pvRequest(selTarget(), true);
 });
 
+</script>
+<script src="research.js"></script>
+<script>
 /* ---------------- boot ---------------------------------------------------- */
 
 statusEl.textContent = "building Farey polynomials…";
 startDots();                          // every root of Phi_{p/q} + 2 to q = 128, in the background
 setTimeout(() => {
   buildPolynomials();
+  RileyLab.boot();
   recomputeAll();
 }, 20);
 
