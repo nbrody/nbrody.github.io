@@ -2,12 +2,9 @@
   const input = document.getElementById('text-input');
   const count = document.getElementById('character-count');
   const button = document.getElementById('generate');
-  const bias = document.getElementById('bias');
-  const modelSelect = document.getElementById('model-select');
-  const repairLeadingE = document.getElementById('repair-leading-e');
-  const biasValue = document.getElementById('bias-value');
-  bias.addEventListener('input', () => { biasValue.value = Number(bias.value).toFixed(1); });
-  const result = document.getElementById('result');
+  const replay = document.getElementById('replay');
+  let result = null;
+  let cancelReplay = null;
   const empty = document.getElementById('empty-state');
   const status = document.getElementById('status');
   const state = document.getElementById('preview-state');
@@ -22,20 +19,7 @@
   const variationValue = document.getElementById('variation-value');
   let nextSeed = 305;
 
-  function updateModel() {
-    const lecture = modelSelect.value === 'lecture';
-    document.getElementById('legacy-controls').hidden = lecture;
-    document.getElementById('variation-controls').hidden = !lecture;
-    document.getElementById('model-hint').textContent = lecture
-      ? 'For equations, put a formula on its own line, like $x^2 + y^2 = 1$.'
-      : 'Letter shapes and legibility can vary.';
-    document.getElementById('model-note').textContent = lecture
-      ? 'Your text stays in this browser. The first run loads a 1.4 MB model.'
-      : 'Your text stays in this browser. The first run loads about 16 MB.';
-  }
-  modelSelect.addEventListener('change', updateModel);
   variation.addEventListener('input', () => { variationValue.value = variation.value + '%'; });
-  updateModel();
   let resultUrl = null;
   let lastLines = null;
 
@@ -94,66 +78,77 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${defs}<rect width="100%" height="100%" fill="${background}"/><g fill="none" stroke="${ink}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${grain ? ' filter="url(#grain)"' : ''}>${paths.join('')}</g></svg>`;
   }
 
+  function showReplayState(playing) {
+    replay.querySelector('span').textContent = playing ? 'Stop' : 'Replay';
+    replay.querySelector('path').setAttribute('d', playing ? 'M2 2H14V14H2Z' : 'M3 1 15 8 3 15Z');
+    state.textContent = playing ? 'REPLAYING' : 'DONE';
+  }
+
+  function stopReplay() {
+    if (!cancelReplay) return;
+    cancelReplay();
+    cancelReplay = null;
+    showReplayState(false);
+  }
+
+  replay.addEventListener('click', () => {
+    if (cancelReplay) return stopReplay();
+    if (!result) return;
+    cancelReplay = replayHandwriting(result, stopReplay);
+    if (cancelReplay) showReplayState(true);
+  });
+
   function render(lines) {
+    stopReplay();
     const svg = strokesToSvg(lines);
     const nextUrl = URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml'}));
     if (resultUrl) URL.revokeObjectURL(resultUrl);
     resultUrl = nextUrl;
-    result.src = resultUrl;
-    result.hidden = false;
+    // Only the preview is animated. The download always contains the full, static SVG.
+    const next = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+    next.setAttribute('role', 'img');
+    next.setAttribute('aria-label', 'Generated handwriting');
+    if (result) result.replaceWith(next);
+    else paper.append(next);
+    result = next;
+    replay.hidden = false;
     empty.hidden = true;
     download.href = resultUrl;
     download.hidden = false;
   }
 
   button.addEventListener('click', async () => {
+    stopReplay();
     const text = input.value.trim();
     if (!text) { setStatus('Please enter some text first.', true); input.focus(); return; }
-    if (modelSelect.value !== 'lecture' && /[^\x20-\x7e\n\r]/.test(text)) { setStatus('Please use basic English letters, numbers, and punctuation for now.', true); input.focus(); return; }
     if (typeof window.generateHandwriting !== 'function') {
       setStatus('The model is not available right now. Please try again later.', true);
       state.textContent = 'MODEL UNAVAILABLE';
       return;
     }
     button.disabled = true;
-    modelSelect.disabled = true;
-    repairLeadingE.disabled = true;
+    replay.disabled = true;
     button.querySelector('span').textContent = 'Generating…';
     paper.setAttribute('aria-busy', 'true');
     state.textContent = 'GENERATING';
     setStatus('Loading model…');
     try {
-      let repairResult = null;
       const lines = await window.generateHandwriting(text, {
-        bias: Number(bias.value),
-        model: modelSelect.value,
         seed: nextSeed,
-        variation: Number(variation.value),
-        repairLeadingE: modelSelect.value !== 'lecture' && repairLeadingE.checked,
-        onRepair: result => { repairResult = result; },
-        onProgress: ({completed, total}) => {
-          if (Number.isFinite(completed) && Number.isFinite(total)) {
-            setStatus(`Generated ${completed} of ${total} parts…`);
-          }
-        }
+        variation: Number(variation.value)
       });
       render(lines);
       lastLines = lines;
       state.textContent = 'DONE';
-      if (modelSelect.value === 'lecture') nextSeed += 97;
-      setStatus(modelSelect.value === 'lecture' ? 'Select Generate again for a new variation.' : repairResult ? (repairResult.applied
-        ? 'Leading E repaired. Check the remaining characters.'
-        : 'Leading E repair was not applied. Check the output for errors.')
-        : 'Check for missing or changed characters.');
+      nextSeed += 97;
+      setStatus('');
     } catch (error) {
-      console.error(error);
       state.textContent = 'PLEASE TRY AGAIN';
       setStatus(error && error.message ? error.message : 'Something went wrong. Please try again.', true);
     } finally {
       paper.setAttribute('aria-busy', 'false');
       button.disabled = false;
-      modelSelect.disabled = false;
-      repairLeadingE.disabled = false;
+      replay.disabled = false;
       button.querySelector('span').textContent = 'Generate';
     }
   });

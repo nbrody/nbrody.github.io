@@ -397,14 +397,14 @@ function generate(model, text, seed = 305, variation = 68) {
     throw new Error(
       'Lecture Ink III cannot write these characters yet — ' +
         [...missing].join(' ') +
-        '. Try another model or edit the text.',
+        '. Please edit the text and try again.',
     );
   return [points];
 }
 
 self.onmessage = async ({ data }) => {
   try {
-    const response = await fetch('models/lecture-v3.json?v=1');
+    const response = await fetch('models/lecture-v3.json?v=2');
     if (!response.ok) throw new Error('Could not load Lecture Ink III. Please try again.');
     const lines = generate(await response.json(), data.text, data.seed, data.variation);
     self.postMessage({ type: 'done', lines });

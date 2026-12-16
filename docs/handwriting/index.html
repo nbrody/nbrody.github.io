@@ -9,9 +9,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5">
-  <script src="model-client.js?v=6" defer></script>
-  <script src="app.js?v=6" defer></script>
+  <link rel="stylesheet" href="style.css?v=7">
+  <script src="model-client.js?v=7" defer></script>
+  <script src="replay.js?v=1" defer></script>
+  <script src="app.js?v=7" defer></script>
 </head>
 <body>
   <div class="page-shell">
@@ -26,32 +27,11 @@
           <div class="input-panel">
             <div class="field-heading"><label for="text-input">Text</label><span id="character-count">0 / 200</span></div>
             <textarea id="text-input" maxlength="200" placeholder="Type here" spellcheck="true">Hello world.</textarea>
-            <p class="field-hint">English letters, numbers, and punctuation.</p>
-            <div class="model-choice">
-              <label for="model-select">Handwriting model</label>
-              <select id="model-select" aria-describedby="model-hint">
-                <option value="lecture" selected>Lecture Ink III (V3)</option>
-                <option value="original">Original</option>
-                <option value="general">Retrained</option>
-                <option value="focused">Retrained — E/q focus</option>
-                <option value="natural">Natural clips — experimental</option>
-              </select>
-              <p id="model-hint">For equations, put a formula on its own line, like $x^2 + y^2 = 1$.</p>
-            </div>
-            <div id="variation-controls">
-              <div class="control-heading"><label for="variation">Variation</label><output id="variation-value" for="variation">68%</output></div>
-              <input id="variation" type="range" min="0" max="100" step="1" value="68">
-            </div>
-            <div id="legacy-controls" hidden>
-              <div class="leading-e-choice">
-                <label><input id="repair-leading-e" type="checkbox" aria-describedby="repair-leading-e-hint"> Repair leading E (experimental)</label>
-                <p id="repair-leading-e-hint">Reuses one handwritten E at the start of a single line, when E is alone or begins a lowercase word and no later E appears. Other inputs use normal generation.</p>
-              </div>
-              <div class="control-heading"><label for="bias">Neatness</label><output id="bias-value" for="bias">1.5</output></div>
-              <input id="bias" type="range" min="0" max="3" step="0.1" value="1.5">
-            </div>
+            <p class="field-hint">For equations, put a formula on its own line, like <code>$x^2 + y^2 = 1$</code>.</p>
+            <div class="control-heading"><label for="variation">Variation</label><output id="variation-value" for="variation">68%</output></div>
+            <input id="variation" type="range" min="0" max="100" step="1" value="68">
             <button id="generate" type="button"><span>Generate</span><span class="button-arrow" aria-hidden="true">↗</span></button>
-            <p class="privacy-note" id="model-note">Your text stays in this browser. The first run loads a 1.4 MB model.</p>
+            <p class="privacy-note">Your text stays in this browser.</p>
             <fieldset class="appearance-controls">
               <legend>Appearance</legend>
               <div class="control-heading"><label for="thickness">Line thickness</label><output id="thickness-value" for="thickness">2.3</output></div>
@@ -67,9 +47,15 @@
             <div class="preview-top"><span>PREVIEW</span><span id="preview-state">READY</span></div>
             <div class="paper" id="paper" aria-live="polite" aria-busy="false">
               <div class="empty-state" id="empty-state"><p>Handwriting will appear here.</p></div>
-              <img id="result" alt="Generated handwriting" hidden>
             </div>
-            <div class="preview-bottom"><p id="status" role="status">Enter text and select Generate.</p><a id="download" download="handwriting.svg" hidden>Download SVG <span aria-hidden="true">↓</span></a></div>
+            <div class="preview-bottom">
+              <button type="button" id="replay" aria-controls="paper" hidden>
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 1 15 8 3 15Z"/></svg>
+                <span>Replay</span>
+              </button>
+              <p id="status" role="status">Enter text and select Generate.</p>
+              <a id="download" download="handwriting.svg" hidden>Download SVG <span aria-hidden="true">↓</span></a>
+            </div>
           </div>
         </div>
       </section>
