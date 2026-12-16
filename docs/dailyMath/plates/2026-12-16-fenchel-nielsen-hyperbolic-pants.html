@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Fenchel–Nielsen Coordinates &amp; Hyperbolic Pants · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/plot.js"></script>
+<script src="../atelier/math-complex.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: Minkowski hyperboloid R^{2,1} & Fenchel-Nielsen geometry ---------- */
+
+function minkDot(u, v) {
+  return u[0] * v[0] + u[1] * v[1] - u[2] * v[2];
+}
+
+function vSub(a, b) {
+  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+}
+
+function vAdd(a, b) {
+  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+}
+
+function vScale(a, s) {
+  return [a[0] * s, a[1] * s, a[2] * s];
+}
+
+function vNormTime(p) {
+  const n2 = -minkDot(p, p);
+  const s = Math.sqrt(Math.max(1e-16, n2));
+  return [p[0] / s, p[1] / s, p[2] / s];
+}
+
+function vNormSpace(n) {
+  const n2 = minkDot(n, n);
+  const s = Math.sqrt(Math.max(1e-16, n2));
+  return [n[0] / s, n[1] / s, n[2] / s];
+}
+
+// Lorentz reflection across geodesic with spacelike unit normal n (<n,n> = +1)
+function reflectMink(p, n) {
+  const k = 2 * minkDot(p, n);
+  return [p[0] - k * n[0], p[1] - k * n[1], p[2] - k * n[2]];
+}
+
+// Lorentz boost along the x-axis by hyperbolic distance d
+function boostX(p, d) {
+  const ch = Math.cosh(d), sh = Math.sinh(d);
+  return [p[0] * ch + p[2] * sh, p[1], p[0] * sh + p[2] * ch];
+}
+
+// Pure Lorentz boost sending center C in H^2 to the origin (0, 0, 1)
+function centerBoost(p, C) {
+  const dotXY = C[0] * p[0] + C[1] * p[1];
+  const pt = C[2] * p[2] - dotXY;
+  const k = dotXY / (1 + C[2]) - p[2];
+  return [p[0] + k * C[0], p[1] + k * C[1], pt];
+}
+
+// Rotate around origin in xy-plane
+function rotXY(p, ang) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  return [c * p[0] - s * p[1], s * p[0] + c * p[1], p[2]];
+}
+
+// Stereographic projection from hyperboloid H^2 to Poincare disk D^2
+function toDisk(p) {
+  const denom = 1 + p[2];
+  return [p[0] / denom, p[1] / denom];
+}
+
+function hypDist(p, q) {
+  return Math.acosh(Math.max(1, -minkDot(p, q)));
+}
+
+// Right-angled hyperbolic hexagon with alternating half-cuffs a = l1/2, b = l2/2, c = l3/2.
+// Cyclic edge order: a (cuff 1), s3 (seam), b (cuff 2), s1 (seam), c (cuff 3), s2 (seam).
+function buildHexagon(l1, l2, l3) {
+  const a = l1 * 0.5, b = l2 * 0.5, c = l3 * 0.5;
+  const chA = Math.cosh(a), shA = Math.sinh(a);
+  const chB = Math.cosh(b), shB = Math.sinh(b);
+  const chC = Math.cosh(c), shC = Math.sinh(c);
+
+  const chS1 = (chA + chB * chC) / (shB * shC);
+  const chS2 = (chB + chC * chA) / (shC * shA);
+  const chS3 = (chC + chA * chB) / (shA * shB);
+
+  const s1 = Math.acosh(Math.max(1, chS1));
+  const s2 = Math.acosh(Math.max(1, chS2));
+  const s3 = Math.acosh(Math.max(1, chS3));
+
+  const shS1 = Math.sinh(s1), shS3 = Math.sinh(s3);
+
+  // Place side a along y = 0 from -a/2 to +a/2 with interior y > 0
+  const Na = [0, -1, 0];
+  const v0 = [-Math.sinh(a * 0.5), 0, Math.cosh(a * 0.5)];
+  const v1 = [ Math.sinh(a * 0.5), 0, Math.cosh(a * 0.5)];
+  const Ns2 = [-Math.cosh(a * 0.5), 0, Math.sinh(a * 0.5)];
+  const Ns3 = [ Math.cosh(a * 0.5), 0, Math.sinh(a * 0.5)];
+
+  const T3 = [0, 1, 0];
+  const v2 = vAdd(vScale(v1, chS3), vScale(T3, shS3));
+  const Nb = vAdd(vScale(v1, shS3), vScale(T3, chS3));
+
+  const v3 = vSub(vScale(v2, chB), vScale(Ns3, shB));
+  const Ns1 = vSub(vScale(v2, shB), vScale(Ns3, chB));
+
+  const v4 = vSub(vScale(v3, chS1), vScale(Nb, shS1));
+  const Nc = vSub(vScale(v3, shS1), vScale(Nb, chS1));
+
+  const v5 = vSub(vScale(v4, chC), vScale(Ns1, shC));
+
+  // Verify hexagon law & Gauss-Bonnet area directly from constructed vertices/normals
+  const hexLawErr = Math.abs(chS3 - (chC + chA * chB) / (shA * shB));
+  const closureErr = Math.abs(hypDist(v5, v0) - s2);
+
+  // Compute exact interior angles from adjacent outward normals
+  const normals = [Na, Ns3, Nb, Ns1, Nc, Ns2];
+  let angleSum = 0;
+  for (let i = 0; i < 6; i++) {
+    const n1 = normals[i];
+    const n2 = normals[(i + 1) % 6];
+    const cosExt = Math.max(-1, Math.min(1, minkDot(n1, n2)));
+    angleSum += Math.PI - Math.acos(cosExt);
+  }
+  const hexArea = 4 * Math.PI - angleSum;
+
+  // Collar half-width around cuff 1 of length l1 = 2a
+  const wCollar = Math.asinh(1 / shA);
+  // Distance from side a to opposite seam s1
+  const dOppS1 = Math.acosh(Math.max(1, -minkDot(Na, Ns1)));
+
+  // Edge descriptors in cyclic order
+  const verts = [v0, v1, v2, v3, v4, v5];
+  const lengths = [a, s3, b, s1, c, s2];
+  const kinds = ['cuff1', 'seam3', 'cuff2', 'seam1', 'cuff3', 'seam2'];
+
+  return {
+    a, b, c, l1, l2, l3,
+    s: [s1, s2, s3],
+    verts,
+    normals,
+    lengths,
+    kinds,
+    wCollar,
+    dOppS1,
+    hexLawErr,
+    closureErr,
+    hexArea,
+    pantsArea: 2 * hexArea,
+  };
+}
+
+// Collar width formula 2 * asinh(1 / sinh(l / 2))
+function collarWidth(l) {
+  return 2 * Math.asinh(1 / Math.sinh(Math.max(1e-4, l * 0.5)));
+}
+
+// Sample geodesic segment between two hyperboloid points p, q
+function sampleGeodesic(p, q, steps = 22) {
+  const ch = Math.max(1, -minkDot(p, q));
+  const d = Math.acosh(ch);
+  if (d < 1e-8) return [p, q];
+  const sh = Math.sinh(d);
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * d;
+    const k1 = Math.sinh(d - t) / sh;
+    const k2 = Math.sinh(t) / sh;
+    pts.push(vNormTime(vAdd(vScale(p, k1), vScale(q, k2))));
+  }
+  return pts;
+}
+
+// Sample equidistant collar strip inside H+ along side a (from v0 to v1, inward -Na by distance w)
+function sampleCollarBand(v0, v1, Na, a, w, steps = 28) {
+  const chW = Math.cosh(w), shW = Math.sinh(w);
+  const edge = sampleGeodesic(v0, v1, steps);
+  const outer = edge.map(q => vNormTime(vSub(vScale(q, chW), vScale(Na, shW))));
+  return { edge, outer };
+}
+
+// Compute centroid in H^2 of a collection of hyperboloid vertices
+function hyperboloidCentroid(verts) {
+  let sx = 0, sy = 0, st = 0;
+  for (const v of verts) { sx += v[0]; sy += v[1]; st += v[2]; }
+  return vNormTime([sx, sy, st]);
+}
+
+function transformHex(hex, fn) {
+  return {
+    ...hex,
+    verts: hex.verts.map(fn),
+    normals: hex.normals.map(fn),
+  };
+}
+
+// Build polygon points (in hyperboloid) for drawing a hexagon's perimeter and right-angle ticks
+function hexBoundarySamples(verts, segSteps = 18) {
+  const all = [];
+  for (let i = 0; i < 6; i++) {
+    const seg = sampleGeodesic(verts[i], verts[(i + 1) % 6], segSteps);
+    for (let j = 0; j < segSteps; j++) all.push(seg[j]);
+  }
+  return all;
+}
+
+/* ---------- state ---------- */
+
+let l3 = 2.2;
+let diskGeom = { x: 0, y: 0, r: 100 };
+let diskPane = null;
+let collarPane = null;
+let plotRect = null;
+let twistRect = null;
+let texLabels = null;
+let dragTarget = null; // 'cuff1' | 'cuff2' | 'cuff3' | 'tau' | null
+let dragHandles = [];  // [{ id, x, y, r }]
+let lastCollarPlot = null;
+
+/* ---------- scene construction & drawing ---------- */
+
+function buildDisplayGeometry(hex, view, tau) {
+  // Shift along x by -a/2 so v0 is at [-a, 0] and v1 is at [0, 0] when reflecting across Ns3 (at x=0)
+  const shift = -hex.a * 0.5;
+  const hPlusRaw = transformHex(hex, p => boostX(p, shift));
+  // Seam s3 of hPlusRaw now lies on x = 0 (normal [1, 0, 0]).
+  // Reflecting across Ns3 puts hMinusRaw in x > 0 sharing side a along y = 0 from 0 to +a!
+  const Ns3Shifted = hPlusRaw.normals[1];
+  const hMinusRaw = transformHex(hPlusRaw, p => reflectMink(p, Ns3Shifted));
+
+  // Collar ribbons in raw coords before centering
+  const collarPlusRaw = sampleCollarBand(hPlusRaw.verts[0], hPlusRaw.verts[1], hPlusRaw.normals[0], hex.a, hex.wCollar);
+  const collarMinusRaw = sampleCollarBand(hMinusRaw.verts[0], hMinusRaw.verts[1], hMinusRaw.normals[0], hex.a, hex.wCollar);
+
+  if (view === 'hex') {
+    const C = hyperboloidCentroid(hPlusRaw.verts);
+    const iso = p => rotXY(centerBoost(p, C), 0);
+    return {
+      mode: 'hex',
+      hexes: [{ hex: transformHex(hPlusRaw, iso), role: 'plus' }],
+      collars: [{
+        edge: collarPlusRaw.edge.map(iso),
+        outer: collarPlusRaw.outer.map(iso),
+      }],
+    };
+  }
+
+  if (view === 'pants') {
+    const combinedVerts = [...hPlusRaw.verts, ...hMinusRaw.verts];
+    const C = hyperboloidCentroid(combinedVerts);
+    const iso = p => centerBoost(p, C);
+    return {
+      mode: 'pants',
+      hexes: [
+        { hex: transformHex(hPlusRaw, iso), role: 'plus' },
+        { hex: transformHex(hMinusRaw, iso), role: 'minus' },
+      ],
+      collars: [
+        { edge: collarPlusRaw.edge.map(iso), outer: collarPlusRaw.outer.map(iso) },
+        { edge: collarMinusRaw.edge.map(iso), outer: collarMinusRaw.outer.map(iso) },
+      ],
+    };
+  }
+
+  // 'glued' mode: keep cuff gamma_1 horizontal along y = 0 centered at origin!
+  // Pant 1 (P1) occupies y > 0 along [-a, +a]; Pant 2 (P2) reflects across y = 0 into y < 0 and translates by tau * l1
+  const Na = [0, -1, 0];
+  const shiftDist = tau * hex.l1;
+  const p2Hexes = [];
+  const p2Collars = [];
+  // Show central copy k = 0 plus periodic translates k = -1, +1 so twist shear stays visible across the full axis
+  for (const k of [-1, 0, 1]) {
+    const d = shiftDist + k * hex.l1;
+    const xform2 = p => boostX(reflectMink(p, Na), d);
+    p2Hexes.push({ hex: transformHex(hPlusRaw, xform2), role: k === 0 ? 'p2a' : 'p2ghost' });
+    p2Hexes.push({ hex: transformHex(hMinusRaw, xform2), role: k === 0 ? 'p2b' : 'p2ghost' });
+    if (k === 0) {
+      p2Collars.push({ edge: collarPlusRaw.edge.map(xform2), outer: collarPlusRaw.outer.map(xform2) });
+      p2Collars.push({ edge: collarMinusRaw.edge.map(xform2), outer: collarMinusRaw.outer.map(xform2) });
+    }
+  }
+
+  return {
+    mode: 'glued',
+    hexes: [
+      { hex: hPlusRaw, role: 'plus' },
+      { hex: hMinusRaw, role: 'minus' },
+      ...p2Hexes,
+    ],
+    collars: [
+      collarPlusRaw,
+      collarMinusRaw,
+      ...p2Collars,
+    ],
+  };
+}
+
+function diskToScreen(w) {
+  return [diskGeom.x + w[0] * diskGeom.r, diskGeom.y - w[1] * diskGeom.r];
+}
+
+function screenToDisk(sx, sy) {
+  return [(sx - diskGeom.x) / diskGeom.r, -(sy - diskGeom.y) / diskGeom.r];
+}
+
+function drawDiskScene(app, hex, view, tau) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  const scene = buildDisplayGeometry(hex, view, tau);
+  const labelItems = [];
+
+  // Subtle compass background inside Poincare disk
+  app.clip(diskPane, () => {
+    const bgGrad = ctx.createRadialGradient(
+      diskGeom.x, diskGeom.y, 0,
+      diskGeom.x, diskGeom.y, diskGeom.r
+    );
+    bgGrad.addColorStop(0, DM.rgba(P.cobalt, isDark ? 0.06 : 0.035));
+    bgGrad.addColorStop(1, DM.rgba(P.ink, isDark ? 0.02 : 0.015));
+    DM.circle(ctx, diskGeom.x, diskGeom.y, diskGeom.r, P.hairlineStrong, 1.3, { fill: bgGrad });
+
+    // Concentric hyperbolic distance rings at r_H = 1, 2, 3
+    for (const rh of [1, 2, 3]) {
+      const re = Math.tanh(rh * 0.5) * diskGeom.r;
+      DM.ring(ctx, diskGeom.x, diskGeom.y, re, DM.rgba(P.ink, isDark ? 0.08 : 0.07), 0.7, { dash: [3, 4] });
+    }
+
+    // Clip interior geometric fills to the Poincare disk
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(diskGeom.x, diskGeom.y, diskGeom.r - 0.5, 0, Math.PI * 2);
+    ctx.clip();
+
+    // 1. Fill hexagons
+    for (const item of scene.hexes) {
+      const boundary = hexBoundarySamples(item.hex.verts, 16).map(p => diskToScreen(toDisk(p)));
+      let fillCol = DM.rgba(P.cobalt, isDark ? 0.14 : 0.09);
+      let strokeGhost = false;
+      if (item.role === 'minus') fillCol = DM.rgba(P.verdigris, isDark ? 0.13 : 0.085);
+      else if (item.role === 'p2a' || item.role === 'p2b') fillCol = DM.rgba(P.plum, isDark ? 0.14 : 0.085);
+      else if (item.role === 'p2ghost') {
+        fillCol = DM.rgba(P.plum, isDark ? 0.055 : 0.035);
+        strokeGhost = true;
+      }
+      DM.polygon(ctx, boundary, fillCol, strokeGhost ? DM.rgba(P.plum, isDark ? 0.25 : 0.2) : null, strokeGhost ? 0.8 : 0);
+    }
+
+    // 2. Fill Collar Lemma neighborhoods along cuff 1
+    const collarFill = DM.rgba(P.ochre, isDark ? 0.24 : 0.18);
+    const collarEdge = DM.rgba(P.ochre, isDark ? 0.85 : 0.78);
+    for (const col of scene.collars) {
+      const poly = [
+        ...col.edge.map(p => diskToScreen(toDisk(p))),
+        ...col.outer.slice().reverse().map(p => diskToScreen(toDisk(p))),
+      ];
+      DM.polygon(ctx, poly, collarFill, null, 0);
+      DM.polyline(ctx, col.outer.map(p => diskToScreen(toDisk(p))), collarEdge, 1.35, { dash: [4, 3] });
+    }
+
+    // 3. Draw edges & right-angle ticks for non-ghost hexagons
+    const edgePalette = {
+      cuff1: { color: P.cobalt, width: 2.6, dash: null },
+      cuff2: { color: P.vermilion, width: 2.3, dash: null },
+      cuff3: { color: P.verdigris, width: 2.3, dash: null },
+      seam1: { color: P.ink, width: 1.25, dash: [4, 3] },
+      seam2: { color: P.ink, width: 1.25, dash: [4, 3] },
+      seam3: { color: P.ink, width: 1.4, dash: [5, 3] },
+    };
+
+    for (const item of scene.hexes) {
+      if (item.role === 'p2ghost') continue;
+      const H = item.hex;
+      for (let i = 0; i < 6; i++) {
+        const p = H.verts[i], q = H.verts[(i + 1) % 6];
+        const pts = sampleGeodesic(p, q, 22).map(pt => diskToScreen(toDisk(pt)));
+        const style = edgePalette[H.kinds[i]];
+        const col = (item.role === 'p2a' || item.role === 'p2b') && H.kinds[i].startsWith('cuff')
+          ? (H.kinds[i] === 'cuff1' ? P.cobalt : DM.rgbToHex(DM.mix(style.color, P.plum, 0.38)))
+          : style.color;
+        DM.polyline(ctx, pts, col, style.width, { dash: style.dash });
+      }
+
+      // Draw crisp right-angle corner squares on primary hexagon H+
+      if (item.role === 'plus') {
+        for (let i = 0; i < 6; i++) {
+          const v = H.verts[i];
+          const prev = H.verts[(i + 5) % 6];
+          const next = H.verts[(i + 1) % 6];
+          const sv = diskToScreen(toDisk(v));
+          const sp = diskToScreen(toDisk(sampleGeodesic(v, prev, 10)[2]));
+          const sn = diskToScreen(toDisk(sampleGeodesic(v, next, 10)[2]));
+          const d1 = [sp[0] - sv[0], sp[1] - sv[1]];
+          const d2 = [sn[0] - sv[0], sn[1] - sv[1]];
+          const l1n = Math.hypot(d1[0], d1[1]), l2n = Math.hypot(d2[0], d2[1]);
+          if (l1n > 1 && l2n > 1) {
+            const sz = Math.min(7.5, diskGeom.r * 0.045);
+            const u1 = [d1[0] / l1n * sz, d1[1] / l1n * sz];
+            const u2 = [d2[0] / l2n * sz, d2[1] / l2n * sz];
+            DM.polyline(ctx, [
+              [sv[0] + u1[0], sv[1] + u1[1]],
+              [sv[0] + u1[0] + u2[0], sv[1] + u1[1] + u2[1]],
+              [sv[0] + u2[0], sv[1] + u2[1]],
+            ], DM.rgba(P.ink, 0.55), 1.0);
+          }
+        }
+      }
+    }
+
+    // In Glued mode, highlight the shared axis gamma_1 across D^2 and show the twist arrow
+    if (view === 'glued') {
+      const leftEnd = diskToScreen([-1, 0]);
+      const rightEnd = diskToScreen([1, 0]);
+      DM.line(ctx, leftEnd[0], leftEnd[1], rightEnd[0], rightEnd[1], DM.rgba(P.cobalt, 0.35), 1.0, { dash: [3, 3] });
+
+      // Twist displacement arrow from origin along y = 0
+      const pStart = diskToScreen(toDisk([0, 0, 1]));
+      const pEnd = diskToScreen(toDisk(boostX([0, 0, 1], tau * hex.l1)));
+      if (Math.hypot(pEnd[0] - pStart[0], pEnd[1] - pStart[1]) > 5) {
+        DM.arrow(ctx, pStart[0], pStart[1] + 9, pEnd[0], pEnd[1] + 9, P.ochre, 2.0, 7);
+      }
+    }
+
+    // Vertices and draggable midpoint handles on primary hexagon H+
+    const primary = scene.hexes[0].hex;
+    dragHandles = [];
+    for (let i = 0; i < 6; i++) {
+      const sv = diskToScreen(toDisk(primary.verts[i]));
+      DM.dot(ctx, sv[0], sv[1], 3.1, P.bg, { stroke: P.ink, strokeWidth: 1.3 });
+    }
+
+    // Midpoint handles on cuffs 1, 2, 3 (edges 0, 2, 4)
+    const cuffSpecs = [
+      { idx: 0, id: 'cuff1', color: P.cobalt },
+      { idx: 2, id: 'cuff2', color: P.vermilion },
+      { idx: 4, id: 'cuff3', color: P.verdigris },
+    ];
+    const midpoints = {};
+
+    for (const cs of cuffSpecs) {
+      const p = primary.verts[cs.idx];
+      const q = primary.verts[(cs.idx + 1) % 6];
+      const seg = sampleGeodesic(p, q, 16);
+      const mid = seg[8];
+      const sm = diskToScreen(toDisk(mid));
+      midpoints[cs.id] = { h: mid, s: sm, norm: primary.normals[cs.idx] };
+
+      const isActive = dragTarget === cs.id;
+      const canDrag = !(view === 'glued' && cs.id === 'cuff1');
+      if (canDrag) {
+        DM.dot(ctx, sm[0], sm[1], isActive ? 6.2 : 4.8, cs.color, { stroke: P.bg, strokeWidth: 1.6 });
+        dragHandles.push({ id: cs.id, x: sm[0], y: sm[1], r: 18 });
+      } else {
+        DM.dot(ctx, sm[0], sm[1], 4.0, cs.color, { stroke: P.bg, strokeWidth: 1.2 });
+      }
+    }
+
+    ctx.restore(); // unclip Poincare disk
+
+    // Outer disk ring on top for crisp engraving edge
+    DM.ring(ctx, diskGeom.x, diskGeom.y, diskGeom.r, P.hairlineStrong, 1.4);
+
+    // Compute pinned KaTeX labels safely inside diskPane
+    const pushDiskLabel = (key, tex, sx, sy, color, size = 12.5, align = 'center', valign = 'middle') => {
+      const lx = DM.clamp(sx, diskPane.x + 14, diskPane.x + diskPane.w - 14);
+      const ly = DM.clamp(sy, diskPane.y + 18, diskPane.y + diskPane.h - 14);
+      labelItems.push({ key, tex, x: lx, y: ly, color, size, align, valign });
+    };
+
+    const cuffTex = {
+      cuff1: view === 'hex' ? 'a = \\ell_1/2' : '\\ell_1',
+      cuff2: view === 'hex' ? 'b = \\ell_2/2' : '\\ell_2',
+      cuff3: view === 'hex' ? 'c = \\ell_3/2' : '\\ell_3',
+    };
+    const cuffColors = { cuff1: P.cobalt, cuff2: P.vermilion, cuff3: P.verdigris };
+
+    for (const id of ['cuff1', 'cuff2', 'cuff3']) {
+      const m = midpoints[id];
+      const outPt = toDisk(vNormTime(vAdd(vScale(m.h, Math.cosh(0.28)), vScale(m.norm, Math.sinh(0.28)))));
+      const so = diskToScreen(outPt);
+      const dx = so[0] - m.s[0], dy = so[1] - m.s[1];
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const ux = dx / len, uy = dy / len;
+      const off = 13;
+      const align = ux > 0.32 ? 'left' : ux < -0.32 ? 'right' : 'center';
+      const valign = uy > 0.32 ? 'top' : uy < -0.32 ? 'bottom' : 'middle';
+      pushDiskLabel(id, cuffTex[id], m.s[0] + ux * off, m.s[1] + uy * off, cuffColors[id], 12.5, align, valign);
+    }
+
+    // Label seam s3 (or s1) cleanly in Hexagon mode
+    if (view === 'hex') {
+      const s3Mid = sampleGeodesic(primary.verts[1], primary.verts[2], 10)[5];
+      const s3Out = toDisk(vNormTime(vAdd(vScale(s3Mid, Math.cosh(0.22)), vScale(primary.normals[1], Math.sinh(0.22)))));
+      const sm = diskToScreen(toDisk(s3Mid));
+      const so = diskToScreen(s3Out);
+      const dx = so[0] - sm[0], dy = so[1] - sm[1];
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const ux = dx / len, uy = dy / len;
+      const align = ux > 0.32 ? 'left' : ux < -0.32 ? 'right' : 'center';
+      pushDiskLabel('seam3', 's_3', sm[0] + ux * 11, sm[1] + uy * 11, P.muted, 12, align, 'middle');
+    } else if (view === 'glued') {
+      // Label twist tau on the glued axis
+      const pMid = diskToScreen(toDisk(boostX([0, 0, 1], tau * hex.l1 * 0.5)));
+      pushDiskLabel('tauAxis', '\\tau\\ell_1', pMid[0], pMid[1] + 22, P.ochre, 12);
+    }
+
+    // Collar width label w
+    const col0 = scene.collars[0];
+    if (col0 && col0.outer.length > 4) {
+      const cwPt = diskToScreen(toDisk(col0.outer[Math.floor(col0.outer.length * 0.25)]));
+      pushDiskLabel('collarW', 'w', cwPt[0] - 10, cwPt[1] - 11, P.ochre, 12.5);
+    }
+  });
+
+  return labelItems;
+}
+
+function drawCollarAndTwist(app, hex, tau, labelItems) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+
+  // Top sub-panel: Collar Lemma curve 2w(l) vs l
+  const dataExact = [];
+  const dataAsymp = [];
+  for (let l = 0.16; l <= 4.21; l += 0.08) {
+    dataExact.push([l, collarWidth(l)]);
+    dataAsymp.push([l, 2 * Math.log(4 / l)]);
+  }
+
+  const wCur = collarWidth(hex.l1);
+  const wMaxY = 6.5;
+
+  lastCollarPlot = DM.plot(ctx, plotRect, {
+    xlim: [0, 4.2],
+    ylim: [0, wMaxY],
+    xticks: [0, 1, 2, 3, 4],
+    yticks: [0, 2, 4, 6],
+    pad: { top: 28, right: 16, bottom: 26, left: 38 },
+    series: [
+      {
+        data: dataAsymp,
+        color: DM.rgba(P.ochre, 0.72),
+        width: 1.25,
+        dash: [4, 3],
+      },
+      {
+        data: dataExact,
+        color: P.cobalt,
+        width: 2.2,
+        fill: DM.rgba(P.cobalt, isDark ? 0.14 : 0.08),
+      },
+    ],
+  });
+
+  // Live point on Collar plot
+  const cx = lastCollarPlot.sx(hex.l1);
+  const cy = lastCollarPlot.sy(Math.min(wMaxY, wCur));
+  DM.dashed(ctx, cx, lastCollarPlot.py + lastCollarPlot.ph, cx, cy, DM.rgba(P.ochre, 0.75), 1.1, [3, 3]);
+  DM.dashed(ctx, lastCollarPlot.px, cy, cx, cy, DM.rgba(P.ochre, 0.75), 1.1, [3, 3]);
+  DM.dot(ctx, cx, cy, 4.8, P.ochre, { stroke: P.bg, strokeWidth: 1.6 });
+
+  const compact = app.W <= 680;
+  labelItems.push({
+    key: 'plotTitle',
+    tex: compact ? '2w(\\ell)' : '2w(\\ell)=2\\operatorname{arsinh}\\!\\left(\\tfrac{1}{\\sinh(\\ell/2)}\\right)',
+    x: lastCollarPlot.px + lastCollarPlot.pw * (compact ? 0.5 : 0.56),
+    y: plotRect.y + 13,
+    color: P.ink,
+    size: compact ? 11 : 11.5,
+  });
+  if (!compact) {
+    labelItems.push({
+      key: 'plotAsymp',
+      tex: '2\\ln(4/\\ell)',
+      x: lastCollarPlot.sx(2.45),
+      y: lastCollarPlot.sy(2 * Math.log(4 / 2.45)) + 16,
+      color: P.ochre,
+      size: 11,
+    });
+  }
+
+  // Bottom sub-panel: Fenchel-Nielsen Twist Cylinder along cuff gamma_1
+  const tr = twistRect;
+  const padX = compact ? 10 : 24, padY = compact ? 22 : 26;
+  const bx = tr.x + padX, by = tr.y + padY;
+  const bw = Math.max(60, tr.w - 2 * padX);
+  const bh = Math.max(50, tr.h - padY - (compact ? 8 : 18));
+  const midY = by + bh * 0.5;
+  const bandH = Math.min(bh * 0.36, Math.max(12, bh * 0.36 * Math.min(1, wCur / 4.2)));
+
+  // Background frame for twist cylinder (unrolled universal cover of cuff gamma_1)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(bx, by, bw, bh);
+  ctx.clip();
+
+  // Pant 1 (top half) and Pant 2 (bottom half)
+  ctx.fillStyle = DM.rgba(P.cobalt, isDark ? 0.11 : 0.065);
+  ctx.fillRect(bx, by, bw, midY - by);
+  ctx.fillStyle = DM.rgba(P.plum, isDark ? 0.11 : 0.065);
+  ctx.fillRect(bx, midY, bw, by + bh - midY);
+
+  // Two-sided collar band straddling midY
+  ctx.fillStyle = DM.rgba(P.ochre, isDark ? 0.22 : 0.16);
+  ctx.fillRect(bx, midY - bandH, bw, bandH * 2);
+  DM.dashed(ctx, bx, midY - bandH, bx + bw, midY - bandH, DM.rgba(P.ochre, 0.78), 1.1, [4, 3]);
+  DM.dashed(ctx, bx, midY + bandH, bx + bw, midY + bandH, DM.rgba(P.ochre, 0.78), 1.1, [4, 3]);
+
+  // One period width = bw * 0.48 centered at bx + bw/2
+  const periodPx = bw * 0.48;
+  const xCenter = bx + bw * 0.5;
+  const xLeft = xCenter - periodPx * 0.5;
+  const xRight = xCenter + periodPx * 0.5;
+
+  // Fundamental period bracket lines
+  DM.line(ctx, xLeft, by, xLeft, by + bh, DM.rgba(P.ink, 0.14), 1);
+  DM.line(ctx, xRight, by, xRight, by + bh, DM.rgba(P.ink, 0.14), 1);
+
+  // Top seams (P1) at integer & half-integer multiples of l1 (s2 at 0, s3 at 0.5)
+  for (let k = -2; k <= 2; k += 0.5) {
+    const sx = xLeft + k * periodPx;
+    if (sx < bx - 4 || sx > bx + bw + 4) continue;
+    const isMajor = Math.abs(k - Math.round(k)) < 1e-6;
+    DM.line(ctx, sx, by, sx, midY, isMajor ? P.ink : P.muted, isMajor ? 1.7 : 1.1, { dash: isMajor ? null : [4, 3] });
+    DM.dot(ctx, sx, midY, 2.8, P.cobalt);
+  }
+
+  // Bottom seams (P2) shifted by tau * periodPx
+  const shiftPx = tau * periodPx;
+  for (let k = -2; k <= 2; k += 0.5) {
+    const sx = xLeft + k * periodPx + shiftPx;
+    if (sx < bx - 4 || sx > bx + bw + 4) continue;
+    const isMajor = Math.abs(k - Math.round(k)) < 1e-6;
+    DM.line(ctx, sx, midY, sx, by + bh, isMajor ? P.plum : DM.rgba(P.plum, 0.65), isMajor ? 1.7 : 1.1, { dash: isMajor ? null : [4, 3] });
+    DM.dot(ctx, sx, midY, 2.8, P.plum);
+  }
+
+  // Central sheared geodesic arc connecting P1 seam (xLeft + 0.5*periodPx) to twisted P2 seam
+  const topAnchor = xCenter;
+  const botAnchor = xCenter + shiftPx;
+  DM.polyline(ctx, [
+    [topAnchor, by + 4],
+    [topAnchor, midY - bandH * 0.45],
+    [botAnchor, midY + bandH * 0.45],
+    [botAnchor, by + bh - 4],
+  ], P.vermilion, 1.9);
+
+  // Glued cuff gamma_1 line
+  DM.line(ctx, bx, midY, bx + bw, midY, P.cobalt, 2.2);
+
+  // Twist shear arrow along gamma_1
+  if (Math.abs(shiftPx) > 5) {
+    DM.arrow(ctx, topAnchor, midY, botAnchor, midY, P.ochre, 2.2, 7);
+  }
+
+  ctx.restore();
+
+  // Box border
+  DM.polyline(ctx, [[bx, by], [bx + bw, by], [bx + bw, by + bh], [bx, by + bh]], P.hairlineStrong, 1, { close: true });
+
+  labelItems.push({
+    key: 'twistTitle',
+    tex: '\\text{Twist along }\\gamma_1\\text{ : }\\tau\\ell_1',
+    x: bx + bw * 0.5,
+    y: tr.y + 12,
+    color: P.ink,
+    size: 11.5,
+  });
+  labelItems.push({
+    key: 'twistP1',
+    tex: 'P_1',
+    x: bx + 16,
+    y: by + 13,
+    color: P.cobalt,
+    size: 11.5,
+  });
+  labelItems.push({
+    key: 'twistP2',
+    tex: 'P_2',
+    x: bx + 16,
+    y: by + bh - 13,
+    color: P.plum,
+    size: 11.5,
+  });
+}
+
+function draw(app) {
+  const P = app.palette;
+  const view = app.get('view');
+  const l1 = app.get('l1');
+  const l2 = app.get('l2');
+  const tau = app.get('tau');
+
+  DM.clear(app);
+  if (!diskPane || !collarPane) return;
+
+  const hex = buildHexagon(l1, l2, l3);
+  const diskLabels = drawDiskScene(app, hex, view, tau) || [];
+  drawCollarAndTwist(app, hex, tau, diskLabels);
+  texLabels.set(diskLabels);
+
+  // Live mathematical verification readout
+  const coshOk = hex.hexLawErr < 1e-11;
+  const areaOk = Math.abs(hex.pantsArea - 2 * Math.PI) < 1e-10;
+  const collarOk = hex.wCollar < Math.min(hex.s[1], hex.s[2], hex.dOppS1);
+  app.readout(
+    `<span>${DM.tex(`\\ell=(${DM.fmt(l1, 2)},\\,${DM.fmt(l2, 2)},\\,${DM.fmt(l3, 2)})`)} · ` +
+    `${DM.tex(`2w=${DM.fmt(2 * hex.wCollar, 2)}`)}</span><br>` +
+    `${DM.check(coshOk, DM.tex('\\cosh s_3'))} ` +
+    `${DM.check(areaOk, DM.tex('\\mathrm{Area}=2\\pi'))} ` +
+    `${DM.check(collarOk, 'Collar')}`
+  );
+
+  app.legend([
+    { color: P.cobalt, label: 'Cuff ' + DM.tex('\\ell_1'), line: true },
+    { color: P.ink, label: 'Seams ' + DM.tex('s_i'), line: true },
+    { color: P.ochre, label: 'Collar ' + DM.tex('2w') },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '029',
+  title: 'Fenchel–Nielsen Coordinates & Hyperbolic Pants',
+  hook: 'Two right-angled hexagons build a hyperbolic pair of pants, collared and twisted into surfaces.',
+  date: '2026-12-16',
+  defaultTheme: 'light',
+  hint: 'drag cuff handles on disk or twist strip',
+  panes: [
+    { id: 'disk', weight: 1.32, label: 'Poincaré Disk' },
+    { id: 'collar', weight: 1.0, label: 'Collar & Twist' },
+  ],
+  controls: [
+    {
+      type: 'segmented',
+      id: 'view',
+      label: 'View',
+      value: 'pants',
+      options: [
+        { value: 'hex', label: 'Hexagon' },
+        { value: 'pants', label: 'Pants' },
+        { value: 'glued', label: 'Glued' },
+      ],
+    },
+    { type: 'slider', id: 'l1', label: DM.tex('\\ell_1'), min: 0.25, max: 4.0, step: 0.05, value: 1.5, format: v => DM.fmt(v, 2) },
+    { type: 'slider', id: 'l2', label: DM.tex('\\ell_2'), min: 0.4, max: 4.0, step: 0.05, value: 2.0, format: v => DM.fmt(v, 2) },
+    { type: 'slider', id: 'tau', label: DM.tex('\\tau'), min: -1, max: 1, step: 0.02, value: 0.25, format: v => DM.fmt(v, 2) },
+  ],
+  tour: [
+    {
+      text: DM.texify('A right-angled hyperbolic hexagon is uniquely fixed by three half-cuffs $a, b, c$.'),
+      enter: a => { a.set('view', 'hex'); a.set('l1', 1.6); a.set('l2', 2.0); l3 = 2.4; a.set('tau', 0.25); },
+    },
+    {
+      text: DM.texify('Reflecting across a seam glues two congruent hexagons into pants of area $2\\pi$.'),
+      enter: a => { a.set('view', 'pants'); a.set('l1', 1.6); a.set('l2', 2.0); l3 = 2.4; },
+    },
+    {
+      text: DM.texify('Shrinking cuff $\\ell_1 \\to 0$ forces its collar width $2w$ to swell logarithmically.'),
+      enter: a => {
+        a.set('view', 'pants'); a.set('l2', 2.1); l3 = 2.3; a.pulse('l1');
+        a.tween(1400, u => a.set('l1', DM.lerp(2.2, 0.35, u)), { key: 'l1' });
+      },
+    },
+    {
+      text: DM.texify('Gluing two pants along $\\gamma_1$ with twist $\\tau$ shears seams across Teichmüller space.'),
+      enter: a => {
+        a.set('view', 'glued'); a.set('l1', 1.3); a.set('l2', 2.0); l3 = 2.1; a.pulse('tau');
+        a.tween(1300, u => a.set('tau', DM.lerp(-0.4, 0.45, u)), { key: 'tau' });
+      },
+    },
+  ],
+  math: DM.texify(`<p>Cutting a hyperbolic pair of pants along its three shortest orthogonal seams yields two identical right-angled hexagons with alternating half-cuffs $a=\\ell_1/2,\\, b=\\ell_2/2,\\, c=\\ell_3/2$. The hyperbolic hexagon law fixes each seam $s_3$ uniquely via $\\cosh s_3 = (\\cosh c + \\cosh a\\cosh b)/(\\sinh a\\sinh b)$, and Gauss–Bonnet gives total area $2\\pi$.</p><p>By the Collar Lemma, any simple closed geodesic of length $\\ell$ has an embedded tubular collar of width $2w = 2\\operatorname{arsinh}(1/\\sinh(\\ell/2)) \\sim 2\\ln(4/\\ell)$. Decomposing a genus-$g$ surface into $2g-2$ pants and gluing cuffs with Fenchel–Nielsen twist $\\tau$ parametrizes Teichmüller space $\\mathcal{T}_g \\cong \\mathbb{R}_+^{3g-3}\\times\\mathbb{R}^{3g-3}$.</p><p class="ref">Werner Fenchel &amp; Jakob Nielsen (1940s); Linda Keen (1974).</p>`),
+  draw,
+});
+
+texLabels = DM.texLabels(app);
+
+app.onResize(a => {
+  diskPane = a.pane('disk');
+  collarPane = a.pane('collar');
+  if (diskPane) {
+    diskGeom = diskPane.fitCircle(a.W <= 680 ? 14 : 24);
+  }
+  if (collarPane) {
+    const topPad = 24;
+    const botPad = a.W <= 680 ? 18 : 0;
+    const availH = Math.max(60, collarPane.h - topPad - botPad);
+    if (a.W <= 680) {
+      const gapX = 10;
+      const w1 = (collarPane.w - gapX) * 0.54;
+      const w2 = collarPane.w - gapX - w1;
+      plotRect = { x: collarPane.x, y: collarPane.y + topPad, w: w1, h: availH };
+      twistRect = { x: collarPane.x + w1 + gapX, y: collarPane.y + topPad, w: w2, h: availH };
+    } else {
+      const plotH = availH * 0.54;
+      const twistH = availH - plotH - 8;
+      plotRect = { x: collarPane.x, y: collarPane.y + topPad, w: collarPane.w, h: plotH };
+      twistRect = { x: collarPane.x, y: collarPane.y + topPad + plotH + 8, w: collarPane.w, h: twistH };
+    }
+  }
+});
+
+/* ---------- pointer interaction ---------- */
+
+app.pointer({
+  down: p => {
+    dragTarget = null;
+    // Check disk cuff handles
+    let bestD = 22;
+    for (const h of dragHandles) {
+      const d = Math.hypot(p.x - h.x, p.y - h.y);
+      if (d < bestD) { bestD = d; dragTarget = h.id; }
+    }
+    // Check bottom twist strip
+    if (!dragTarget && twistRect && p.x >= twistRect.x && p.x <= twistRect.x + twistRect.w && p.y >= twistRect.y && p.y <= twistRect.y + twistRect.h) {
+      dragTarget = 'tau';
+    }
+    if (dragTarget) app.cursor('grabbing');
+  },
+  drag: (p, d) => {
+    if (!dragTarget) return;
+    if (dragTarget === 'tau') {
+      const compact = app.W <= 680;
+      const bw = Math.max(60, twistRect.w - (compact ? 20 : 48));
+      const periodPx = bw * 0.48;
+      const nextTau = DM.clamp(app.get('tau') + d.dx / periodPx, -1, 1);
+      app.set('tau', Math.round(nextTau * 50) / 50);
+      return;
+    }
+    // Drag radially relative to disk center to adjust cuff length intuitively
+    const dx = p.x - diskGeom.x;
+    const dy = p.y - diskGeom.y;
+    const radial = Math.hypot(dx, dy);
+    const nx = radial > 1 ? dx / radial : 0;
+    const ny = radial > 1 ? dy / radial : 0;
+    const delta = (d.dx * nx + d.dy * ny) * 0.018;
+    if (dragTarget === 'cuff1') {
+      app.set('l1', DM.clamp(Math.round((app.get('l1') + delta) * 20) / 20, 0.25, 4.0));
+    } else if (dragTarget === 'cuff2') {
+      app.set('l2', DM.clamp(Math.round((app.get('l2') + delta) * 20) / 20, 0.4, 4.0));
+    } else if (dragTarget === 'cuff3') {
+      l3 = DM.clamp(Math.round((l3 + delta) * 20) / 20, 0.4, 4.0);
+    }
+  },
+  hover: p => {
+    let over = dragHandles.some(h => Math.hypot(p.x - h.x, p.y - h.y) < 18);
+    if (!over && twistRect && p.x >= twistRect.x && p.x <= twistRect.x + twistRect.w && p.y >= twistRect.y && p.y <= twistRect.y + twistRect.h) {
+      over = true;
+    }
+    app.cursor(over ? 'grab' : '');
+  },
+  up: () => {
+    dragTarget = null;
+    app.cursor('');
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('right-angled hexagon cosine law and Minkowski closure hold across cuff triples', () => {
+  const cases = [
+    [0.35, 1.4, 2.2],
+    [1.6, 2.0, 2.4],
+    [2.8, 0.7, 3.6],
+    [1.1, 1.1, 1.1],
+  ];
+  for (const [c1, c2, c3] of cases) {
+    const H = buildHexagon(c1, c2, c3);
+    if (H.hexLawErr > 1e-12) return `hexLawErr=${H.hexLawErr}`;
+    if (H.closureErr > 1e-11) return `closureErr=${H.closureErr}`;
+    // Verify all 6 corners are orthogonal (<N_i, N_{i+1}> = 0)
+    for (let i = 0; i < 6; i++) {
+      const dot = Math.abs(minkDot(H.normals[i], H.normals[(i + 1) % 6]));
+      if (dot > 1e-11) return `non-orthogonal corner ${i}: ${dot}`;
+    }
+  }
+  return true;
+});
+
+DM.test('Gauss-Bonnet area of glued pair of pants equals 2*pi', () => {
+  const cases = [
+    [0.3, 3.2, 0.9],
+    [1.5, 2.0, 2.2],
+    [3.5, 3.5, 3.5],
+  ];
+  for (const [c1, c2, c3] of cases) {
+    const H = buildHexagon(c1, c2, c3);
+    if (Math.abs(H.pantsArea - 2 * Math.PI) > 1e-10) {
+      return `area=${H.pantsArea} != 2pi`;
+    }
+  }
+  return true;
+});
+
+DM.test('Collar Lemma width fits strictly inside pants and obeys tanh(w/2) = exp(-l/2)', () => {
+  for (const c1 of [0.25, 0.6, 1.5, 3.0]) {
+    const H = buildHexagon(c1, 1.8, 2.1);
+    const minSep = Math.min(H.s[1], H.s[2], H.dOppS1);
+    if (!(H.wCollar < minSep)) return `collar ${H.wCollar} >= minSep ${minSep}`;
+    const err = Math.abs(Math.tanh(H.wCollar * 0.5) - Math.exp(-c1 * 0.5));
+    if (err > 1e-12) return `tanh(w/2) identity err=${err}`;
+  }
+  return true;
+});
+
+DM.test('Fenchel-Nielsen boost and reflection preserve cuff and seam lengths', () => {
+  const H = buildHexagon(1.5, 2.0, 2.2);
+  const shift = -H.a * 0.5;
+  const h1 = transformHex(H, p => boostX(p, shift));
+  const h2 = transformHex(h1, p => boostX(reflectMink(p, [0, -1, 0]), 0.37 * H.l1));
+  for (let i = 0; i < 6; i++) {
+    const d1 = hypDist(h1.verts[i], h1.verts[(i + 1) % 6]);
+    const d2 = hypDist(h2.verts[i], h2.verts[(i + 1) % 6]);
+    if (Math.abs(d1 - H.lengths[i]) > 1e-11 || Math.abs(d2 - H.lengths[i]) > 1e-11) {
+      return `isometry drift on edge ${i}: ${d1} vs ${d2} vs ${H.lengths[i]}`;
+    }
+  }
+  return true;
+});
+</script>
+</body>
+</html>

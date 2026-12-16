@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '029',
+      date: '2026-12-16',
+      file: '2026-12-16-fenchel-nielsen-hyperbolic-pants.html',
+      title: 'Fenchel–Nielsen Coordinates & Hyperbolic Pants',
+      hook: 'Two right-angled hexagons build a hyperbolic pair of pants, collared and twisted into surfaces.',
+      topics: ['hyperbolic', 'topology'],
+      defaultTheme: 'light',
+      form: 'panes',
+    },
+    {
       plate: '028',
       date: '2026-12-15',
       file: '2026-12-15-horocycles-modular-equidistribution.html',

@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Fenchel–Nielsen Coordinates & Hyperbolic Pants
-- topics: hyperbolic, topology · form: panes+plot (right-angled hexagons in Poincaré disk | collar length & twist parameter) · theme: light · modules: `draw`, `plot`, `math-complex`, `tex`
-- idea: any hyperbolic pair of pants splits along three geodesic seams into two identical right-angled hexagons uniquely determined by the three boundary cuff lengths $(\ell_1, \ell_2, \ell_3)$.
-- gesture: drag cuff lengths $\ell_1, \ell_2, \ell_3$ or adjust the twist angle $\tau$ gluing two pants into a genus-2 surface.
-- aha: as a cuff shrinks ($\ell \to 0$), the Collar Lemma forces a wide hyperbolic collar around it to blow up logarithmically like $2\operatorname{arsinh}(1/\sinh(\ell/2))$.
-- live check: hyperbolic hexagon law $\cosh(c) = \frac{\cosh a \cosh b + \cosh c'}{\sinh a \sinh b}$ and pants area $2\pi$ (`DM.check`).
-- tour: right-angled hyperbolic hexagon in $\mathbb{D}^2$ -> mirror two hexagons to form one hyperbolic pair of pants -> shrink one cuff to watch the Collar Lemma neighborhood swell -> glue two pants with twist $\tau$.
-- math: Werner Fenchel and Jakob Nielsen (1940s); decomposing a genus-$g$ surface into $2g-2$ hyperbolic pants parametrizes Teichmüller space $\mathcal{T}_g \cong \mathbb{R}_+^{3g-3} \times \mathbb{R}^{3g-3}$.
-
 ## Seifert Surfaces & Knot Genus
 - topics: topology, geometry · form: 3D orientable spanning surface & twisted bands · theme: dark · modules: `space3d`, `draw`, `tex`
 - idea: smoothing every crossing of an oriented knot diagram yields disjoint Seifert circles connected by half-twisted bands, building a two-sided surface in $\mathbb{R}^3$ bounded by the knot.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: zero interior angle defect $\sum \theta_i - 2\pi \approx 0$ and pairwise external tangency residual (`DM.check`).
 - tour: initial unbalanced radii with overlapping flowers -> run Thurston’s relaxation step -> deform boundary circle sizes to induce discrete quasiconformal stretch -> inspect exponential error decay.
 - math: Paul Koebe (1936), E. M. Andreev (1970), and William Thurston (1985); circle packings provide constructive discrete analogs of conformal maps and hyperbolic polyhedra.
+
+## Nielsen–Thurston Classification & Mapping Tori
+- topics: topology, dynamics · form: 3d (Anosov mapping torus & invariant foliations in $\mathbb{R}^3$) · theme: dark · modules: `space3d`, `math-linalg`, `draw`, `tex`
+- idea: every surface homeomorphism is isotopic to one of three canonical types—periodic, reducible, or pseudo-Anosov—determined on the torus by the trace $|\operatorname{tr}(A)|$ of $A \in \mathrm{SL}_2(\mathbb{Z})$.
+- gesture: orbit the 3D mapping torus, switch between elliptic ($|\operatorname{tr}|<2$), parabolic ($|\operatorname{tr}|=2$), and hyperbolic Arnold cat ($|\operatorname{tr}|>2$) monodromies, or slide the suspension fiber $t \in [0,1]$.
+- aha: when $|\operatorname{tr}(A)| > 2$, stable and unstable eigen-foliations stretch by $\lambda > 1$ and contract by $\lambda^{-1}$ along the suspension flow, building a hyperbolic Sol 3-manifold.
+- live check: eigenvalue product $\lambda_+ \lambda_- = \det(A) = 1$ and golden stretch factor $\lambda = \frac{3+\sqrt{5}}{2}$ for $A = \begin{pmatrix}2&1\\1&1\end{pmatrix}$ (`DM.check`).
+- tour: periodic elliptic rotation -> parabolic Dehn twist shearing vertical fibers -> hyperbolic pseudo-Anosov stretch along irrational eigen-leaves -> trace a suspended periodic orbit closing inside the mapping torus.
+- math: Jakob Nielsen (1927–1944) and William Thurston (1988); the Nielsen–Thurston classification links mapping class groups, measured foliations, and Thurston's hyperbolization of fibered 3-manifolds.
