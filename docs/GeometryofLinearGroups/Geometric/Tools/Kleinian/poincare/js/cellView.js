@@ -2,7 +2,7 @@
 // All inputs here are ordinary serialized worker results.
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { cellMaterial } from './cellMaterial.js';
+import { cellMaterial, focusFaces, pickBallFace } from './cellMaterial.js';
 import { createLimitSet } from './limitSet.js';
 import { arrToMat } from './compute.js';
 
@@ -10,7 +10,30 @@ const colors=[0x52d7c8,0x829aff,0xf19a80,0xcb99ef,0xffce71,0x5fbfee,0xdc739a,0x9
 const color=i=>colors[i%colors.length];
 const vec=a=>new T.Vector3().fromArray(a);
 
-export function cellView(host) {
+// Draw only the far hemisphere's parallels and meridians. The grid
+// provides depth cues without putting triangulation over a selected wall.
+function globeGrid() {
+    const lines=[];
+    function ring(point) {
+        let prev=point(0);
+        for (let i=1;i<=128;i++) {
+            const p=point(2*Math.PI*i/128);
+            lines.push(prev,p);
+            prev=p;
+        }
+    }
+    for (let i=-3;i<=3;i++) {
+        const a=i*Math.PI/8;
+        ring(t=>new T.Vector3(Math.cos(a)*Math.cos(t),Math.sin(a),Math.cos(a)*Math.sin(t)));
+    }
+    for (let i=0;i<8;i++) {
+        const phi=i*Math.PI/8;
+        ring(a=>new T.Vector3(Math.sin(a)*Math.cos(phi),Math.cos(a),Math.sin(a)*Math.sin(phi)));
+    }
+    return new T.BufferGeometry().setFromPoints(lines);
+}
+
+export function cellView(host, onFace = null) {
     const renderer=new T.WebGLRenderer({alpha:true,antialias:true});
     const canvas=renderer.domElement;
     host.append(canvas);
@@ -26,14 +49,40 @@ export function cellView(host) {
     mesh.renderOrder=-1;
     mesh.visible=false;
     scene.add(mesh);
+    if (onFace) {
+        let start;
+        canvas.addEventListener('pointerdown',e=>{
+            start=e.isPrimary ? [e.clientX,e.clientY] : null;
+        });
+        canvas.addEventListener('pointermove',e=>{
+            if (start && Math.hypot(e.clientX-start[0],e.clientY-start[1])>5) start=null;
+        });
+        canvas.addEventListener('pointerup',e=>{
+            if (!start || !mesh.visible || e.button!==0) return;
+            start=null;
+            const b=canvas.getBoundingClientRect(), ray=new T.Raycaster();
+            ray.setFromCamera(new T.Vector2(2*(e.clientX-b.left)/b.width-1,1-2*(e.clientY-b.top)/b.height),camera);
+            onFace(pickBallFace(ray.ray,u.u_faces.value.slice(0,u.u_faceCount.value)).index);
+        });
+    }
     const limit=createLimitSet(scene);
     limit.setOmega(.24);
     limit.setIterations(32);
     const shell=new T.Mesh(new T.SphereGeometry(1,80,50),
         new T.MeshBasicMaterial({color:0x75bafa,transparent:true,opacity:.075,depthWrite:false,side:T.BackSide}));
     scene.add(shell);
-    const grid=new T.LineSegments(new T.WireframeGeometry(new T.SphereGeometry(1,16,10)),
-        new T.LineBasicMaterial({color:0x85b3ed,transparent:true,opacity:.078,depthWrite:false}));
+    const grid=new T.LineSegments(globeGrid(),new T.ShaderMaterial({
+        transparent:true,depthWrite:false,
+        vertexShader:`
+            varying float alpha;
+            void main(){
+                alpha=0.12*smoothstep(0.,1.,dot(position,position-cameraPosition));
+                gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+            }`,
+        fragmentShader:`
+            varying float alpha;
+            void main(){gl_FragColor=vec4(.51,.70,.93,alpha);}`
+    }));
     scene.add(grid);
     const marks=new T.Group();
     scene.add(marks);
@@ -69,17 +118,28 @@ export function cellView(host) {
         m.renderOrder=5;
         marks.add(m);
     }
-    function show(walls,{mode='domain',center,point,cut,highlight=-1}={}) {
+    function show(walls,{mode='domain',center,point,cut,highlight=-1,selected=-1,light=false,opacity=1}={}) {
         clear();
-        mesh.visible=!!walls.length && mode!=='limit';
+        mesh.visible=!!walls.length && mode!=='limit' && opacity>0;
         grid.visible=mode==='domain';
         u.u_faceCount.value=Math.min(walls.length,u.u_faces.value.length);
         for (let i=0;i<u.u_faceCount.value;i++) {
             const w=walls[i], j=w.pairing?.partner;
-            const hex=i===highlight ? 0xffb541 : color(j>=0 ? Math.min(i,j) : w.id ?? i);
-            u.u_faceColor.value[i].set((hex>>16)/255,((hex>>8)&255)/255,(hex&255)/255);
+            const hex=color(j>=0 ? Math.min(i,j) : w.id ?? i);
+            u.u_faceColor.value[i].set((hex>>16)/255,((hex>>8)&255)/255,(hex&255)/255,0);
             u.u_faces.value[i].fromArray(w.cov);
         }
+        const focus=new Map();
+        if (highlight>=0) focus.set(highlight,3);
+        if (selected>=0 && walls[selected]) {
+            const partner=walls[selected].pairing?.partner;
+            if (partner>=0) focus.set(partner,2);
+            focus.set(selected,1);
+        }
+        focusFaces(material,focus);
+        u.u_opacity.value=opacity;
+        u.u_lightMode.value=light ? 1 : 0;
+        u.u_bgColor.value.setHex(light ? 0xeef1f8 : 0x05070f,T.LinearSRGBColorSpace);
         limit.setEnabled(mode!=='domain');
         if (mode!=='domain') limit.update({walls:walls.map(w=>({
             cov:new T.Vector4().fromArray(w.cov),pairing:w.pairing && {matrix:arrToMat(w.pairing.alg)}

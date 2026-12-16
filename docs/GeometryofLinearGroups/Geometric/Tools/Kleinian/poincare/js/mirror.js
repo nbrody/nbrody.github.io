@@ -1,4 +1,4 @@
-import { ballDistance } from './shaders.js';
+import { focusInk, ballDistance } from './shaders.js';
 /**
  * Mirror rendering: multi-bounce reflections that travel along
  * HYPERBOLIC GEODESICS of the Poincaré ball.
@@ -23,7 +23,7 @@ export const mirrorFragmentShader = `
     varying vec4 vClipPos;
     uniform vec3 u_cameraPos;
     uniform vec4 u_faces[256];
-    uniform vec3 u_faceColor[256];
+    uniform vec4 u_faceColor[256];
     uniform int u_faceCount;
     uniform float u_time;
     uniform float u_opacity;
@@ -83,7 +83,7 @@ export const mirrorFragmentShader = `
     }
 
     vec3 faceColor(int idx) {
-        return idx >= 0 ? u_faceColor[idx] : vec3(0.02);
+        return idx >= 0 ? u_faceColor[idx].rgb : vec3(0.02);
     }
 
     // Proximity of p to an edge of face idx: distance between the face SDF
@@ -99,6 +99,7 @@ export const mirrorFragmentShader = `
         return 1.0 - smoothstep(0.0, max(u_edgeLightWidth, 1e-6), abs(sdWall(p, u_faces[idx]) - d2));
     }
 
+    ${focusInk}
     void main() {
         vec3 rd = normalize(vWorldPosition - u_cameraPos);
         vec3 ro = u_cameraPos;
@@ -195,6 +196,8 @@ export const mirrorFragmentShader = `
             }
         }
 
+        if (faceIdx >= 0 && u_faceColor[faceIdx].w > 0.5)
+            col = mix(col, focusInk(u_faceColor[faceIdx].w), 0.56);
         // Depth write from the FIRST hit (mirror content is virtual)
         vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         float ndcDepth = clipPos.z / clipPos.w;

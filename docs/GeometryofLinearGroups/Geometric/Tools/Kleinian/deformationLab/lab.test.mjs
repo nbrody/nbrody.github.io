@@ -49,3 +49,50 @@ test('family parameters, free motion, root selection and numerical maps',()=>{
     const invalid=experiment({source:s,traceOnly:true,word:'z'});
     assert.match(invalid.wordError,/not a generator/);
 });
+
+import { compile, preset, bendSource, slope } from './lamination.js';
+import { lifts, createFolds } from './folds.js';
+import { Scene } from 'three';
+
+test('marked bends, rational approximation and finite pleating use the same axes',()=>{
+    const base=normalize(families[0]);
+    assert.deepEqual(slope('−6/9',21),[3,-2]);
+    assert.deepEqual(slope('1/0',21),[0,1]);
+    assert.deepEqual(slope('1.61803398875',21),[8,13]);
+    assert.deepEqual(slope('1.61803398875',55),[21,34]);
+    for (const bad of ['0/0','-','1/55']) assert.throws(()=>slope(bad,21));
+    assert.throws(()=>compile({...preset('a'),lw:-1}));
+    const point={re:.24,im:-.68};
+    const comm=(a,b)=>a.mul(b).mul(a.inv()).mul(b.inv());
+    const scene=new Scene(),layer=createFolds(scene);
+    for (const config of [preset('a'),preset('b'),preset('c'),preset('d'),preset('pants'),
+        {...preset('pants'),left:'-2/3',right:'3/2'},
+        {...preset('golden'),limit:55},{...preset('golden'),left:'-1/54'}]) {
+        const plan=compile(config);
+        assert.equal(bendSource(base,plan,{re:0,im:0}),base);
+        const source=bendSource(base,plan,point);
+        const {matrices:[a,b,c,d],exactCtx}=buildGroup(source);
+        assert.ok(!exactCtx);
+        assert.ok(distFromIdentityPSL(comm(a,b).mul(comm(c,d)))<1e-8);
+        for (const [i,curve] of plan.curves.entries()) {
+            const [m,n]=slope(i ? config.right : config.left,config.limit);
+            assert.deepEqual(curve.axes.map(row=>row.length),[Math.abs(n),m]);
+            if (curve.weight && m+Math.abs(n)<5) {
+                const word=curve.name.replace(/([A-D])(⁻¹)?/g,(_,x,inv)=>inv ? x : x.toLowerCase());
+                const trace=projectiveTrace([a,b,c,d],word);
+                const start=projectiveTrace(buildGroup(base).matrices,word);
+                assert.ok(Math.hypot(trace.re-start.re,trace.im-start.im)<1e-7);
+            }
+        }
+        const lines=lifts(plan,2);
+        for (const {tips:[s,t]} of lines) for (const {tips:[u,v]} of lines) {
+            const inside=x=>Math.min(s,t)<x && x<Math.max(s,t);
+            assert.equal(inside(u),inside(v),'lifts must be disjoint');
+        }
+        layer.update(plan,2,point);
+        for (const mesh of scene.children[0].children)
+            assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
+    }
+    const extreme=compile({...preset('a'),left:'1/54'});
+    assert.throws(()=>bendSource(base,extreme,{re:3,im:0}),/precision/);
+});

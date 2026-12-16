@@ -17,7 +17,7 @@
  *
  * Walls arrive as normalized Minkowski covectors, as in shaders.js.
  */
-import { MAX_FACES, ballDistance } from './shaders.js';
+import { MAX_FACES, focusInk, ballDistance } from './shaders.js';
 
 export const marbleDefaults = {
     marbleRadius: 1.02,
@@ -31,7 +31,7 @@ export const marbleFragmentShader = `
     varying vec4 vClipPos;
     uniform vec3 u_cameraPos;
     uniform vec4 u_faces[${MAX_FACES}];
-    uniform vec3 u_faceColor[${MAX_FACES}];
+    uniform vec4 u_faceColor[${MAX_FACES}];
     uniform int u_faceCount;
     uniform float u_time;
     uniform float u_opacity;
@@ -87,7 +87,7 @@ export const marbleFragmentShader = `
     // Rich, jewel-toned colored glass hue for face idx (free faces stay clear pale aqua).
     vec3 glassFaceColor(int idx) {
         if (idx < 0) return vec3(0.84, 0.94, 0.97);
-        vec3 c = clamp(u_faceColor[idx], vec3(0.015), vec3(1.0));
+        vec3 c = clamp(u_faceColor[idx].rgb, vec3(0.015), vec3(1.0));
         float lum = dot(c, vec3(0.299, 0.587, 0.114));
         return clamp(mix(vec3(lum), c, 1.38), vec3(0.015), vec3(1.0));
     }
@@ -224,6 +224,7 @@ export const marbleFragmentShader = `
         return clamp(a / b, 0.0, 1.0);
     }
 
+    ${focusInk}
     void main() {
         vec3 rd = normalize(vWorldPosition - u_cameraPos);
         vec3 ro = u_cameraPos;
@@ -271,6 +272,8 @@ export const marbleFragmentShader = `
             if (dot(nFront, rdIn) > 0.0) nFront = -nFront;
 
             vec3 cFront = glassFaceColor(fFront);
+            if (fFront >= 0 && u_faceColor[fFront].w > 0.5)
+                cFront = focusInk(u_faceColor[fFront].w);
             float cosFront = clamp(dot(nFront, -rdIn), 0.0, 1.0);
             float F_front = fresnelSchlick(cosFront, IOR_MARBLE, IOR_GLASS);
 

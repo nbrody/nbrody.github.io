@@ -56,7 +56,7 @@ export function loadDomainUniforms(domain, colors) {
     for (let i = 0; i < MAX_FACES; i++) {
         if (i < n) faces[i].copy(walls[i].cov);
         else faces[i].copy(EMPTY);
-        if (i < n && colors && colors[i]) cols[i].set(colors[i][0], colors[i][1], colors[i][2]);
+        if (i < n && colors && colors[i]) cols[i].set(colors[i][0], colors[i][1], colors[i][2], cols[i].w);
     }
     material.uniforms.u_faceCount.value = n;
 }

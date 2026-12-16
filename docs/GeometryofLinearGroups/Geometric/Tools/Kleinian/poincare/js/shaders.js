@@ -27,13 +27,22 @@ export const vertexShader = `
 export const ballDistance = `return (2.0*dot(W.xyz,p) - W.w*(1.0+dot(p,p))) /
             (1.0 + length(W.xyz - W.w*p));`;
 
+export const focusInk = `
+    vec3 focusInk(float mark) {
+        float role = mod(mark,4.0);
+        return role > 2.5 ? vec3(1.0,0.66,0.08) :
+                    role > 1.5 ? vec3(1.0,0.28,0.62) : vec3(0.05,0.75,1.0);
+    }
+`;
+
 export const fragmentShader = `
     precision highp float;
     varying vec3 vWorldPosition;
     varying vec4 vClipPos;
     uniform vec3 u_cameraPos;
     uniform vec4 u_faces[${MAX_FACES}];
-    uniform vec3 u_faceColor[${MAX_FACES}];
+    uniform vec4 u_faceColor[${MAX_FACES}];
+    uniform bool u_focus;
     uniform int u_faceCount;
     uniform float u_time;
     uniform float u_opacity;
@@ -165,7 +174,7 @@ export const fragmentShader = `
     }
 
     vec3 faceColor(int idx) {
-        vec3 c = idx >= 0 ? u_faceColor[idx] : vec3(0.6);
+        vec3 c = idx >= 0 ? u_faceColor[idx].rgb : vec3(0.6);
         // Light mode washes the hues toward pastel so they sit on paper.
         return mix(c, mix(c, vec3(1.0), 0.62), u_lightMode);
     }
@@ -205,26 +214,34 @@ export const fragmentShader = `
         return abs(sdWall(p, u_faces[faceIdx]) - d2);
     }
 
-    // The colour of a surface point: n faces the viewer, edge is how much of
-    // an edge line lies here, behind marks a wall seen through a free face.
-    vec3 shade(vec3 p, vec3 n, vec3 rd, vec3 baseCol, float edge, bool behind) {
-        edge *= u_edgeLines;
-        vec3 lightDir = normalize(vec3(1, 1, 1));
-        // Lift the shadow floor on light backgrounds: unlit faces should
-        // read as tinted paper, not as holes.
-        float diff = max(mix(0.2, 0.62, u_lightMode), dot(n, lightDir));
-        float fresnel = pow(1.0 - max(0.0, dot(n, -rd)), 5.0);
-        // Rim light reads as a white sheen on dark, but as grime on light,
-        // so it softens; edges darken instead of glowing.
-        vec3 col = baseCol * diff + fresnel * mix(0.5, 0.12, u_lightMode);
-        col += edge * mix(0.3, -0.22, u_lightMode);
-        // Walls seen from behind, through a free face, recede a little.
-        if (behind) col = mix(col, u_bgColor, 0.25);
-        // Ball: fade toward the ideal sphere, but only partly, so a face keeps
-        // its colour out to its circle at infinity and tangencies stay
-        // visible. UHS: gently fade toward the floor (y→0). Edges fade less.
-        float fog = u_uhs ? 0.7 * (1.0 - smoothstep(0.0, 0.18, p.y)) : 0.6 * smoothstep(0.8, 1.0, length(p));
-        return mix(col, u_bgColor, fog * (1.0 - 0.6 * edge));
+    ${focusInk}
+    // Light the curved surface in camera space as well as world space.
+    // The soft fill keeps the shape visible on the unlit side of a wall.
+    vec3 shade(vec3 p, vec3 n, vec3 rd, vec3 base, int id, float gapPx, bool behind) {
+        vec3 key = normalize(vec3(0.65, 1.0, 0.8));
+        float facing = clamp(dot(n, -rd), 0.0, 1.0);
+        float rim = pow(1.0-facing, 3.0);
+        float diffuse = smoothstep(-0.55, 1.0, dot(n, key));
+        float light = mix(0.28, 0.84, diffuse) + 0.14*facing;
+        float gloss = pow(max(0.0, dot(n, normalize(key-rd))), 26.0);
+        vec3 col = base * mix(light, 0.60+0.40*light, u_lightMode);
+        col += (0.23*rim + 0.13*gloss) * mix(1.0, 0.42, u_lightMode);
+        float edge = 1.0-smoothstep(0.12, 1.35, gapPx);
+        col += edge * mix(0.32, -0.25, u_lightMode) * u_edgeLines;
+        if (behind) col = mix(col, u_bgColor, 0.18);
+        float fog = u_uhs ? 0.64*(1.0-smoothstep(0.0,0.18,p.y)) : 0.54*smoothstep(0.8,1.0,length(p));
+        col = mix(col, u_bgColor, fog * (1.0-0.6*edge*u_edgeLines));
+        if (!u_focus || id < 0) return col;
+        float mark = u_faceColor[id].w;
+        if (mark < 0.5) return mix(col, u_bgColor, 0.20);
+        vec3 tint = focusInk(mark);
+        vec3 body = tint*(0.48+0.49*light) + 0.18*rim + 0.18*gloss;
+        body = mix(body, mix(tint,vec3(1.0),0.48)*(.80+.20*light), u_lightMode);
+        // A narrow contour over a softer inner band follows every cusp.
+        vec3 ink = mix(mix(tint,vec3(1.0),0.64),tint*0.54,u_lightMode);
+        float line = 1.0-smoothstep(0.75,2.25,gapPx);
+        float band = 0.28*(1.0-smoothstep(0.0,9.0,gapPx));
+        return mix(mix(col,body,0.87),ink,max(line,band));
     }
 
     // A wall seen from inside the domain, premultiplied, with its edges
@@ -233,8 +250,8 @@ export const fragmentShader = `
         vec3 p = ro + rd * t;
         vec3 n = -wallNormal(p, id);
         float fp = t * pixAngle / max(0.2, abs(dot(n, rd)));
-        float edge = 1.0 - smoothstep(0.0, 1.25 * fp, edgeGapAt(p, id));
-        return vec4(shade(p, n, rd, faceColor(id), edge, true), 1.0) * u_opacity;
+        float gapPx = edgeGapAt(p, id) / max(fp, 1e-6);
+        return vec4(shade(p, n, rd, faceColor(id), id, gapPx, true), 1.0) * u_opacity;
     }
 
     float depthAt(vec3 p) {
@@ -317,7 +334,7 @@ export const fragmentShader = `
             vec4 col = back;
             if (cover > 0.0) {
                 vec3 n0 = wallNormal(p0, kn);
-                vec4 wall = vec4(shade(p0, n0, rd, faceColor(kn), 1.0, false), 1.0) * u_opacity;
+                vec4 wall = vec4(shade(p0, n0, rd, faceColor(kn), kn, 0.0, false), 1.0) * u_opacity;
                 col = mix(back, wall, cover);
                 depth = min(depth, depthAt(p0));
             }
@@ -337,10 +354,10 @@ export const fragmentShader = `
 
         float edgeGap = faceIdx >= 0 ? edgeGapAt(p, faceIdx) : 1.0;
         // Pixel-scaled antialiasing keeps the edges legible while zooming.
-        float edgeWidth = max(0.001, 1.25 * fwidth(edgeGap));
-        float edge = faceIdx >= 0 ? 1.0 - smoothstep(0.0, edgeWidth, edgeGap) : 0.0;
-
-        vec3 col = shade(p, n, rd, baseCol, edge, false);
+        float fp = max(t * pixAngle, 1e-6);
+        float edgeWidth = clamp(fwidth(edgeGap), 0.55*fp, 3.0*fp);
+        float gapPx = faceIdx >= 0 ? edgeGap / edgeWidth : 1e5;
+        vec3 col = shade(p, n, rd, baseCol, faceIdx, gapPx, false);
         float alpha = cap ? u_opacity * 0.35 : u_opacity;
         gl_FragDepth = depthAt(p);
 

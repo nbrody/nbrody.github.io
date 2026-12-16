@@ -81,7 +81,9 @@ export function parameterMap({move,source,word}) {
         for (let i=0;i<total;i++) {
             const x=i%n, y=Math.floor(i/n);
             const p=from((x+.5)/n,(y+.5)/n);
-            const reply=await worker.request({source:source(p),preview,traceOnly,word:word()});
+            let input;
+            try { input=source(p); } catch { /* outside numerical range */ }
+            const reply=input ? await worker.request({source:input,preview,traceOnly,word:word()}) : {};
             if (id!==epoch) return;
             const v=metricValue(metric,reply.result);
             if (v==null) missing++;
@@ -124,7 +126,7 @@ export function parameterMap({move,source,word}) {
         draw();
     }
     return {
-        run, clear,
+        run, clear, sampled:()=>running || cells.length>0,
         setup(p,ends,line,range) {
             point=center=p;path=ends;real=line;radius=range;
             clear();sync();

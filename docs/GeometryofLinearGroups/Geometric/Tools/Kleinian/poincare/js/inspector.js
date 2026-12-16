@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import {
-    Matrix2x2, wallSD, projectToWall, applyMatrixToBall, invertWord, reduceWord,
+    Matrix2x2, applyMatrixToBall, invertWord, reduceWord,
     wallOutwardNormal, ballToMinkowski, lorentzMatrix, lorentzApply
 } from './math.js';
 import { edgeSamples, edgePoint, kleinToBall, ballToKlein } from './polyhedron.js';
@@ -14,8 +14,9 @@ import { cuspNull, horoballInBall, kleinToHyperboloid } from './cusps.js';
 import { geodesicInDomain } from './invariants.js';
 import { app, sceneMatrix, fordSceneMatrix, sceneAction, wordToMatrix } from './app.js';
 import { displayedDomain, displayedHome, faceColors, faceClasses } from './domain.js';
-import { camera, renderer, view, toWorld, geomToWorld, disposeGroup, layer } from './scene.js';
-import { buildClippedFace, tubeGeometry, state as layerState } from './overlays.js';
+import { camera, renderer, view, toWorld, material, disposeGroup, layer } from './scene.js';
+import { focusFaces, pickBallFace } from './cellMaterial.js';
+import { tubeGeometry, state as layerState } from './overlays.js';
 import { wordTex, matrixLatex, typeset, escapeHtml, angleText, piText } from './format.js';
 import { planarEdgeMidpoints } from './planar.js';
 import { edgeClass, vertexClass, vertexStabilizer, edgeFlowSamples, fordPairingHome, faceCentreHome } from './gluing.js';
@@ -55,12 +56,11 @@ function uhsWallSD(p, W) {
     return Math.sign(d) * (Math.hypot(p.x + W.x / d, p.y, p.z + W.y / d) - Math.sqrt(rr));
 }
 
-function mapSDF(p, walls) {
-    const uhs = view.model === 'uhs';
-    let d = uhs ? -p.y : p.length() - 1.0;
+function uhsSDF(p, walls) {
+    let d = -p.y;
     let bestId = -1;
     for (let i = 0; i < walls.length; i++) {
-        const df = uhs ? uhsWallSD(p, walls[i].cov) : wallSD(p, walls[i].geom);
+        const df = uhsWallSD(p, walls[i].cov);
         if (df > d) { d = df; bestId = i; }
     }
     return { d, bestId };
@@ -80,14 +80,14 @@ export function rayFromEvent(event) {
 export function pickWall(ray) {
     const D = displayedDomain();
     if (!D || !D.walls.length) return { index: -1 };
-    const uhs = view.model === 'uhs';
-    const EPS = 0.002, MAX = uhs ? 26 : 10;
+    if (view.model === 'ball') return pickBallFace(ray, D.walls.map(w => w.cov));
+    const EPS = 0.002, MAX = 26;
     let t = 0.01;
     for (let iter = 0; iter < 300; iter++) {
         const p = ray.origin.clone().addScaledVector(ray.direction, t);
-        const outside = uhs ? (p.y < -0.3 || p.y > 16 || Math.abs(p.x) > 16 || Math.abs(p.z) > 16) : p.length() > 2.0;
+        const outside = p.y < -0.3 || p.y > 16 || Math.abs(p.x) > 16 || Math.abs(p.z) > 16;
         if (outside) { t += 0.05; if (t > MAX) return { index: -1 }; continue; }
-        const { d, bestId } = mapSDF(p, D.walls);
+        const { d, bestId } = uhsSDF(p, D.walls);
         if (Math.abs(d) < EPS && bestId >= 0) return { index: bestId, point: p };
         t += Math.max(EPS, Math.abs(d) * 0.9);
         if (t > MAX) return { index: -1 };
@@ -158,6 +158,7 @@ let drawSelection = null;
 export function clearHighlights({ animate = true } = {}) {
     drawSelection = null;
     disposeGroup(highlightGroup);
+    focusFaces(material, new Map());
     stopUnwrap({ animate });
 }
 
@@ -173,32 +174,29 @@ export function redrawSelection() {
     const draw = drawSelection;
     if (!draw) return;
     disposeGroup(highlightGroup);
+    focusFaces(material, new Map());
     draw();
 }
 
-export function highlightFace(idx, color, group = highlightGroup) {
-    const D = displayedDomain();
-    if (!D || idx < 0 || idx >= D.walls.length || inspect.planar) return;
-    const geom = D.walls[idx].geom;
-    const pole = projectToWall(D.conePoint, geom);
-    const covs = [];
-    D.walls.forEach((w, j) => { if (j !== idx) covs.push(w.cov); });
-    const out = [];
-    buildClippedFace(geom, pole, covs, out, 56, 4);
-    if (!out.length) {
-        // The pole projection can miss a small face; start from its centre.
-        const c = faceCenterScene(idx);
-        if (c) buildClippedFace(geom, projectToWall(c, geom), covs, out, 56, 4);
+// Colour the actual wall fragments. Only the hidden portions of the
+// perimeter need a second pass, so the partner is still easy to locate.
+function highlightFaces(marks, group = highlightGroup) {
+    if (inspect.planar) return;
+    focusFaces(material, marks, group === certGroup);
+    const colors = view.theme === 'light'
+        ? [0, 0x03699f, 0xb01459, 0x92400e] : [0, 0x7ddfff, 0xff86bb, 0xfcd34d];
+    for (const {i, j, samples} of getSkeleton().edges) {
+        const role = marks.get(i) || marks.get(j);
+        if (!role || samples.length < 2) continue;
+        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(samples.map(toWorld)),
+            new THREE.LineDashedMaterial({
+                color: colors[role], transparent: true, opacity: 0.66,
+                dashSize: 0.025, gapSize: 0.019, depthWrite: false, depthFunc: THREE.GreaterDepth
+            }));
+        line.computeLineDistances();
+        line.renderOrder = 5;
+        group.add(line);
     }
-    if (!out.length) return;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
-    geomToWorld(g);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
-        color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, depthTest: false
-    }));
-    m.renderOrder = 5;
-    group.add(m);
 }
 
 export function highlightEdgePath(samples, group = highlightGroup) {
@@ -434,8 +432,7 @@ export function handleFaceClick(idx, shift, onFocus) {
             layerState.focusKind = 'none'; layerState.focusPoint = null;
             const first = inspect.selectedFace;
             setSelection(() => {
-                highlightFace(first, 0x38bdf8);
-                highlightFace(idx, 0xfbbf24);
+                highlightFaces(new Map([[first, 1], [idx, 3]]));
             });
             const c1 = ref.cov, c2 = wall.cov;
             const ip = c1.x * c2.x + c1.y * c2.y + c1.z * c2.z - c1.w * c2.w;
@@ -450,8 +447,10 @@ export function handleFaceClick(idx, shift, onFocus) {
     layerState.focusKind = 'none'; layerState.focusPoint = null;
     inspect.selectedFace = idx;
     setSelection(() => {
-        highlightFace(idx, 0x38bdf8);
-        if (wall.pairing && wall.pairing.partner >= 0 && wall.pairing.partner !== idx) highlightFace(wall.pairing.partner, 0xf472b6);
+        const marks = new Map([[idx, 1]]);
+        const partner = wall.pairing?.partner;
+        if (partner >= 0 && partner !== idx) marks.set(partner, 2);
+        highlightFaces(marks);
     });
     let typeLabel;
     if (app.fordOn) {
@@ -725,11 +724,6 @@ function faceCenterHome(i, H = displayedHome()) {
     return faceCentreHome(H, i);
 }
 
-function faceCenterScene(i) {
-    const c = faceCenterHome(i);
-    return c ? applyMatrixToBall(displayedScene(), c) : null;
-}
-
 // Another view of the group (the Delaunay domain) may label its own faces instead.
 let labelOverride = null;
 export function setLabelOverride(fn) { labelOverride = fn; }
@@ -799,11 +793,12 @@ let certRef = null;
 /** Light up what a certificate line refers to (toggle). */
 export function showCertRef(ref) {
     disposeGroup(certGroup);
+    focusFaces(material, new Map(), true);
     if (!ref || certRef === ref) { certRef = null; return false; }
     certRef = ref;
     if (app.fordOn) return false;
     const sk = getSkeleton();
-    for (const i of ref.walls || []) highlightFace(i, 0x38bdf8, certGroup);
+    if (ref.walls?.length) highlightFaces(new Map(ref.walls.map(i => [i, 1])), certGroup);
     for (const id of ref.edges || []) {
         const e = sk.edges.find(x => x.id === id);
         if (e) highlightEdgePath(e.samples, certGroup);
@@ -817,7 +812,7 @@ export function showCertRef(ref) {
     return true;
 }
 
-export function clearCertRef() { certRef = null; disposeGroup(certGroup); }
+export function clearCertRef() { showCertRef(null); }
 
 // ---------------- closed geodesics ----------------
 
