@@ -982,7 +982,7 @@ function rowOf(row) {
  * Syntax errors, unknown symbols and division by zero throw, with err.where
  * = { constant: i } or { gen: g, entry: k }.
  */
-export function readGroup(state, { maxDegree = 32 } = {}) {
+export function readGroup(state, { maxDegree = 32, numerical = false } = {}) {
     const mats = state.mats || [], anti = state.anti || [], rowsIn = state.consts || [];
 
     // 1. names and syntax
@@ -1041,7 +1041,7 @@ export function readGroup(state, { maxDegree = 32 } = {}) {
     let reason = null, reasonWhere = null, exact = null;
     const where = { current: null };
     try {
-        exact = readExact(rows, asts, anti, maxDegree, where);
+        if (!numerical) exact = readExact(rows, asts, anti, maxDegree, where);
     } catch (e) {
         if (!(e instanceof NotExact)) {
             if (where.current) throw located(where.current.where, where.current.prefix, e);

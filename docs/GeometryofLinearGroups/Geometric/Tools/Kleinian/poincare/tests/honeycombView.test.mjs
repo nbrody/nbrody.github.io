@@ -3,18 +3,11 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createHoneycombView } from '../js/honeycombView.js';
 import { Matrix2x2 } from '../js/math.js';
-import { buildGroup } from '../js/matrixInput.js';
-import { exampleLibrary } from '../js/groupLibrary.js';
-import { runCompute, matToArr } from '../js/compute.js';
-import { serializeTowerContext } from '../js/tower.js';
-import { deserializeDomain } from '../js/domain.js';
+import { presetDomain } from './fixtures.mjs';
 import { computeDelaunayDomain } from '../js/delaunay.js';
 
 test('honeycomb renders both domains, adjusts faces, and clears old geometry', () => {
-    const ex = exampleLibrary.find(e => e.name === 'Figure eight knot group');
-    const { matrices, exactCtx } = buildGroup({ mats: ex.mats, anti: ex.anti || [], consts: ex.consts || [] });
-    const out = runCompute(JSON.parse(JSON.stringify({ gens: matrices.map(matToArr), origGens: matrices.map(matToArr), B: matToArr(Matrix2x2.identity()), maxFaces: 96, maxDepth: ex.depth || 8, fullDirichlet: false, exact: exactCtx ? serializeTowerContext(exactCtx) : null })));
-    const home = deserializeDomain(out.domain);
+    const { out, home } = presetDomain('Figure eight knot group');
     const dl = computeDelaunayDomain(home, { dim: 3 });
     assert.ok(dl.ok);
     const scene = new THREE.Scene(), view = createHoneycombView(scene);

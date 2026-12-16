@@ -588,6 +588,17 @@ export function setupSheet() {
         }
     });
     panel.addEventListener('guide-layout',layout);
+    let beforeLab=null;
+    panel.addEventListener('lab-layout',({detail:open})=>{
+        if (open && narrow.matches && beforeLab===null && height<.65) {
+            beforeLab=height;
+            height=.65;
+        } else if (!open && beforeLab!==null) {
+            if (height===.65) height=beforeLab;
+            beforeLab=null;
+        }
+        layout();
+    });
     narrow.addEventListener('change',layout);
     window.addEventListener('resize',layout);
     layout();

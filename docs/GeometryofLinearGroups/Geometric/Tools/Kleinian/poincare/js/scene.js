@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ballToUHS } from './math.js';
-import { vertexShader, fragmentShader, MAX_FACES } from './shaders.js';
+import { MAX_FACES } from './shaders.js';
 import { getPaletteSettings } from './controlPanel.js';
-import { mirrorDefaults } from './mirror.js';
+import { cellMaterial, EMPTY } from './cellMaterial.js';
 
 export const container = document.getElementById('viz-container');
 export const scene = new THREE.Scene();
@@ -30,38 +30,7 @@ controls.autoRotateSpeed = 1.0;
 
 // ---------------- the domain raymarcher ----------------
 
-const EMPTY = new THREE.Vector4(0, 0, 100, 99.995);
-const palette = getPaletteSettings();
-
-export const material = new THREE.ShaderMaterial({
-    uniforms: {
-        u_cameraPos: { value: new THREE.Vector3() },
-        u_faces: { value: Array.from({ length: MAX_FACES }, () => EMPTY.clone()) },
-        u_faceColor: { value: Array.from({ length: MAX_FACES }, () => new THREE.Vector3(0.6, 0.6, 0.7)) },
-        u_faceCount: { value: 0 },
-        u_time: { value: 0 },
-        u_opacity: { value: 1.0 },
-        u_edgeLines: { value: 0 },
-        // cosine-palette settings; a palette of hex colors has none (faces take u_faceColor)
-        u_colorMode: { value: palette.mode ?? 2 },
-        u_colorOffset: { value: palette.offset ? palette.offset.clone() : new THREE.Vector3() },
-        u_colorFreq: { value: palette.freq ?? 0 },
-        u_uhs: { value: false },
-        u_ceiling: { value: 0 },           // UHS cutaway height (0 = off)
-        u_lightMode: { value: 0 },
-        u_bgColor: { value: new THREE.Color(0x05070f) },
-        u_tieDye: { value: false },
-        u_maxBounces: { value: mirrorDefaults.maxBounces },
-        u_edgeLightWidth: { value: mirrorDefaults.edgeLightWidth },
-        u_lightIntensity: { value: mirrorDefaults.lightIntensity }
-    },
-    vertexShader,
-    fragmentShader,
-    transparent: true,
-    depthWrite: true,
-    depthTest: true,
-    side: THREE.BackSide
-});
+export const material = cellMaterial(getPaletteSettings());
 
 export const ballBox = new THREE.BoxGeometry(2.5, 2.5, 2.5);
 export const uhsBox = new THREE.BoxGeometry(14, 12, 14);

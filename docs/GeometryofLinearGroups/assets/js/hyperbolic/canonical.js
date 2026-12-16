@@ -291,13 +291,14 @@ const covClose = (a, b) =>
  * Remove walls that contribute no face — no edge and no free arc on the
  * sphere at infinity — rebuilding the polyhedron until stable. Returns it.
  */
-function pruneWalls(walls) {
+function pruneWalls(walls, onStep) {
     let poly = buildPolyhedron(walls);
     for (let pass = 0; pass < 20; pass++) {
         const keep = walls.map((_, i) =>
             poly.faces[i].edges.length > 0 || poly.freeArcs.some(fa => fa.wall === i));
         if (keep.every(Boolean)) break;
         for (let i = walls.length - 1; i >= 0; i--) if (!keep[i]) walls.splice(i, 1);
+        onStep?.('prune', walls);
         poly = buildPolyhedron(walls);
     }
     return poly;
@@ -330,6 +331,10 @@ function closeWalls(seeds, generators, ctx) {
     const { viewMat, q0, conePoint, maxFaces, wordCap, words } = ctx;
     const ptOf = (m) => applyMatrixToBall(viewMat.mul(m).normalized(), q0);
     const walls = [];
+    // Optional observer for the construction player. A stabilizer discovered
+    // during closure can restart the search with a different cone point.
+    ctx.onStep?.('start', walls, conePoint);
+    let phase = 'seed';
     let poly = buildPolyhedron(walls);
     const known = new Map();            // key → element tested (null: the identity)
     const wallOf = new Map();           // key → its wall, while it is one
@@ -375,6 +380,7 @@ function closeWalls(seeds, generators, ctx) {
         const isStab = el.fixes;
         const wall = makeWall(cov, { matrix: el.matrix, word: el.word.slice(), kind: isStab ? 'cone' : 'face' });
         walls.push(wall);
+        ctx.onStep?.(phase, walls, el.pt);
         wallOf.set(el.key, wall);
         poly = buildPolyhedron(walls);
         return true;
@@ -405,9 +411,10 @@ function closeWalls(seeds, generators, ctx) {
     }
     start.sort((a, b) => a.dist - b.dist);
     for (const el of start) tryAdd(el);
-    poly = pruneWalls(walls);
+    poly = pruneWalls(walls, ctx.onStep);
 
     const letters = generators.map((m, i) => ({ m, word: [letterOf(i)], key: pslKey(m.normalized()), pt: ptOf(m) }));
+    phase = 'closure';
     let fresh = new Set(walls.map(w => pslKey(w.elem)));
     for (let round = 0; round < CLOSURE_ROUNDS && walls.length < maxFaces; round++) {
         let reach = Infinity;
@@ -445,7 +452,7 @@ function closeWalls(seeds, generators, ctx) {
             }
         }
         if (!added) break;
-        poly = pruneWalls(walls);
+        poly = pruneWalls(walls, ctx.onStep);
         fresh = new Set(walls.map(w => pslKey(w.elem)).filter(k => !before.has(k)));
         if (fresh.size === 0) break;
     }
@@ -677,8 +684,8 @@ export function computeCanonicalDomain(generators = [], viewMat = Matrix2x2.iden
         ...(fullDirichlet ? [] : H.filter(h => distFromIdentityPSL(h.matrix) >= 1e-7)),
         ...extra, ...generatorSeeds, ...orbit.slice(0, SEED_WALLS)
     ];
-    const close = (extra) => closeWalls(seedsWith(extra), generators, { viewMat, q0, conePoint, maxFaces, wordCap, words, oracle: options.oracle });
-    let closed = close([]);
+    const close = (extra) => closeWalls(seedsWith(extra), generators, { viewMat, q0, conePoint, maxFaces, wordCap, words, oracle: options.oracle, onStep: options.onStep });
+    let closed = close(options.previewSeeds || []);
     if (H.length <= 1 && closed.stab.length && !fullDirichlet) {
         // An element fixing the basepoint that the beam did not reach (a
         // product of walls): perturb, and close again from the walls found.
@@ -702,7 +709,7 @@ export function computeCanonicalDomain(generators = [], viewMat = Matrix2x2.iden
     if (orbit.length > maxOrbit) orbit.length = maxOrbit;
 
     // Phase 5: joint pruning (a later wall can make an earlier one redundant).
-    let poly = pruneWalls(walls);
+    let poly = pruneWalls(walls, options.onStep);
 
     // Phase 6: pairings, with completion — walls revealed by transporting the
     // faces through their pairings are added, then prune/pair again until
@@ -711,7 +718,7 @@ export function computeCanonicalDomain(generators = [], viewMat = Matrix2x2.iden
         facesBuffer: _paddedBuffer, count: 0, walls,
         stabilizer: { elements: H, capped, order: H.length },
         basepoint, conePoint, q0, poly, orbit, words, notes,
-        _complete: { viewMat, vInv, wordCap, maxFaces, oracle: options.oracle }
+        _complete: { viewMat, vInv, wordCap, maxFaces, oracle: options.oracle, onStep: options.onStep }
     };
     if (!skipPairings) completeWalls(domain, { dirichlet: dirichletCheck });
     loadFacesBuffer(domain);
@@ -727,7 +734,7 @@ export function computeCanonicalDomain(generators = [], viewMat = Matrix2x2.iden
  */
 function completeWalls(domain, { dirichlet }) {
     const { walls, q0, orbit, words, notes } = domain;
-    const { viewMat, vInv, wordCap, maxFaces } = domain._complete;
+    const { viewMat, vInv, wordCap, maxFaces, onStep } = domain._complete;
     const conePoint = applyMatrixToBall(viewMat, q0);
     const covFor = (m) => bisectorCov(conePoint, applyMatrixToBall(viewMat.mul(m).normalized(), q0));
     const shortest = (m, word) => {
@@ -737,6 +744,7 @@ function completeWalls(domain, { dirichlet }) {
     let poly = domain.poly;
     let total = 0;
     assignPairings(walls, poly, viewMat, vInv);
+    onStep?.('pair', walls);
     const tooLong = new Set();
     for (let iter = 0; iter < 24; iter++) {
         const toAdd = new Map();
@@ -760,13 +768,15 @@ function completeWalls(domain, { dirichlet }) {
             if (maxViolation(poly, cov) <= CUT_TOL) continue;
             const isStab = fixesBasepoint(domain._complete.oracle, word, uhsToBall(imageOfOriginUHS(matrix)));
             walls.push(makeWall(cov, { matrix, word, kind: isStab ? 'cone' : 'face' }));
+            onStep?.('completion', walls, applyMatrixToBall(viewMat.mul(matrix).normalized(), q0));
             poly = buildPolyhedron(walls);
             added++;
         }
         if (added === 0) break;
         total += added;
-        poly = pruneWalls(walls);
+        poly = pruneWalls(walls, onStep);
         assignPairings(walls, poly, viewMat, vInv);
+        onStep?.('pair', walls);
     }
     if (tooLong.size) {
         notes.push(`${tooLong.size} completion proposal(s) skipped: words longer than ${wordCap} letters`);

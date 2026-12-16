@@ -1,19 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGroup } from '../js/matrixInput.js';
-import { serializeTowerContext } from '../js/tower.js';
 import { stabilizerOracle } from '../js/stabilizer.js';
-import { runCompute, matToArr } from '../js/compute.js';
-import { Matrix2x2, translationTowards } from '../js/math.js';
-import { exampleLibrary } from '../js/groupLibrary.js';
+import { runCompute } from '../js/compute.js';
+import { example, inputFor } from './fixtures.mjs';
 
-function input(mats, {anti = [], consts = [], point = [0,0,0]} = {}) {
-    const {matrices,exactCtx} = buildGroup({mats,anti,consts});
-    const r = Math.hypot(...point);
-    const B = r ? translationTowards({x:point[0]/r,y:point[1]/r,z:point[2]/r}, 2*Math.atanh(r)) : Matrix2x2.identity();
-    return {gens:matrices.map(g => matToArr(B.inv().mul(g).mul(B).normalized())),
-        origGens:matrices.map(matToArr), B:matToArr(B), basepointBall:point, exact:serializeTowerContext(exactCtx),
-        maxFaces:96,maxDepth:8};
+function input(mats, {anti = [], consts = [], point} = {}) {
+    return inputFor({mats, anti, consts}, point);
 }
 
 test('projective scaling preserves the exact input and the numerical domain', () => {
@@ -55,7 +47,7 @@ test('conjugating generator with a non-real scalar fixes only the real plane', (
     }
 });
 test('a rational symmetry in a degree 20 field requires no splitting extension', () => {
-    const ex = exampleLibrary.find(e => e.name === 'P(13/21)');
+    const ex = example('P(13/21)');
     const {domain,report,invariants,preview} = runCompute({...input(ex.mats,ex),preview:true});
     assert.equal(preview,true);
     assert.equal(report,undefined);

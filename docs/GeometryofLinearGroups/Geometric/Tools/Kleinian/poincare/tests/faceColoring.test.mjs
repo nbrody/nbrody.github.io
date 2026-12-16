@@ -7,13 +7,9 @@
 //   node --test --import ./tests/register.mjs tests/faceColoring.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const THREE = await import('three');
-const { Matrix2x2: M } = await import('../js/math.js');
-const { serializeTowerContext } = await import('../js/tower.js');
-const { buildGroup } = await import('../js/matrixInput.js');
-const { exampleLibrary } = await import('../js/groupLibrary.js');
-const { runCompute, matToArr, arrToMat } = await import('../js/compute.js');
-const { buildPolyhedron } = await import('../js/polyhedron.js');
+import { exampleLibrary } from '../js/groupLibrary.js';
+import { compute, loadPreset } from './fixtures.mjs';
+import { deserializeDomain } from '../js/domain.js';
 const { isRealGroup } = await import('../js/planar.js');
 const { computeDelaunayDomain, planarHome } = await import('../js/delaunay.js');
 const { discreteClassColor, discretePool, rgbToOklab } = await import('../js/paletteColors.js');
@@ -23,37 +19,20 @@ const HIROSHIGE = ['#a2d2d6', '#e88542', '#376794', '#f5a03e', '#6eb5cd', '#ffd8
 
 const pool = (colors) => (k) => discretePool(colors, k);
 
-const preset = (ex) => {
-    const consts = [...(ex.name === 'Hecke group' ? [['n', '5']] : []), ...(ex.consts || [])];
-    return { ...buildGroup({ mats: ex.mats, anti: ex.anti || [], consts }), depth: ex.depth || 8 };
-};
-
-function dirichlet({ matrices, exactCtx, depth = 8 }) {
-    const out = runCompute(JSON.parse(JSON.stringify({
-        gens: matrices.map(matToArr), origGens: matrices.map(matToArr), B: matToArr(M.identity()), maxFaces: 96, maxDepth: depth,
-        fullDirichlet: false, exact: exactCtx ? serializeTowerContext(exactCtx) : null,
-    })));
-    const walls = out.domain.walls.map(w => ({
-        cov: new THREE.Vector4(...w.cov), elem: arrToMat(w.elem), word: w.word,
-        pairing: w.pairing ? { alg: arrToMat(w.pairing.alg), word: w.pairing.word, partner: w.pairing.partner } : null
-    }));
-    return { out, gens: matrices, home: { walls, poly: buildPolyhedron(walls), conePoint: new THREE.Vector3(...out.domain.conePoint), stabilizer: out.domain.stabilizer } };
-}
-
 const partnerOf = (walls) => walls.map(w => (w.pairing ? w.pairing.partner : -1));
 
 /** Old rule: class k → palette color k (then lighter, darker…). */
 const oldColors = (classes) => classes.map(c => discreteClassColor(HIROSHIGE, c));
 
-const domains = [];
-for (const ex of exampleLibrary) {
-    let d;
-    try { d = dirichlet(preset(ex)); } catch (e) { continue; }
-    if (!d.out.domain || !d.out.domain.walls.length) continue;
-    domains.push({ name: ex.name, ...d });
-}
+const domains = exampleLibrary.map(ex => {
+    const { matrices, exactCtx, depth } = loadPreset(ex);
+    const out = compute(matrices, { exactCtx, depth });
+    return { name: ex.name, home: deserializeDomain(out.domain), gens: matrices };
+}).filter(d => d.home.walls.length);
 
-test('paired faces share a color, and the result never varies', () => {
+test('face colors are deterministic, respect pairings and improve separation', () => {
+    let better = 0, worse = 0;
+    const rows = [];
     for (const { name, home } of domains) {
         const partner = partnerOf(home.walls);
         const contacts = FC.polyhedronContacts(home.poly);
@@ -68,16 +47,7 @@ test('paired faces share a color, and the result never varies', () => {
             if (seen.has(key)) assert.equal(seen.get(key), c, `${name}: two classes share a color`);
             seen.set(key, c);
         });
-    }
-});
-
-test('faces that touch are further apart than under the old rule', () => {
-    let better = 0, worse = 0;
-    const rows = [];
-    for (const { name, home } of domains) {
-        const partner = partnerOf(home.walls);
-        const contacts = FC.polyhedronContacts(home.poly);
-        const { classes, colors, count } = FC.colorClasses(partner, contacts, pool(HIROSHIGE));
+        const { classes, colors, count } = a;
         const now = FC.separation(colors, classes, contacts).touching, then = FC.separation(oldColors(classes), classes, contacts).touching;
         if (!Number.isFinite(now)) continue;          // no two classes touch
         rows.push(`${name}: ${count} classes, nearest neighbors ${then.toFixed(3)} → ${now.toFixed(3)}`);
@@ -90,9 +60,7 @@ test('faces that touch are further apart than under the old rule', () => {
 });
 
 test('a plane polygon\'s cusps count as corners', () => {
-    const ex = exampleLibrary.find(e => e.name === 'PSL(2,ℤ)' || e.name === 'Modular group');
-    if (!ex) return;
-    const { home } = dirichlet(preset(ex));
+    const { home } = domains.find(d => d.name === 'Modular group');
     const contacts = FC.polyhedronContacts(home.poly);
     assert.ok(contacts.some(([, , w]) => w > 0.5 && w < 1), 'no tangency found at the cusp');
 });

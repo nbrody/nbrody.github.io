@@ -12,45 +12,31 @@ const THREE = await import('three');
 const { Matrix2x2: M, translationTowards, distFromIdentityPSL, lorentzMatrix, lorentzApply } = await import('../js/math.js');
 const { ballToKlein } = await import('../js/polyhedron.js');
 const CUSPS = await import('../js/cusps.js');
-const { serializeTowerContext } = await import('../js/tower.js');
-const { buildGroup } = await import('../js/matrixInput.js');
-const { exampleLibrary } = await import('../js/groupLibrary.js');
-const { runCompute, matToArr, arrToMat } = await import('../js/compute.js');
-const { buildPolyhedron } = await import('../js/polyhedron.js');
+import { buildGroup } from '../js/matrixInput.js';
+import { deserializeDomain } from '../js/domain.js';
+import { cases } from './cases.mjs';
+import { compute, example, loadPreset } from './fixtures.mjs';
 const { isRealGroup } = await import('../js/planar.js');
 const { computeDelaunayDomain, delaunayVolume, planarHome, delaunayEdgesNear, segmentDistance, GRID_CLIP, planarSides, planarTileOf } = await import('../js/delaunay.js');
 const P = await import('../js/presentation.js');
 
-const preset = (name) => {
-    const ex = exampleLibrary.find(e => e.name === name);
-    assert.ok(ex, `no preset ${name}`);
-    const consts = [...(ex.name === 'Hecke group' ? [['n', '5']] : []), ...(ex.consts || [])];
-    return { ...buildGroup({ mats: ex.mats, anti: ex.anti || [], consts }), depth: ex.depth || 8 };
-};
-
-/** The Dirichlet domain at the basepoint B·j, as the page holds it (home frame). */
-function dirichlet({ matrices, exactCtx, depth = 8 }, B = M.identity()) {
+// Normalize in the computational frame, even at the origin, as the UI does.
+function delaunay({ matrices, exactCtx, depth }, B = M.identity()) {
     const Bi = B.inv();
     const gens = matrices.map(m => Bi.mul(m).mul(B).normalized());
-    const out = runCompute(JSON.parse(JSON.stringify({
-        gens: gens.map(matToArr), origGens: matrices.map(matToArr), B: matToArr(B), maxFaces: 96, maxDepth: depth,
-        fullDirichlet: false, exact: exactCtx ? serializeTowerContext(exactCtx) : null,
-    })));
-    const walls = out.domain.walls.map(w => ({
-        cov: new THREE.Vector4(...w.cov), elem: arrToMat(w.elem), word: w.word,
-        pairing: w.pairing ? { alg: arrToMat(w.pairing.alg), word: w.pairing.word, partner: w.pairing.partner } : null
-    }));
-    const home = { walls, poly: buildPolyhedron(walls), conePoint: new THREE.Vector3(...out.domain.conePoint), stabilizer: out.domain.stabilizer };
-    return { out, home, gens };
+    const out = compute(matrices, { exactCtx, depth, B, gens });
+    const home = deserializeDomain(out.domain);
+    const dim = isRealGroup(matrices) ? 2 : 3;
+    const ph = dim === 2 ? planarHome(home, gens, {}) : { home };
+    return { out, home, R: computeDelaunayDomain(ph.home, { dim, frame: ph.frame }) };
 }
 
-/** The Delaunay domain as the page computes it: in the plane for a group in PGL₂(ℝ). */
-function delaunay(grp, B) {
-    const { out, home, gens } = dirichlet(grp, B);
-    const dim = isRealGroup(grp.matrices) ? 2 : 3;
-    if (dim === 3) return { out, R: computeDelaunayDomain(home, { dim }) };
-    const ph = planarHome(home, gens, {});
-    return { out, R: computeDelaunayDomain(ph.home, { dim, frame: ph.frame }) };
+// The read-only checks below revisit the same default domains. Moved
+// basepoints and hand-built groups always go through a fresh computation.
+const defaults = new Map();
+function defaultDomain(name) {
+    if (!defaults.has(name)) defaults.set(name, delaunay(loadPreset(example(name))));
+    return defaults.get(name);
 }
 
 const h1 = (R) => P.abelianizationString(P.abelianization({ n: R.pairs.length, relators: R.relators }));
@@ -106,16 +92,14 @@ const FINITE = [
     'Modular group', 'Hecke group', '(2,3,7) triangle group (cocompact Fuchsian)', 'Bolza surface (genus 2)',
     'Genus-2 surface (generic basepoint)', 'Ideal triangle kaleidoscope (3 mirrors)', 'Modular kaleidoscope (2,3,∞ mirrors)',
 ];
-for (const name of FINITE) {
-    test(`Delaunay domain: ${name}`, () => {
-        const { out, R } = delaunay(preset(name));
-        check(R, out);
-    });
-}
+cases('Delaunay', FINITE.map(example), ({ name }) => {
+    const { out, R } = defaultDomain(name);
+    check(R, out);
+});
 
 test('closed manifolds: far fewer face pairings than the Dirichlet domain', () => {
     for (const [name, pairs] of [['Weeks manifold (closed)', 5], ['Meyerhoff manifold (closed)', 5], ['FLMS', 5]]) {
-        const { out, R } = delaunay(preset(name));
+        const { out, R } = defaultDomain(name);
         assert.equal(R.stats.pairs, pairs, name);
         assert.ok(R.stats.pairs < out.domain.walls.length / 2);
         assert.equal(R.stats.conePoints, 0, 'a manifold has no cone points');
@@ -123,13 +107,13 @@ test('closed manifolds: far fewer face pairings than the Dirichlet domain', () =
 });
 
 test('orbifolds: cells with a symmetry are cut, and the cycles carry the orders', () => {
-    const { R } = delaunay(preset('(2,3,7) triangle group (cocompact Fuchsian)'));
+    const { R } = defaultDomain('(2,3,7) triangle group (cocompact Fuchsian)');
     assert.deepEqual([...R.stats.cellSymmetry].sort((a, b) => a - b), [1, 3, 7]);
     assert.deepEqual(R.relators.map(r => r.m).filter(m => m > 1).sort((a, b) => a - b), [2, 3, 7]);
-    const J = delaunay(preset('Jorgensen fibered (n=3)')).R;
+    const J = defaultDomain('Jorgensen fibered (n=3)').R;
     assert.ok(J.relators.some(r => r.m === 3));
     // A reflection group's Delaunay domain is its chamber: every face a mirror.
-    const D = delaunay(preset('Right-angled dodecahedron (12 mirrors)')).R;
+    const D = defaultDomain('Right-angled dodecahedron (12 mirrors)').R;
     assert.equal(D.stats.faces, 12);
     assert.equal(D.stats.pairs, 12);
     assert.equal(D.stats.conePoints, 20);
@@ -139,7 +123,7 @@ test('Delaunay domain at random basepoints (Weeks, figure eight, PSL(2,Z[w]))', 
     let seed = 3;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (const name of ['Weeks manifold (closed)', 'Figure eight knot group', 'PSL(2,Z[w])']) {
-        const grp = preset(name);
+        const grp = loadPreset(example(name));
         for (let t = 0; t < 3; t++) {
             const dir = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
             const { out, R } = delaunay(grp, translationTowards(dir, 0.2 + 0.8 * rnd()));
@@ -150,7 +134,7 @@ test('Delaunay domain at random basepoints (Weeks, figure eight, PSL(2,Z[w]))', 
 });
 
 test('genus-2 surface: an octagon with one relator of length 8, against the Dirichlet 18-gon', () => {
-    const { out, R } = delaunay(preset('Genus-2 surface (generic basepoint)'));
+    const { out, R } = defaultDomain('Genus-2 surface (generic basepoint)');
     assert.equal(out.domain.walls.length, 18);
     assert.equal(R.stats.faces, 8);
     assert.equal(R.stats.pairs, 4);
@@ -159,7 +143,7 @@ test('genus-2 surface: an octagon with one relator of length 8, against the Diri
     assert.equal(R.relators.length, 1);
     assert.equal(R.relators[0].enc.length, 8);
     // At the centre of the regular octagon the Delaunay cell is itself a regular octagon.
-    assert.deepEqual(delaunay(preset('Bolza surface (genus 2)')).R.stats.cellSizes, [8]);
+    assert.deepEqual(defaultDomain('Bolza surface (genus 2)').R.stats.cellSizes, [8]);
 });
 
 test('cusped surfaces (punctured torus, Γ(2))', () => {
@@ -179,8 +163,7 @@ test('honeycomb edges: each grid cell lists the nearest segment, with true lower
     let seed = 11;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (const name of ['Weeks manifold (closed)', 'Figure eight knot group']) {
-        const { home } = dirichlet(preset(name));
-        const R = computeDelaunayDomain(home, { dim: 3 });
+        const { home, R } = defaultDomain(name);
         const segs = delaunayEdgesNear(R, home, () => [1, 1, 1]);
         assert.ok(segs && segs.grid, name);
         const G = segs.grid, n = G.n, kap = Math.tanh(G.far + GRID_CLIP);
@@ -218,9 +201,8 @@ test('cusp markers: glued ideal vertices get horoballs the gluings carry onto ea
     let delaunayPairs = 0, dirichletPairs = 0;
     for (const name of ['Figure eight knot group', 'Borromean rings group', 'Index-6 subgroup of PSL(2,Z[i])', 'PSL(2,Z[w])',
         'Modular group', 'Ideal triangle kaleidoscope (3 mirrors)', 'Modular kaleidoscope (2,3,∞ mirrors)', 'Z[i] kaleidoscope (mirror box)']) {
-        const grp = preset(name);
         // Delaunay: each pairing carries the horoball at a facet's ideal corner onto its partner's.
-        const { R } = delaunay(grp);
+        const { R, home } = defaultDomain(name);
         const orbit = delaunayOrbit(R);
         // Nearest for real: the orbit one pairing further out has no point inside the largest empty horoball.
         const further = R.pairs.flatMap(({ el }) => [el, el.inv()]).flatMap(g => orbit.map(P => {
@@ -242,7 +224,6 @@ test('cusp markers: glued ideal vertices get horoballs the gluings carry onto ea
             });
         }
         // Dirichlet: the same with the Dirichlet centre, for every wall element carrying one ideal vertex to another.
-        const { home } = dirichlet(grp);
         const C = [kleinToHyperboloid(ballToKlein(home.conePoint))];
         const ideal = home.poly.vertices.filter(v => v.ideal).map(v => unit(v.k));
         for (const w of home.walls) {
@@ -263,7 +244,7 @@ test('plane: the tile under a point, found by walking to it (double-click)', () 
     let seed = 5;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (const name of ['Genus-2 surface (generic basepoint)', '(2,3,7) triangle group (cocompact Fuchsian)', 'Modular group', 'Modular kaleidoscope (2,3,∞ mirrors)']) {
-        const { R } = delaunay(preset(name));
+        const { R } = defaultDomain(name);
         const sides = planarSides(R);
         let far = 0;
         for (let t = 0; t < 400; t++) {
@@ -281,15 +262,14 @@ test('plane: the tile under a point, found by walking to it (double-click)', () 
 });
 
 test('Delaunay domain declines infinite covolume', () => {
-    const { R } = delaunay(preset('quasiSchottky'));
+    const { R } = defaultDomain('quasiSchottky');
     assert.equal(R.ok, false);
     assert.equal(R.reason, 'infinite');
 });
 
 test('local Delaunay duals are in the original Dirichlet frame', () => {
     for (const name of ['Weeks manifold (closed)','Figure eight knot group','Right-angled dodecahedron (12 mirrors)']) {
-        const {home} = dirichlet(preset(name));
-        const {dual} = computeDelaunayDomain(home);
+        const { home, R: { dual } } = defaultDomain(name);
         assert.equal(dual.faces.length,home.walls.length);
         assert.equal(dual.edges.length,home.poly.edges.length);
         assert.equal(dual.vertices.length,home.poly.vertices.length);

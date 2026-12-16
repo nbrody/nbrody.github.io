@@ -6,31 +6,13 @@
 //   node --test --import ./tests/register.mjs tests/library.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { Matrix2x2: M, Complex, translationTowards } = await import('../js/math.js');
-const { serializeTowerContext } = await import('../js/tower.js');
-const { buildGroup } = await import('../js/matrixInput.js');
+const { Matrix2x2: M, translationTowards } = await import('../js/math.js');
+import { cases } from './cases.mjs';
+import { example, loadPreset, compute } from './fixtures.mjs';
 const { exampleLibrary } = await import('../js/groupLibrary.js');
-const { runCompute, matToArr } = await import('../js/compute.js');
 const { computeCanonicalDomain } = await import('../js/canonical.js');
 const { checkEuler, polyhedronVolume } = await import('../js/polyhedron.js');
 const P = await import('../js/presentation.js');
-
-/** Read a preset exactly as the page does (constants, exact field when algebraic). */
-function loadPreset(ex) {
-    const consts = [...(ex.name === 'Hecke group' ? [['n', '5']] : []), ...(ex.consts || [])];
-    const { matrices, exactCtx } = buildGroup({ mats: ex.mats, anti: ex.anti || [], consts });
-    return { mats: matrices, exactCtx };
-}
-
-function compute(mats, { exactCtx = null, depth = 8, ford = null } = {}) {
-    const input = {
-        gens: mats.map(matToArr), origGens: mats.map(matToArr),
-        B: matToArr(M.identity()), maxFaces: 96, maxDepth: depth, fullDirichlet: false,
-        exact: exactCtx ? serializeTowerContext(exactCtx) : null, ford,
-    };
-    // Through JSON, like the postMessage to the worker.
-    return runCompute(JSON.parse(JSON.stringify(input)));
-}
 
 // Volumes are SnapPy's (or Humbert's formula for the Bianchi groups); the
 // Dirichlet-domain quadrature is good to ~1e-7 relative.
@@ -91,46 +73,38 @@ test('every library preset is covered by this suite', () => {
     for (const n of [...Object.keys(EXPECT), ...MUST_FAIL]) assert.ok(names.includes(n), `stale expectation “${n}”`);
 });
 
-for (const ex of exampleLibrary) {
-    const want = EXPECT[ex.name];
-    if (!want) continue;
-    test(`preset: ${ex.name}`, () => {
-        const { mats, exactCtx } = loadPreset(ex);
-        const out = compute(mats, { exactCtx, depth: ex.depth || 8 });
-        const inv = out.invariants;
-        assert.equal(out.report.status, 'verified');
-        assert.ok(exactCtx && out.report.exactUsed, 'relations verified exactly');
-        assert.equal(out.domain.walls.length, want.faces);
-        assert.ok(out.report.membership.every(m => m.ok), 'every input generator is a product of face pairings');
-        assert.ok(inv.presentationComplete);
-        assert.equal(inv.h1String, want.h1);
-        if (want.vol != null) {
-            assert.ok(Math.abs(inv.volume - want.vol) < 2e-6 * Math.max(1, want.vol), `volume ${inv.volume} vs ${want.vol}`);
-        } else {
-            assert.equal(inv.volume, null, 'infinite volume');
-        }
-        if (want.cusps != null) assert.equal(out.report.cusps.length, want.cusps);
-        if (want.tf) assert.equal(inv.traceField.minpoly, want.tf);
-        if (want.arith != null) assert.equal(inv.traceField.arithmetic, want.arith);
-        if (want.torsion) assert.deepEqual(inv.torsion, want.torsion);
-    });
-}
-
-for (const name of MUST_FAIL) {
-    test(`preset does not verify: ${name}`, () => {
-        const ex = exampleLibrary.find(e => e.name === name);
-        const { mats, exactCtx } = loadPreset(ex);
-        const out = compute(mats, { exactCtx, depth: ex.depth || 8 });
+cases('Library', exampleLibrary, ex => {
+    const { matrices, exactCtx, depth } = loadPreset(ex);
+    const out = compute(matrices, { exactCtx, depth });
+    if (MUST_FAIL.includes(ex.name)) {
         assert.notEqual(out.report.status, 'verified');
         assert.equal(out.invariants.presentationComplete, false);
-    });
-}
+        return;
+    }
+    const want = EXPECT[ex.name];
+    const inv = out.invariants;
+    assert.equal(out.report.status, 'verified');
+    assert.ok(exactCtx && out.report.exactUsed, 'relations verified exactly');
+    assert.equal(out.domain.walls.length, want.faces);
+    assert.ok(out.report.membership.every(m => m.ok), 'every input generator is a product of face pairings');
+    assert.ok(inv.presentationComplete);
+    assert.equal(inv.h1String, want.h1);
+    if (want.vol != null) {
+        assert.ok(Math.abs(inv.volume - want.vol) < 2e-6 * Math.max(1, want.vol), `volume ${inv.volume} vs ${want.vol}`);
+    } else {
+        assert.equal(inv.volume, null, 'infinite volume');
+    }
+    if (want.cusps != null) assert.equal(out.report.cusps.length, want.cusps);
+    if (want.tf) assert.equal(inv.traceField.minpoly, want.tf);
+    if (want.arith != null) assert.equal(inv.traceField.arithmetic, want.arith);
+    if (want.torsion) assert.deepEqual(inv.torsion, want.torsion);
+});
 
 test('Ford domains and horoballs for cusped presets', () => {
     for (const [name, vol, H] of [['Figure eight knot group', 2.029883213, 1], ['PSL(2,Z[w])', 0.1691569344, 1],
                                   ['Borromean rings group', 7.327724753, 0.5]]) {
-        const ex = exampleLibrary.find(e => e.name === name);
-        const { mats, exactCtx } = loadPreset(ex);
+        const ex = example(name);
+        const { matrices: mats, exactCtx } = loadPreset(ex);
         const out = compute(mats, { exactCtx, ford: { cusp: 0 } });
         assert.ok(!out.ford.error, out.ford.error);
         assert.ok(Math.abs(out.ford.volume - vol) < 2e-6 * vol, `${name}: Ford volume ${out.ford.volume}`);
@@ -183,8 +157,8 @@ test('presets that once needed a deeper search verify at the default depth', () 
     // The beam over the generators alone needed depth 10 or 14 for these; the
     // closure finds their walls as products of walls.
     for (const name of ['Jorgensen fibered (n=4)', 'P(2/5)', 'P(2/7)']) {
-        const ex = exampleLibrary.find(e => e.name === name);
-        const { mats, exactCtx } = loadPreset(ex);
+        const ex = example(name);
+        const { matrices: mats, exactCtx } = loadPreset(ex);
         const out = compute(mats, { exactCtx, depth: 8 });
         assert.equal(out.report.status, 'verified', name);
         assert.equal(out.domain.walls.length, EXPECT[name].faces, name);
@@ -198,19 +172,14 @@ test('Dirichlet domains at random basepoints verify and agree with the default d
         return translationTowards({ x: x / n, y: y / n, z: z / n }, 2 * Math.atanh(r));
     };
     for (const name of ['Weeks manifold (closed)', 'Figure eight knot group', 'P(3/7)', 'PSL(2,Z[w])']) {
-        const ex = exampleLibrary.find(e => e.name === name);
-        const { mats, exactCtx } = loadPreset(ex);
+        const ex = example(name);
+        const { matrices: mats, exactCtx } = loadPreset(ex);
         const want = EXPECT[name];
         for (const [dir, r] of [[[0.3, -0.5, 0.8], 0.45], [[-0.7, 0.2, 0.1], 0.3]]) {
             const B = toward(dir, r);
             const Bi = B.inv().normalized();
             const home = mats.map(g => Bi.mul(g).mul(B).normalized());
-            const input = {
-                gens: home.map(matToArr), origGens: mats.map(matToArr), B: matToArr(B),
-                maxFaces: 96, maxDepth: ex.depth || 8, fullDirichlet: false,
-                exact: exactCtx ? serializeTowerContext(exactCtx) : null, ford: null,
-            };
-            const out = runCompute(JSON.parse(JSON.stringify(input)));
+            const out = compute(mats, { exactCtx, depth: ex.depth || 8, B, gens: home });
             assert.equal(out.report.status, 'verified', `${name} at ${dir}, ${r}`);
             assert.equal(out.invariants.h1String, want.h1, name);
             if (want.vol != null) assert.ok(Math.abs(out.invariants.volume - want.vol) < 2e-6 * want.vol, name);
@@ -221,8 +190,8 @@ test('Dirichlet domains at random basepoints verify and agree with the default d
 // ---------------- polyhedron ----------------
 
 test('right-angled dodecahedron: V − E + F = 2, dihedral angles π/2, volume', () => {
-    const ex = exampleLibrary.find(e => e.name === 'Right-angled dodecahedron (12 mirrors)');
-    const { mats } = loadPreset(ex);
+    const ex = example('Right-angled dodecahedron (12 mirrors)');
+    const { matrices: mats } = loadPreset(ex);
     const gens = mats.flatMap(g => [g, g.inv().normalized()]);
     const D = computeCanonicalDomain(gens, M.identity(), 96, { maxDepth: 8 });
     const euler = checkEuler(D.poly);

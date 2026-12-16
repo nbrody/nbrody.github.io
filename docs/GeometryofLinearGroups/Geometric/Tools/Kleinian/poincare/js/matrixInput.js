@@ -32,8 +32,8 @@ export function getExactContext() {
  * is algebraic, and expr.js's report (field, fallback reason, root menus).
  * Errors carry err.where = { constant } or { gen, entry }.
  */
-export function buildGroup(state) {
-    const read = readGroup(state);
+export function buildGroup(state, options) {
+    const read = readGroup(state, options);
     const matrices = read.entries.map((e, g) => {
         // readGroup already tested det exactly in PGL. Keep those original
         // entries for proofs. Scale only the floating representative for SL.

@@ -119,8 +119,22 @@ export function createDrawing({ prepare, result, invalidate, warn, changed }) {
             const v = p.clone().project(camera);
             return { x:(1+v.x)*w/2, y:(1-v.y)*h/2 };
         }
-        function arc(a,b,n=48) {
-            return Array.from({length:n+1}, (_,i) => ball(a.clone().lerp(b,(1-Math.cos(Math.PI*i/n))/2)));
+        function arc(a,b) {
+            const sample = t => ball(a.clone().lerp(b,(1-Math.cos(Math.PI*t))/2));
+            const points = [sample(0)];
+            function split(t, u, A, B, end, depth) {
+                const mid = (t+u)/2, p = sample(mid), P = project(p);
+                const dx = B.x-A.x, dy = B.y-A.y, len = Math.hypot(dx,dy);
+                const sag = Math.abs((P.x-A.x)*dy-(P.y-A.y)*dx)/Math.max(1,len);
+                // Bound chord lengths for hit testing and hidden-line transitions.
+                if (depth < 2 || (depth < 9 && (len > 12 || sag > 0.32))) {
+                    split(t,mid,A,P,p,depth+1);
+                    split(mid,u,P,B,end,depth+1);
+                } else points.push(end);
+            }
+            const end = sample(1);
+            split(0,1,project(points[0]),project(end),end,0);
+            return points;
         }
         const positions = vertices.map(v => ball(v.k));
         const vs = positions.map(project);

@@ -5,11 +5,9 @@
 //   node --test --import ./tests/register.mjs tests/nondiscrete.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { Matrix2x2: M } = await import('../js/math.js');
-const { serializeTowerContext } = await import('../js/tower.js');
+import { compute, loadPreset } from './fixtures.mjs';
 const { buildGroup } = await import('../js/matrixInput.js');
 const { exampleLibrary } = await import('../js/groupLibrary.js');
-const { runCompute, matToArr } = await import('../js/compute.js');
 const { findNondiscreteness } = await import('../js/nondiscrete.js');
 
 const read = (mats, consts = []) => buildGroup({ mats, anti: [], consts });
@@ -143,8 +141,7 @@ test('translation by 2^{1/8} is still an exact real-irrational cusp', () => {
 
 test('no false positive on any preset (all discrete), exact or floating point', () => {
     for (const ex of exampleLibrary) {
-        const consts = [...(ex.name === 'Hecke group' ? [['n', '5']] : []), ...(ex.consts || [])];
-        const { matrices, exactCtx } = buildGroup({ mats: ex.mats, anti: ex.anti || [], consts });
+        const { matrices, exactCtx } = loadPreset(ex);
         for (const ctx of [exactCtx, null]) {
             const r = findNondiscreteness(matrices, ctx, { allowConj: true });
             assert.equal(r.found, false, `${ex.name} (${ctx ? 'exact' : 'float'}): ${r.headline}`);
@@ -152,29 +149,20 @@ test('no false positive on any preset (all discrete), exact or floating point', 
     }
 });
 
-function compute(mats, exactCtx) {
-    const input = {
-        gens: mats.map(matToArr), origGens: mats.map(matToArr),
-        B: matToArr(M.identity()), maxFaces: 96, maxDepth: 8, fullDirichlet: false,
-        exact: exactCtx ? serializeTowerContext(exactCtx) : null, ford: null,
-    };
-    return runCompute(JSON.parse(JSON.stringify(input)));
-}
-
 test('runCompute: a failed certificate gets the proof of non-discreteness first', () => {
     const { matrices, exactCtx } = read([T, ['1', '\\sqrt{2}', '0', '1'], ['0', '-1', '1', '0']]);
-    const out = compute(matrices, exactCtx);
+    const out = compute(matrices, { exactCtx });
     assert.equal(out.report.status, 'nondiscrete');
     assert.equal(out.report.nondiscrete.exact, true);
     assert.equal(out.report.entries[0].kind, 'head');
     assert.match(out.report.entries[0].text, /NOT discrete/);
     assert.equal(out.report.entries[1].ref.points.length > 0, true);
     // Floating point only: evidence, and the status stays 'failed'.
-    const fl = compute(matrices, null);
+    const fl = compute(matrices);
     assert.equal(fl.report.status, 'failed');
     assert.equal(fl.report.nondiscrete.exact, false);
     // A certified group is never searched.
-    const ok = compute([T, ['0', '-1', '1', '0']].map(m => read([m]).matrices[0]), null);
+    const ok = compute([T, ['0', '-1', '1', '0']].map(m => read([m]).matrices[0]));
     assert.equal(ok.report.status, 'verified');
     assert.equal(ok.report.nondiscrete, null);
 });
