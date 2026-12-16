@@ -32,7 +32,9 @@ import { kleinToBall } from './polyhedron.js';
 import {
     installResult, retargetScene, displayedDomain, standardGenerators, faceColors, invalidateFaceColors, pairColors
 } from './domain.js';
-import { computeDelaunayDomain, planarHome } from './delaunay.js';
+import { setupLab } from './lab.js';
+import { setupCommands, holdToInspect } from './commands.js';
+import { computeDelaunayDomain, planarHome, unpackDual } from './delaunay.js';
 import { createDelaunayView } from './delaunayView.js';
 import {
     scene, camera, renderer, controls, material, mesh, ballBox, uhsBox, view, theme,
@@ -47,7 +49,7 @@ import {
 import { showIsometryAxis, showCharacteristicSet } from './isoAxis.js';
 import { setUnwrapHooks } from './unwrap.js';
 import {
-    inspect, pickWall, rayFromEvent, pickVertex, selectVertex, handleFaceClick, clearFaceSelection,
+    showCertRef, clearCertRef, inspect, pickWall, rayFromEvent, pickVertex, selectVertex, handleFaceClick, clearFaceSelection,
     updateEdgeCycles, rebuildFaceLabels, updateFaceLabels, refreshInspectOverlays, fordPairingAt,
     invalidateSkeleton, worldToBall, redrawSelection, CYCLE_HUES, VERTEX_HUES, setLabelOverride, setCyclesHidden
 } from './inspector.js';
@@ -166,6 +168,8 @@ function delaunayResult() {
     let R;
     if (!app.report || app.report.status !== 'verified') {
         R = { ok: false, reason: 'unverified', message: 'The Dirichlet domain is not certified, so its dual would not be either.' };
+    } else if (app.home.preparedDual?.dim === dim) {
+        R = app.home.preparedDual.result;
     } else if (dim === 2) {
         // The plane picture needs a centre ON the plane with trivial stabilizer.
         const { home, frame } = planarHome(app.home, homeGenerators(), { maxFaces: app.maxFaces, maxDepth: app.depth });
@@ -541,6 +545,24 @@ function updateLimitSet() {
 
 // ---------------- computing ----------------
 
+let lab, lazyJob, invariantsVisible=false;
+const infoVisible = () => invariantsVisible && document.getElementById('tab-info').classList.contains('active');
+async function loadInvariants() {
+    const job = lazyJob;
+    if (!job || job.loading || !infoVisible() || app.computing || previewing || app.home!==job.home) return;
+    job.loading = true;
+    const node = document.getElementById('invariants-content');
+    node.textContent = 'Computing invariants…';
+    const {result,error} = await service.request({task:'invariants',source:job.input});
+    if (job!==lazyJob || app.home!==job.home) return;
+    job.loading = false;
+    if (error) { node.textContent = error; return; }
+    if (!result) return;
+    lazyJob = null;
+    app.invariants = result.invariants;
+    renderInvariants(applyMatrixWord);
+    lab?.elapsed(result.elapsed);
+}
 let computeSeq = 0, previewEpoch = 0, settleTimer = null, previewing = false;
 let appliedInputs = null, editsPending = false;
 function editStatus() {
@@ -548,6 +570,7 @@ function editStatus() {
     document.getElementById('apply-inputs').hidden = !editsPending;
     document.getElementById('copy-link').disabled = editsPending || previewing || app.computing || !!inputError;
     document.getElementById('field-status').hidden = editsPending;
+    lab?.refresh();
 }
 function acceptInputs() {
     appliedInputs = getInputState();
@@ -630,6 +653,10 @@ async function requestCompute({ quiet = false, force = false, preview = false } 
         if (seq === computeSeq && app.computing) setBanner('pending', 'Computing the domain and its certificate…', { persist: true });
     }, 150);
     const t0 = performance.now();
+    if (!preview) {
+        input.dualDim = planar.on ? 2 : 3;
+        input.deferInvariants = !EMBED && !TUTORIAL && !infoVisible();
+    }
     const res = await service.request(input);
     if (pendingTimer) clearTimeout(pendingTimer);
     if (res.stale) return;
@@ -649,6 +676,7 @@ async function requestCompute({ quiet = false, force = false, preview = false } 
     installedSig = res.error ? null : sig;
     if (res.error) {
         document.getElementById('copy-link').disabled = true;
+        lab?.refresh();
         console.error('[compute]', res.error);
         setBanner('failed', `Computation error: ${res.error}`, { persist: true });
         return;
@@ -656,12 +684,17 @@ async function requestCompute({ quiet = false, force = false, preview = false } 
     const result = res.result;
     if (preview) return showPreview(result);
     installResult(result);
+    app.arithmetic=result.arithmetic;
+    if (result.dual) app.home.preparedDual = {dim:input.dualDim,result:unpackDual(result.dual)};
+    lazyJob = result.invariants ? null : {input,home:app.home};
+    lab?.install(input,result,appliedInputs,service.usingWorker?'Worker':'Main thread');
     if (app.fordOn && (!app.ford || app.ford.error)) {
         const msg = app.ford ? app.ford.error : 'Cusp view unavailable.';
         setCuspView(false, { recompute: false });
         setBanner('warning', msg);
     }
     afterInstall(result, performance.now() - t0);
+    loadInvariants();
 }
 
 function afterInstall(result, ms) {
@@ -689,6 +722,7 @@ function afterInstall(result, ms) {
     renderCertificate(app.report);
     renderPresentation(app.report && app.report.presentation, app.report && app.report.ok);
     renderInvariants(applyMatrixWord);
+    if (lazyJob) document.getElementById('invariants-content').textContent='Invariants load when this section is in view.';
     updateCuspControls();
     updateEdgeCycles();
     rebuildFaceLabels();
@@ -722,7 +756,9 @@ function showReportBanner() {
     const faces = app.home ? app.home.walls.length : 0;
     const exactCtx = getExactContext();
     const exactNote = app.report && app.report.exactUsed && exactCtx
-        ? ` Relations exact over ${exactCtx.field.describe()}; geometry numerical.` : '';
+        ? (app.arithmetic?.degree < app.arithmetic?.inputDegree
+            ? ` Relations exact in the degree-${app.arithmetic.degree} projective field. Geometry numerical.`
+            : ` Pairing, cycle and generator relations exact over ${exactCtx.field.describe()}. Geometry numerical.`) : '';
     if (app.home?.stabilizer.capped && !app.report?.nondiscrete && !app.report?.classical && app.report?.status !== 'verified') {
         setBanner('warning', 'Stabilizer search limit reached. Its order is unresolved. See Info for the domain checks.');
     } else {
@@ -745,6 +781,7 @@ function refreshFromUI() {
     } catch (e) {
         if (errorEl) errorEl.textContent = e.message;
         inputError = e.message;
+        lab?.refresh();
         showInputError();
         return;
     }
@@ -1481,6 +1518,7 @@ async function applyState(st, { skipInputs = false, updateHash = true } = {}) {
         const errorEl = document.getElementById('matrix-error-message');
         if (errorEl) errorEl.textContent = e.message;
         inputError = e.message;
+        lab?.refresh();
         showInputError();
         return false;
     } finally {
@@ -1552,7 +1590,8 @@ function updateIsometryButtons() {
         btn.className = 'isometry-btn';
         btn.dataset.gen = idx;
         btn.innerHTML = isoLabel(idx);
-        btn.title = 'Apply this generator (⌘/Ctrl-click for its inverse)';
+        btn.title = 'Apply this generator (hold or ⌘/Ctrl-click for its inverse)';
+        holdToInspect(btn,()=>animateGenerator(idx,{ctrlKey:true}));
         btn.addEventListener('click', (e) => animateGenerator(idx, e));
         c.appendChild(btn);
     });
@@ -1747,6 +1786,51 @@ function initUI() {
 
     // Basepoint sliders
     const bp = ['bp-x', 'bp-y', 'bp-z'].map(id => document.getElementById(id));
+    if (!EMBED && !TUTORIAL) {
+        setupCommands();
+        if ('IntersectionObserver' in window) {
+            new IntersectionObserver(([entry])=>{
+                invariantsVisible=entry.isIntersecting;
+                if (invariantsVisible) loadInvariants();
+            }, {root:document.querySelector('.panel-content'),rootMargin:'160px'}).observe(document.getElementById('info-invariants'));
+        } else {
+            invariantsVisible=true;
+            new MutationObserver(loadInvariants).observe(document.getElementById('tab-info'),{attributes:true,attributeFilter:['class']});
+        }
+        document.getElementById('deform').onclick=()=>{
+            window.open('../deformationLab/'+encodeState(currentState()),'_blank','noopener');
+        };
+        lab = setupLab({
+            app, input:computeInput, original:()=>appliedInputs, invalidate,
+            ready:()=>!!app.report && !!installedSig && !previewing && !app.computing && !editsPending && !inputError,
+            move(p) {
+                bp.forEach((el,i)=>{el.value=String(p[i]);});
+                setBasepointFromBall(p);
+            },
+            mark(ref) {
+                clearCertRef();
+                if (ref) showCertRef(ref);
+                invalidate();
+            },
+            prepare() {
+                if (drawing.active) drawing.set(false,false);
+                if (insideView.isActive()) setInsideView(false);
+                if (app.fordOn) setCuspView(false);
+                if (dl.on) setDelaunay(false);
+                if (planar.on) setPlanar(false);
+                if (view.model !== 'ball') setViewModel('ball');
+                if (render.honeycomb) setHoneycomb(false);
+                if (questTilingOn) setQuestTiling(false);
+                if (mirrorMode) setMirrorMode(false);
+                if (marbleMode) setMarbleMode(false);
+                if (render.tieDye) setTieDye(false);
+                clearFaceSelection();
+                controls.autoRotate=false;
+                updateToggleBtn(document.getElementById('auto-rotate'),false);
+            }
+        });
+        lab.refresh();
+    }
     const readBp = () => {
         let p = bp.map(el => parseFloat(el.value) || 0);
         const r = Math.hypot(...p);
@@ -1823,18 +1907,20 @@ function initUI() {
     const pickAt = (e) => (planar.on ? planarPick(rayFromEvent(e), app.scene, view.model === 'uhs') : pickWall(rayFromEvent(e)));
     let downPos = null;
     renderer.domElement.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
-    renderer.domElement.addEventListener('click', (e) => {
+    function inspectAt(e,compare) {
         if (app.animating || previewing || !app.scene || insideView.isActive() || delaunayShowing()) return;
         if (downPos && (e.clientX - downPos.x) ** 2 + (e.clientY - downPos.y) ** 2 > 36) return;
         if (drawing.active && drawing.pick(e,pickAt(e).index)) return;
-        if (!e.shiftKey && !planar.on) {
+        if (!compare && !planar.on) {
             const v = pickVertex(e.clientX, e.clientY);
             if (v) { selectVertex(v, () => { if (layers.showTiling) updateTiling(); }); return; }
         }
         const hit = pickAt(e);
         if (hit.index < 0) { clearFaceSelection({ animate: true }); if (layers.showTiling) updateTiling(); return; }
-        handleFaceClick(hit.index, e.shiftKey, () => { if (layers.showTiling) updateTiling(); });
-    });
+        handleFaceClick(hit.index, compare, () => { if (layers.showTiling) updateTiling(); });
+    }
+    renderer.domElement.addEventListener('click',e=>inspectAt(e,e.shiftKey));
+    holdToInspect(renderer.domElement,e=>{inspectAt(e,inspect.selectedFace>=0);invalidate();});
     renderer.domElement.addEventListener('dblclick', (e) => {
         if (insideView.isActive() || app.animating) return;
         if (delaunayShowing()) {
@@ -1992,6 +2078,7 @@ window.PoincareAPI = {
         stdGenerators: standardGenerators(),
         viewMatrix: app.viewMatrix,
         report: app.report,
+        arithmetic: app.report ? app.arithmetic : null,
         invariants: app.invariants,
         ford: app.ford,
     }),

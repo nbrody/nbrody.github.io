@@ -29,7 +29,7 @@
     <script>
         (function () {
             // APP_VERSION busts stale module caches; bump on releases.
-            const APP_VERSION = '2026-12-15c';
+            const APP_VERSION = '2026-12-15f';
             window.APP_VERSION = APP_VERSION;
             const im = {
                 imports: {
@@ -37,7 +37,7 @@
                     "three/addons/": "../vendor/three/addons/"
                 }
             };
-            const mods = ['main', 'drawing', 'dualDepth', 'illustration', 'stabilizer', 'faceColoring', 'paletteColors', 'math', 'canonical', 'certifier', 'shaders', 'mirror', 'marble',
+            const mods = ['main', 'discovery', 'construction', 'embeddings', 'word', 'experimentClient', 'cellView', 'cellMaterial', 'arithmetic', 'lab', 'audit', 'explorer', 'proof', 'commands', 'drawing', 'dualDepth', 'illustration', 'stabilizer', 'faceColoring', 'paletteColors', 'math', 'canonical', 'certifier', 'shaders', 'mirror', 'marble',
                 'matrixInput', 'controlPanel', 'groupLibrary', 'export3mf', 'tutorial', 'exact',
                 'insideView', 'insideHoneycomb', 'questTiling', 'honeycombView', 'limitSet', 'polyhedron', 'presentation', 'invariants',
                 'app', 'domain', 'scene', 'overlays', 'isoAxis', 'inspector', 'panels',
@@ -182,6 +182,8 @@
                 </div>
 
                 <div class="control-group">
+                    <button type="button" id="commands" aria-haspopup="dialog" aria-keyshortcuts="Meta+k Control+k">Find a command <kbd>⌘ K</kbd></button>
+                    <button id="deform" class="btn btn-add-alt" disabled>Open Deformation Lab ↗</button>
                     <button id="copy-link" class="btn btn-add-alt"
                         title="The URL encodes the generators, constants, basepoint and view: anyone opening it sees this group.">Copy
                         link to this group</button>
@@ -206,6 +208,45 @@
 
                 <div class="control-group">
                     <div id="stabilizer-info" class="stabilizer-info"></div>
+                </div>
+
+                <div class="control-group lab">
+                    <div class="lab-row">
+                        <button id="explore-point" aria-expanded="false" aria-controls="explorer">Basepoint map</button>
+                        <button id="play-proof" aria-expanded="false" aria-controls="proof">Play proof</button>
+                    </div>
+                    <div class="lab-row">
+                        <button id="play-construction" aria-haspopup="dialog" disabled>Build step by step</button>
+                        <button id="embeddings" aria-haspopup="dialog" disabled>Galois conjugates</button>
+                    </div>
+                    <section id="explorer" hidden>
+                        <div class="lab-row">
+                            <select id="map-plane" aria-label="Coordinate plane"><option>xy</option><option>xz</option><option>yz</option></select>
+                            <select id="map-radius" aria-label="Map radius"><option value=".9">Wide</option><option value=".45">×2</option><option value=".18">×5</option></select>
+                            <button id="map-scan">Scan</button>
+                        </div>
+                        <canvas id="map" width="560" height="560" aria-label="Basepoint slice. Drag to move or use arrow keys." tabindex="0"></canvas>
+                        <p id="map-position"></p>
+                        <div class="lab-row"><button id="map-min" disabled>Fewest faces</button><button id="map-sym" disabled>Symmetry</button></div>
+                        <p id="map-status"></p>
+                        <p id="map-change"></p>
+                        <p>Drag the ring or use the arrow keys. Teal to violet tracks increasing face counts. Shading distinguishes incidence patterns. White dots mark detected symmetries. Dark cells are outside the scan or unresolved.</p>
+                    </section>
+                    <section id="proof" hidden>
+                        <select id="proof-step" aria-label="Proof step"></select>
+                        <div id="proof-graphic"></div>
+                        <div id="proof-copy" aria-live="polite"></div>
+                        <div class="lab-row"><button id="proof-prev">Back</button><button id="proof-auto">Pause</button><button id="proof-next">Next</button></div>
+                        <button id="proof-unwrap" hidden>Unwrap in 3D</button>
+                    </section>
+                    <details id="methods">
+                        <summary>Check methods &amp; export</summary>
+                        <p id="check-summary"></p>
+                        <div class="lab-row"><button id="audit">Refine geometry</button><button id="download-checks">Save JSON</button></div>
+                        <p id="audit-summary" role="status"></p>
+                        <div id="checks" tabindex="0"></div>
+                        <p id="runtime"></p>
+                    </details>
                 </div>
 
                 <div class="control-group">
@@ -296,7 +337,7 @@
                         generators; paired faces share a colour. Faces of the stabilizer cone are paired by rotations
                         fixing the basepoint.</p>
                     <p>Click a generator to animate its isometry (⌘/Ctrl-click for the inverse). Double-click a face
-                        to roll the domain across it.</p>
+                        to roll the domain across it. On touchscreens, tap a face and hold a second face to inspect their intersection.</p>
                 </div>
                 </section>
 
@@ -537,6 +578,40 @@
         </div>
     </div>
 
+    <dialog id="discovery" class="lab" aria-labelledby="discovery-title">
+        <header><h2 id="discovery-title"></h2><button id="discovery-close" aria-label="Close" autofocus>×</button></header>
+        <div class="discovery-body">
+            <div id="cell-view"><button id="cell-reset">Reset view</button></div>
+            <div class="discovery-side">
+                <div id="cut-controls" hidden>
+                    <span id="cut-index"></span>
+                    <h3 id="cut-title"></h3>
+                    <div id="cut-word"></div>
+                    <input id="cut-slider" type="range" min="0" step="1" aria-label="Construction step">
+                    <div class="lab-row"><button id="cut-prev">Back</button><button id="cut-play">Play</button><button id="cut-next">Next</button></div>
+                    <div class="lab-row"><button id="cut-rewind">Restart</button><select id="cut-speed" aria-label="Speed">
+                        <option value=".5">½ speed</option><option value="1" selected>1× speed</option><option value="2">2× speed</option><option value="4">4× speed</option>
+                    </select></div>
+                </div>
+                <div id="embedding-controls" hidden>
+                    <strong id="embedding-count"></strong>
+                    <div id="embedding-poly"></div>
+                    <p>Projective matrix field · select a root to rebuild the group at the origin. Root labels are approximate.</p>
+                    <p id="embedding-caution">Some mirror embeddings may change complex conjugation and are unavailable.</p>
+                    <div id="embedding-list" aria-label="Embeddings"></div>
+                    <label>Trace word <input id="embedding-word" maxlength="100" autocomplete="off"></label>
+                    <button id="embedding-all">Compare all</button>
+                </div>
+                <p id="discovery-message" role="status"></p>
+                <a id="embedding-open" target="_blank" rel="noopener" hidden>Open this group in Poincaré ↗</a>
+            </div>
+        </div>
+    </dialog>
+    <dialog id="palette" aria-label="Find a command">
+        <input type="search" autocomplete="off" aria-label="Search commands" placeholder="Search commands…" aria-controls="command-list" role="combobox" aria-expanded="true" autofocus>
+        <div id="command-list" role="listbox"></div>
+        <footer>↑ ↓ Move　 ↵ Run　 Esc Close</footer>
+    </dialog>
     <script type="module">
         import './js/main.js';
         const modes = document.documentElement.classList;

@@ -471,7 +471,7 @@ export function handleFaceClick(idx, shift, onFocus) {
         (M ? `<div class="fi-matrix">${matrixLatex(M)}</div>` : '') +
         (inspect.planar
             ? '<div class="fi-hint">click a neighbouring tile for its edge · double-click to roll across</div>'
-            : '<div class="fi-hint">shift-click a neighbour for the edge · double-click to roll across · click a corner for a vertex</div>'));
+            : '<div class="fi-hint">shift-click or hold a neighbour for the edge · double-click to roll across · tap a corner for a vertex</div>'));
     if (onFocus) onFocus();
 }
 

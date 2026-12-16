@@ -8,14 +8,9 @@ import assert from 'node:assert/strict';
 const { Matrix2x2: M, Complex: C } = await import('../js/math.js');
 const { isRealGroup, planarEdgeMidpoints } = await import('../js/planar.js');
 const { computeCanonicalDomain } = await import('../js/canonical.js');
-const { buildGroup } = await import('../js/matrixInput.js');
-const { exampleLibrary } = await import('../js/groupLibrary.js');
+import { example, loadPreset } from './fixtures.mjs';
 
-const preset = (name) => {
-    const ex = exampleLibrary.find(e => e.name === name);
-    const consts = [...(name === 'Hecke group' ? [['n', '5']] : []), ...(ex.consts || [])];
-    return buildGroup({ mats: ex.mats, anti: ex.anti || [], consts }).matrices;
-};
+const preset = name => loadPreset(example(name)).matrices;
 
 test('groups in PGL₂(ℝ), up to scalars and with mirrors', () => {
     for (const name of ['Modular group', 'Surface group', 'Surface group 2', 'Long-Reid Group', 'Hecke group',

@@ -18,7 +18,9 @@ export function createDomainService({ version = '' } = {}) {
         try {
             worker = new Worker(new URL(`./domainWorker.js${version ? `?v=${version}` : ''}`, import.meta.url),
                 { type: 'module' });
+            const active = worker;
             worker.onmessage = (ev) => {
+                if (worker !== active) return;
                 const { id, result, error } = ev.data;
                 const job = inflight.get(id);
                 inflight.delete(id);
@@ -26,6 +28,7 @@ export function createDomainService({ version = '' } = {}) {
                 finish();
             };
             worker.onerror = (ev) => {
+                if (worker !== active) return;
                 // A load failure (no module-worker support): fall back for good.
                 ev.preventDefault?.();
                 console.warn('[domain worker] unavailable, computing on the main thread:', ev.message || ev);
@@ -72,9 +75,23 @@ export function createDomainService({ version = '' } = {}) {
         }
     }
 
+    function cancel() {
+        pending?.resolve({ stale: true });
+        pending = null;
+        if (!worker) return; // local synchronous jobs cannot be interrupted
+        worker.terminate();
+        worker = null;
+        for (const job of inflight.values()) job.resolve({ stale: true });
+        inflight.clear();
+        busy = false;
+    }
     return {
+        cancel,
         /** Resolve with {result} | {error} | {stale: true}. */
         request(input) {
+            // Continue streaming drag previews, but preempt obsolete full jobs.
+            const current = inflight.values().next().value?.input;
+            if (current && !(current.preview && input.preview)) cancel();
             return new Promise((resolve) => {
                 if (pending) pending.resolve({ stale: true });
                 pending = { input, resolve };

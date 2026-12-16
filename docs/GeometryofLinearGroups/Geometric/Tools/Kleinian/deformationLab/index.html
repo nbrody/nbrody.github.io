@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deformation Lab · Poincaré</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+</head>
+<body>
+<header>
+    <div class="brand">
+        <svg viewBox="0 0 40 40" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="20" cy="20" r="18"/><ellipse cx="20" cy="20" rx="8" ry="18" transform="rotate(45 20 20)"/>
+            <path d="M4 12 Q11 22 28 36M12 4Q22 11 36 28"/><circle cx="26" cy="14" r="3" fill="currentColor"/>
+        </svg>
+        <h1>Deformation Lab</h1>
+    </div>
+    <nav><button id="import">Import group</button><button id="share">Copy link</button>
+        <a id="open" target="_blank" rel="noopener">Open in Poincaré ↗</a></nav>
+</header>
+<main>
+    <aside>
+        <label for="family" class="eyebrow">Family</label>
+        <select id="family"></select>
+        <div class="row">
+            <select id="param" aria-label="Parameter"></select>
+            <label class="switch"><input type="checkbox" id="real"> Real only</label>
+        </div>
+        <div id="bend" hidden>
+            <label>Bend θ <input type="range" id="theta" min="-3.141" max="3.141" step=".001"></label>
+            <label>Twist t <input type="range" id="twist" min="-3" max="3" step=".001"></label>
+            <div class="row"><label class="switch"><input type="checkbox" id="pleat" checked>Pleated surface</label>
+                <select id="pieces" aria-label="Surface depth"><option value="1">2 pieces</option><option value="2" selected>Depth 2</option><option value="3">Depth 3</option><option value="4">Depth 4</option></select>
+            </div>
+            <small>γ = [A,B] · bend in radians, twist in length units</small>
+        </div>
+        <select id="root" aria-label="Exact root" hidden></select>
+        <div class="row">
+            <label class="number">Re <input type="number" id="re" step="any"></label>
+            <label class="number">Im <input type="number" id="im" step="any"></label>
+        </div>
+        <input type="range" id="real-slider" hidden aria-label="Real parameter" min="0" max="1000">
+        <div class="row mapbar">
+            <select id="metric" aria-label="Map coloring">
+                <option value="faces">Face count</option><option value="trace">|tr²/det − 4|</option>
+                <option value="status">Discreteness</option><option value="length">Short length</option>
+                <option value="volume">Volume</option>
+            </select>
+            <button id="scan">Scan</button>
+            <button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button>
+        </div>
+        <canvas tabindex="0" id="map" width="768" height="768" aria-label="Complex parameter. Drag or use arrow keys."></canvas>
+        <div id="legend"></div>
+        <small id="progress"></small>
+        <details><summary>About this slice</summary>
+            <p id="hint"></p>
+            <p>Drag to replace the active constant with a decimal, or adjust one matrix entry by an offset. Other constants are reevaluated. Select an exact root or reset to recover algebraic input.</p>
+            <p>Each square shows one sample at its center. Dark squares have no value. Face counts come from numerical previews. Other geometric scans run the group checks. Gold marks a numerical pass without exact input. Green includes classical discreteness results. Geometry still uses numerical tests. A scan cannot certify a region.</p>
+            <p>The trace readout is projective. Try abAB for a commutator. Short length is the shortest loxodromic length found in a finite search. The limit set is estimated using up to 48 paired walls. Incomplete pairings or a nondiscrete group can give misleading pictures. All domains here use the origin.</p>
+        </details>
+    </aside>
+    <section>
+        <div class="stage">
+            <div id="globe"></div>
+            <div class="tools">
+                <div id="modes"><button data-mode="domain">Domain</button><button data-mode="both" aria-pressed="true">Both</button><button data-mode="limit">Limit set</button></div>
+                <button id="reset-view">Reset view</button>
+            </div>
+            <div class="badge"><b id="verdict" role="status">Loading</b><span id="method"></span></div>
+        </div>
+        <div class="readings">
+            <div>Walls<strong id="walls">—</strong></div>
+            <div>Volume<strong id="volume">—</strong></div>
+            <div>Short length<strong id="length">—</strong></div>
+            <div>Homology<strong id="homology">—</strong></div>
+            <div><label>tr²/det <input id="word" value="ab" aria-label="Trace word" maxlength="100"></label><strong id="trace">—</strong></div>
+        </div>
+        <p id="detail"></p>
+        <div class="path">
+            <div class="row"><span class="eyebrow">Deformation path</span><button id="from">Set start</button><button id="to">Set end</button><button id="reset">Reset</button></div>
+            <div class="row"><button id="play">Play</button><input type="range" id="path" min="0" max="1000" value="0" aria-label="Path progress"></div>
+            <small id="endpoints"></small>
+        </div>
+    </section>
+</main>
+<dialog id="import-box">
+    <form id="import-form">
+        <h2>Import a group</h2>
+        <p>Paste a Poincaré link. Named constants and matrix entries become adjustable parameters.</p>
+        <textarea id="link" rows="4" required aria-label="Poincaré link"></textarea>
+        <p id="error" role="alert"></p>
+        <div class="row"><button type="button" id="cancel">Cancel</button><button type="submit">Import</button></div>
+    </form>
+</dialog>
+<script type="module" src="lab.js"></script>
+</body></html>

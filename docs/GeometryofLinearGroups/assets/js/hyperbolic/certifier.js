@@ -297,13 +297,13 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
     // entries, the ALGEBRAIC conditions (pairing involutions, cycle relations,
     // membership) are re-verified exactly in PGL2(K) from the words. Geometry
     // (edges, dihedral angles, combinatorics) remains floating point either way.
-    let exactUsed = false;
+    let fallbacks = 0;
     const exactCheck = (word) => {
         if (!exactCtx) return null;
         try {
-            exactUsed = true;
             return exactFromWord(word, exactCtx.gens, exactCtx.field);
         } catch (e) {
+            fallbacks++;
             emit('warn', `⚠ exact arithmetic failed (${e.message}) — falling back to numeric for this check.`);
             return null;
         }
@@ -341,7 +341,6 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
     };
     const exactCheckPieces = (pieces) => {
         if (!exactCtx) return null;
-        exactUsed = true;
         try {
             let M = null;
             for (const w of pieces) {
@@ -357,7 +356,7 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
         }
     };
     if (exactCtx) {
-        emit('head', `— Exact mode: relations verified over ${exactCtx.field.describe()}` +
+        emit('head', `— Testing relations over ${exactCtx.field.describe()}` +
             (exactCtx.field.deg > 1 ? `, a number field of degree ${exactCtx.field.deg}` : '') + ' —');
     }
 
@@ -395,6 +394,7 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
         const j = w.pairing.partner;
         let entryOk = true;
         let msg = '';
+        let method = 'numerical';
         let exactLine = null;
         if (j < 0) {
             entryOk = false;
@@ -431,6 +431,7 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
                 // Exact involution check: s_i·s_j ≡ I projectively in PGL2(K).
                 const E = entryOk ? exactCheckPieces([w.pairing.word, wj.pairing.word]) : null;
                 if (E) {
+                    method = 'exact';
                     if (E.isProjectiveIdentity()) {
                         exactLine = `  · exact: s_${i}·s_${j} ≡ I in PGL₂(${exactCtx.field.describe()}) ✓`;
                     } else {
@@ -448,7 +449,7 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
             ok = false;
             emit('fail', `✗ wall ${i} (${wordStr(w.word)}): ${msg}`, { walls: j >= 0 ? [i, j] : [i] });
         }
-        pairingChecks.push({ i, j, ok: entryOk });
+        pairingChecks.push({ i, j, ok: entryOk, method });
     }
 
     // ---- (2) Edge cycles ----
@@ -554,17 +555,28 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
 
         // Cycle transformation condition: P^m = ±I
         let Pm = Matrix2x2.identity();
-        for (let k = 0; k < Math.max(1, m); k++) Pm = Pm.mul(P);
+        for (let k = 0; angleOk && k < m; k++) Pm = Pm.mul(P);
         const orderRes = distFromIdentityPSL(Pm.normalized());
         let orderOk = orderRes < 1e-5;
 
         // Exact cycle relation: P^m ≡ I projectively in PGL2(K). The exact
         // verdict overrides the numeric one in either direction.
+        let method = 'numerical';
         let cycleExactLine = null;
         if (angleOk && m >= 1) {
             const EP = exactCheckPieces(pieces);
             if (EP) {
-                const exactHolds = EP.pow(Math.max(1, m)).isProjectiveIdentity();
+                method = 'exact';
+                let exactHolds = EP.pow(m).isProjectiveIdentity();
+                // Exclude proper divisors. A power relation alone only gives an upper bound.
+                for (let d = 2, n = m; exactHolds && n > 1; d++) {
+                    if (n % d) continue;
+                    if (EP.pow(m / d).isProjectiveIdentity()) {
+                        exactHolds = orderOk = false;
+                        cycleExactLine = '  · exact cycle order is smaller than the angle prediction';
+                    }
+                    while (n % d === 0) n /= d;
+                }
                 if (exactHolds) {
                     orderOk = true;
                     cycleExactLine = `  · exact: (cycle elt)^${m} ≡ I in PGL₂(${exactCtx.field.describe()}) ✓`;
@@ -588,7 +600,7 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
                 (!angleOk ? `angle sum is not 2π/m` : `cycle element does not have order ${m}`), { edges: edgeIds, cycle: cycleIdx });
             if (cycleExactLine) emit('fail', cycleExactLine, { edges: edgeIds, cycle: cycleIdx });
         }
-        edgeCycles.push({ pairs: cyclePairs, edges: edgeIds, ok: angleOk && orderOk, m, angleSum, word: reduceWord(words) });
+        edgeCycles.push({ pairs: cyclePairs, edges: edgeIds, ok: angleOk && orderOk, m, angleSum, method, angleOk, orderOk, residual: angleOk ? orderRes : null, word: reduceWord(words) });
     }
 
     // ---- (3) Cusp completeness ----
@@ -745,7 +757,7 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
                         const pieces = [...treeP[h.to].slice().reverse().map(invertWord),
                             walls[h.face].pairing.word, ...treeP[h.from]];
                         const verdict = classifyCuspHolonomy(M, exactCheckPieces(pieces), exactCtx);
-                        loops.push({ matrix: M, word: reduceWord(word), type: verdict.type });
+                        loops.push({ matrix: M, word: reduceWord(word), type: verdict.type, ok: verdict.ok, method: verdict.kind.includes('(exact') ? 'exact' : 'numerical' });
                         if (verdict.ok) {
                             emit('ok', `✓ cusp ${cid}: holonomy ${wordStr(reduceWord(word))} is ${verdict.kind} — horospherical isometry.`, cref);
                         } else {
@@ -835,10 +847,11 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
             const pieces = [];
             for (let s = seq.length - 1; s >= 0; s--) pieces.push(walls[seq[s]].pairing.word);
             pieces.push(gen.word);
-            let exactNote = '';
+            let method = 'numerical', exactNote = '';
             if (home && isId) {
                 const E = exactCheckPieces(pieces);
                 if (E) {
+                    method = 'exact';
                     if (E.isProjectiveIdentity()) exactNote = ' (exact)';
                     else { isId = false; exactNote = ' — but NOT exactly the identity'; }
                 }
@@ -846,12 +859,12 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
             if (home && isId) {
                 // g = s_{m_1}^{-1} ⋯ s_{m_n}^{-1}, and s_m^{-1} is the pairing of m's partner.
                 const expr = seq.map(m => symbolOf(walls[m].pairing.partner));
-                membership.push({ index: gi, ok: true, walls: seq, expr });
+                membership.push({ index: gi, ok: true, walls: seq, expr, method, word: reduceWord(pieces.flat()) });
                 emit('ok', `✓ ${label} = ${expr.length ? expr.map(symStr).join('·') : 'e'} in the face pairings${exactNote}.`,
                     { walls: [...new Set(seq)] });
             } else {
                 ok = false;
-                membership.push({ index: gi, ok: false, walls: seq });
+                membership.push({ index: gi, ok: false, walls: seq, method, word: reduceWord(pieces.flat()) });
                 emit('fail', home
                     ? `✗ ${label} folds back to the basepoint as a NON-trivial element fixing it${exactNote} — ` +
                     'a stabilizer element is missing from the domain.'
@@ -983,9 +996,13 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
     else if (incomplete) status = 'incomplete';
     else status = 'verified';
 
+    const relations = [...pairingChecks, ...edgeCycles, ...membership];
+    const exactCount = relations.filter(r => r.method === 'exact').length;
+    const arithmetic = { exactCount, total: relations.length, fallbacks };
+    const exactUsed = !fallbacks && exactCount > 0 && exactCount === relations.length;
     const how = exactUsed
         ? 'relations exact, angles/combinatorics numerical'
-        : 'numerically';
+        : exactCount ? 'mixed exact and numerical checks' : 'numerically';
     const cuspPhrase = hasCusps && cuspResolved && cusps.length ? ', including cusp completeness' : '';
     emit(ok ? (incomplete ? 'warn' : 'ok') : 'fail', ok
         ? (incomplete
@@ -994,7 +1011,7 @@ export function certifyDomain(walls, basepoint, exactCtx = null, opts = {}) {
         : '— Certificate FAILED: domain is not verified. The group may be non-discrete, or the search depth too small. —');
 
     return finish({
-        ok, status, edgeCycles, pairingChecks, hasCusps, cuspResolved, exactUsed,
+        ok, status, edgeCycles, pairingChecks, hasCusps, cuspResolved, exactUsed, arithmetic,
         presentation, membership, cusps, poly, structure
     });
 }

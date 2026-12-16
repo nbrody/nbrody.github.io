@@ -59,8 +59,8 @@
  * coordinates, where hyperbolic convex hulls are Euclidean. Plain data in,
  * plain data out: no DOM, so the tests run it in Node.
  */
-import * as THREE from 'three';
-import { Matrix2x2, pslKey, distFromIdentityPSL, lorentzMatrix, reduceWord, invertWord, translationTowards } from './math.js';
+import * as THREE from '../../vendor/three/three.module.js';
+import { Complex, Matrix2x2, pslKey, distFromIdentityPSL, lorentzMatrix, reduceWord, invertWord, translationTowards } from './math.js';
 import { buildPolyhedron, ballToKlein, polyhedronVolume } from './polyhedron.js';
 import { computeCanonicalDomain } from './canonical.js';
 
@@ -1062,4 +1062,25 @@ export function segmentGrid(segs, lo, hi, walls = [], n = GRID, cap = GRID_CAP) 
         for (const s of cand) list.push(s, ds[s] - rho);
     }
     return { lo, size, n, far, cells, list };
+}
+
+// Structured clone keeps references, including shared group elements, but
+// loses class prototypes. Send reference lists alongside the result.
+const dualTypes = [El, Matrix2x2, Complex, THREE.Vector3, THREE.Vector4, THREE.Vector2];
+export function packDual(result) {
+    const refs = dualTypes.map(() => []), seen = new WeakSet();
+    function visit(x) {
+        if (!x || typeof x !== 'object' || seen.has(x) || ArrayBuffer.isView(x)) return;
+        seen.add(x);
+        const i = dualTypes.indexOf(x.constructor);
+        if (i >= 0) refs[i].push(x);
+        if (x instanceof Set || x instanceof Map) x.forEach(visit);
+        else for (const child of Object.values(x)) visit(child);
+    }
+    visit(result);
+    return { result, refs };
+}
+export function unpackDual({ result, refs }) {
+    refs.forEach((list,i) => list.forEach(obj => Object.setPrototypeOf(obj,dualTypes[i].prototype)));
+    return result;
 }

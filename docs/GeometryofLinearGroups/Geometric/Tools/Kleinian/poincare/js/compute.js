@@ -10,7 +10,10 @@
  * everything returned for the Dirichlet domain is in that HOME frame. The
  * Ford domain is computed in its own frame, with the chosen cusp at ∞ (`Kf`).
  */
-import { Matrix2x2, Complex, pslKey, applyMatrixToBall } from './math.js';
+import { computeDelaunayDomain, planarHome, packDual } from './delaunay.js';
+import { prepareArithmetic } from './arithmetic.js';
+import { auditGeometry } from './audit.js';
+import { Matrix2x2, translationTowards, Complex, pslKey, applyMatrixToBall } from './math.js';
 import { computeCanonicalDomain, computeFordDomain, completeDirichlet } from './canonical.js';
 import { certifyDomain, transportBoundary } from './certifier.js';
 import { stabilizerOracle } from './stabilizer.js';
@@ -64,15 +67,16 @@ function serializeReport(rep) {
         entries: (rep.entries || []).map(e => ({ kind: e.kind, text: e.text, ref: serializeRef(e.ref) })),
         edgeCycles: (rep.edgeCycles || []).map(c => ({
             edges: c.edges, pairs: c.pairs, m: c.m, ok: c.ok, degenerate: !!c.degenerate,
+            method: c.method, angleOk: c.angleOk, orderOk: c.orderOk, residual: c.residual,
             reason: c.reason, angleSum: c.angleSum, word: c.word
         })),
         pairingChecks: rep.pairingChecks || [],
-        hasCusps: !!rep.hasCusps, cuspResolved: rep.cuspResolved !== false, exactUsed: !!rep.exactUsed,
+        hasCusps: !!rep.hasCusps, cuspResolved: rep.cuspResolved !== false, exactUsed: !!rep.exactUsed, arithmetic: rep.arithmetic,
         presentation: rep.presentation || null,
         membership: rep.membership || [],
         cusps: (rep.cusps || []).map(c => ({
             id: c.id, point: v3(c.point), vertices: c.vertices,
-            loops: c.loops.map(l => ({ word: l.word, type: l.type })),
+            loops: c.loops.map(l => ({ word: l.word, type: l.type, method: l.method, ok: l.ok })),
             shape: c.shape ? {
                 rank: c.shape.rank, shape: cx(c.shape.shape),
                 translations: (c.shape.translations || []).map(cx)
@@ -273,6 +277,30 @@ function fordFrame(origGens, xi) {
     return C;
 }
 
+let deferred = null, nearby = null;
+
+// Rebuild each sampled frame directly from the original generators.
+export function atPoint(input, point) {
+    const r = Math.hypot(...point);
+    const B = r ? translationTowards({x:point[0]/r, y:point[1]/r, z:point[2]/r},2*Math.atanh(r)) : Matrix2x2.identity();
+    const Bi = B.inv();
+    return { ...input, basepointBall:point, B:matToArr(B),
+        gens:input.origGens.map(a => matToArr(Bi.mul(arrToMat(a)).mul(B).normalized())) };
+}
+
+// A fingerprint, not a claim of combinatorial isomorphism.
+export function cellSignature(poly) {
+    const tags = poly.vertices.map(v => (v.ideal ? 'i' : 'f') + v.walls.length);
+    return poly.faces.map(f => f.edges.length + '/' + f.vertices.map(i => tags[i]).sort().join('')).sort().join('|');
+}
+function previewSeeds(input, key, gens) {
+    if (!nearby || nearby.key !== key || !input.basepointBall ||
+        Math.hypot(...nearby.point.map((x,i) => x-input.basepointBall[i])) > 0.28) return [];
+    return nearby.words.map(word => ({
+        word, matrix:word.reduce((M,l) => M.mul(gens[2*(Math.abs(l)-1)+(l<0?1:0)]).normalized(), Matrix2x2.identity())
+    }));
+}
+
 // ---------------- entry point ----------------
 
 /**
@@ -287,22 +315,58 @@ function fordFrame(origGens, xi) {
  */
 export function runCompute(input) {
     const t0 = Date.now();
+    if (input.task === 'audit') return auditGeometry(input.source, input.domain, input.poly);
+    if (input.task === 'invariants') {
+        const inv = deferred?.key === JSON.stringify(input.source) ? deferred.compute()
+            : runCompute({ ...input.source, deferInvariants:false, dualDim:0 }).invariants;
+        deferred = null;
+        return { invariants:inv, elapsed:Date.now()-t0 };
+    }
+    if (input.task === 'sample') input = { ...atPoint(input,input.point), preview:true };
     const gens = input.gens.map(arrToMat);
     const interleaved = gens.flatMap(g => [g, g.inv().normalized()]);
     // The Dirichlet check of a compact domain waits for the certificate: a
     // verified certificate already proves the walls complete.
     const oracle = stabilizerOracle(input);
+    const groupKey = JSON.stringify([input.origGens || input.gens,input.exact,input.maxFaces,input.maxDepth,input.fullDirichlet]);
+    const seeds = input.preview ? previewSeeds(input,groupKey,interleaved) : [];
+    // Snapshot indices, not walls (pairings and words may change later).
+    const trace = input.construction ? { walls:[], steps:[] } : null;
+    const ids = trace && new Map();
+    function record(phase, walls, point) {
+        const active = walls.map(w => {
+            if (!ids.has(w)) {
+                ids.set(w,trace.walls.length);
+                trace.walls.push({ cov:w.cov.toArray(), word:w.word.slice(), kind:w.kind });
+            }
+            return ids.get(w);
+        });
+        const partners = phase==='pair' ? walls.map(w=>w.pairing?.partner ?? -1) : null;
+        trace.steps.push({phase, active, point:v3(point), partners});
+    }
     const D = computeCanonicalDomain(interleaved, Matrix2x2.identity(), input.maxFaces, {
-        oracle, maxDepth: input.maxDepth, fullDirichlet: !!input.fullDirichlet, dirichletCheck: false
+        onStep:trace ? record : null, oracle, previewSeeds:seeds, maxDepth: input.maxDepth, fullDirichlet: !!input.fullDirichlet, dirichletCheck: false
     });
     const describe = () => {
         D.stabilizer.arithmetic = !oracle?.available ? 'numerical' : oracle.checked ? 'exact' : 'filtered';
         D.stabilizer.checked = oracle?.checked || 0;
         return serializeDomain(D);
     };
-    if (input.preview) return { preview: true, domain: describe(), timing: {domain: Date.now()-t0} };
-    const exactCtx = !input.exact ? null
-        : input.exact.kind === 'tower' ? deserializeTowerContext(input.exact) : deserializeExactContext(input.exact);
+    if (input.basepointBall) nearby = { key:groupKey, point:input.basepointBall.slice(),
+        words:D.walls.map(w=>w.word).filter(w=>w?.length && w.length<=12).slice(0,48) };
+    if (input.task === 'sample') return {
+        signature:cellSignature(D.poly), faces:D.walls.length, order:D.stabilizer.order,
+        exact:!!oracle?.available && !!oracle.checked, capped:D.stabilizer.capped,
+        paired:D.walls.every(w=>w.pairing && w.pairing.partner>=0)
+    };
+    if (input.preview) return { preview:true, domain:describe(), timing:{domain:Date.now()-t0, reused:seeds.length} };
+    deferred = null;
+    const plan = prepareArithmetic(input.exact);
+    const data = plan?.towerData || input.exact;
+    // Invariants and obstruction searches need operations beyond word
+    // products. Give them a separate tower in the projective field.
+    const exactCtx = !data ? null
+        : data.kind === 'tower' ? deserializeTowerContext(data) : deserializeExactContext(data);
     let t1 = Date.now();
 
     let rep;
@@ -317,7 +381,7 @@ export function runCompute(input) {
         ];
         rep = { ok: false, status: 'full', log: lines, entries: lines.map(text => ({ kind: 'info', text })) };
     } else {
-        const certify = () => certifyDomain(D.walls, D.basepoint, exactCtx, {
+        const certify = () => certifyDomain(D.walls, D.basepoint, plan?.relations || exactCtx, {
             poly: D.poly, center: D.conePoint,
             generators: gens.map((m, i) => ({ matrix: m, word: [i + 1] }))
         });
@@ -328,12 +392,17 @@ export function runCompute(input) {
             t1 += Date.now() - tc;                  // domain time, not certificate time
             if (grew) rep = certify();
         }
+        // The movie needs the completion passes but no obstruction search.
+        if (trace) return trace;
         // input.skipNondiscrete: the caller knows the group is discrete (PresentationCalc's vertex stabilizers)
-        if (rep.status !== 'verified' && !input.skipNondiscrete) attachNondiscreteness(rep, gens, input.exact, D);
+        if (rep.status !== 'verified' && !input.skipNondiscrete) attachNondiscreteness(rep, gens, data, D);
         if (rep.status !== 'verified' && !(rep.nondiscrete && rep.nondiscrete.exact)) attachClassical(rep, exactCtx);
     }
+    if (trace) return trace;
     const t2 = Date.now();
-    const inv = rep.status === 'full' ? { finiteVolume: false } : computeInvariants(D, rep, gens.length, exactCtx, input.exact);
+    const compute = () => computeInvariants(D, rep, gens.length, exactCtx, data);
+    if (input.deferInvariants && rep.status !== 'full') deferred = { key:JSON.stringify(input), compute };
+    const inv = rep.status === 'full' ? { finiteVolume:false } : deferred ? null : compute();
     const t3 = Date.now();
 
     let ford = null;
@@ -365,12 +434,23 @@ export function runCompute(input) {
         }
     }
     const t4 = Date.now();
+    let dual = null;
+    if (input.dualDim && rep.status === 'verified') {
+        const dim = input.dualDim;
+        try {
+            const {home, frame} = dim === 2 ? planarHome(D,gens,input) : {home:D};
+            dual = packDual(computeDelaunayDomain(home,{dim,frame}));
+        } catch (err) {
+            dual = packDual({ok:false,reason:'error',message:err.message});
+        }
+    }
 
     return {
         domain: describe(),
         report: serializeReport(rep),
-        invariants: inv,
+        arithmetic: plan?.summary,
+        invariants: inv, dual,
         ford,
-        timing: { domain: t1 - t0, certificate: t2 - t1, invariants: t3 - t2, ford: t4 - t3 }
+        timing: { domain: t1 - t0, certificate: t2 - t1, invariants: t3 - t2, ford: t4 - t3, dual: Date.now()-t4 }
     };
 }

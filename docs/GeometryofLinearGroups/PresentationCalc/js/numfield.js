@@ -14,7 +14,8 @@
  * orders of magnitude, reported as unitGap). Then L is the kernel of L_μ → μ_F (exact). Over ℚ and
  * imaginary quadratic fields the unit group is finite, and everything is exact.
  */
-import { field, parsePoly } from './cusps.js';
+import { powerBasis } from '../../assets/js/hyperbolic/powerBasis.js';
+import { parsePoly } from './cusps.js';
 import { babs, bgcd, blcm, egcd, hnf, leftKernel, saturate, intRelations } from './intlin.js';
 
 // ───────────────────────── integers ─────────────────────────
@@ -104,41 +105,8 @@ function polyRoots(coef) {
  * F = ℚ[x]/(poly): poly BigInt[] low → high, monic. root (optional): the embedding to list first.
  */
 export function numberField(polyIn, root = null) {
-    const poly = polyIn.map(BigInt);
-    const d = poly.length - 1;
-    if (poly[d] !== 1n) throw new Error('the field polynomial must be monic');
-    const Z = field(poly);
-    const norm = (n, q) => {
-        if (q < 0n) { n = n.map((x) => -x); q = -q; }
-        const g = n.reduce((s, x) => bgcd(s, x), q);
-        return g > 1n ? { n: n.map((x) => x / g), q: q / g } : { n, q };
-    };
-    const el = (n, q = 1n) => norm(n.map(BigInt), BigInt(q));
-    const rat = (a, b = 1n) => el(Array.from({ length: d }, (_, i) => (i === 0 ? BigInt(a) : 0n)), BigInt(b));
-    const zero = rat(0n), one = rat(1n);
-    const isZero = (x) => x.n.every((c) => c === 0n);
-    const add = (x, y) => norm(x.n.map((c, i) => c * y.q + y.n[i] * x.q), x.q * y.q);
-    const neg = (x) => ({ n: x.n.map((c) => -c), q: x.q });
-    const sub = (x, y) => add(x, neg(y));
-    const mul = (x, y) => norm(Z.mul(x.n, y.n), x.q * y.q);
-    const inv = (x) => {
-        if (isZero(x)) throw new Error('division by zero');
-        if (d === 1) return norm([x.q], x.n[0]);
-        const r = Z.divide(Z.one, x.n);                 // 1 / x.n
-        return norm(r.num.map((c) => c * x.q), r.den);
-    };
-    const div = (x, y) => mul(x, inv(y));
-    const eq = (x, y) => x.q === y.q && x.n.every((c, i) => c === y.n[i]);
-    const isRat = (x) => x.n.every((c, i) => i === 0 || c === 0n);
-    const pow = (x, e) => {
-        e = BigInt(e);
-        if (e < 0n) { x = inv(x); e = -e; }
-        let r = one, b = x;
-        while (e > 0n) { if (e & 1n) r = mul(r, b); e >>= 1n; if (e) b = mul(b, b); }
-        return r;
-    };
+    const {poly,d,Z,norm,el,rat,zero,one,isZero,add,neg,sub,mul,inv,div,eq,isRat,pow,key} = powerBasis(polyIn);
     const fromSrc = (s) => { const p = parsePoly(s, d); if (!p) throw new Error(`could not read the entry ${s}`); return norm(p.num, p.den); };
-    const key = (x) => `${x.n.join(',')}/${x.q}`;
     // embeddings
     const roots = d === 1 ? [C(-Number(poly[0]))] : polyRoots(poly.map(Number));
     if (root && d > 1) {

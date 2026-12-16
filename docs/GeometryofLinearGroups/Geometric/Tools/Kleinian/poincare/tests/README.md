@@ -4,7 +4,24 @@ Run with Node.js 22 or later from the poincare directory:
 node --test --import ./tests/register.mjs 'tests/*.test.mjs'
 ```
 
-Uses the existing sibling `vendor/three` files; no dependency installation is required.
+The suite uses the sibling `vendor/three` files and needs no dependency installation.
+
+Library and Delaunay results are grouped by preset family. The Fuchsian calculator
+examples are grouped by expected verdict. Each group reports its case count and
+lists every failing example by name. To rerun one family across both suites, use
+
+```sh
+node --test --import ./tests/register.mjs --test-name-pattern='Closed 3-manifolds' tests/library.test.mjs tests/delaunay.test.mjs
+```
+
+Use `tests/fixtures.mjs` to load presets, construct worker inputs or create
+certificate records. Only the static preset helpers reuse domain results within
+a test file. Tests that change the basepoint, search budget or worker state
+request a fresh computation.
+
+- `arithmetic.test.mjs` and `lab.test.mjs` cover projective field reduction,
+  agreement with tower arithmetic, the Hermitian audit, offline certificate
+  verification and worker behavior.
 
 - `math.test.mjs` — PSL sign/rounding invariance, Cayley relations and search budgets, view
   covariance (including orientation reversal), cache invalidation and isolation, input bounds,

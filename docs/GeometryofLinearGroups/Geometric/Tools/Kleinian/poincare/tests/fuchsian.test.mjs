@@ -8,10 +8,9 @@
 //   node --test --import ./tests/register.mjs tests/fuchsian.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { Matrix2x2: M } = await import('../js/math.js');
-const { serializeTowerContext } = await import('../js/tower.js');
+import { cases } from './cases.mjs';
+import { compute as computeDomain } from './fixtures.mjs';
 const { buildGroup } = await import('../js/matrixInput.js');
-const { runCompute, matToArr } = await import('../js/compute.js');
 const { findNondiscreteness } = await import('../js/nondiscrete.js');
 const { classicalDiscreteness } = await import('../js/classical.js');
 
@@ -20,12 +19,7 @@ const read = (mats, consts = []) => buildGroup({ mats, anti: [], consts });
 function compute(mats, consts = []) {
     const { matrices, exactCtx } = read(mats, consts);
     assert.ok(exactCtx, 'entries read exactly');
-    const input = {
-        gens: matrices.map(matToArr), origGens: matrices.map(matToArr),
-        B: matToArr(M.identity()), maxFaces: 96, maxDepth: 8, fullDirichlet: false,
-        exact: serializeTowerContext(exactCtx), ford: null,
-    };
-    return runCompute(JSON.parse(JSON.stringify(input))).report;
+    return computeDomain(matrices, { exactCtx }).report;
 }
 
 const S = ['0', '-1', '1', '0'];
@@ -52,18 +46,18 @@ const EXAMPLES = [
     ['Hecke H(7)', [['1', '2\\cos(\\frac{\\pi}{7})', '0', '1'], S], D],
 ];
 
-for (const [name, mats, discrete] of EXAMPLES) {
-    test(`decided as the Fuchsian Discreteness Calculator did: ${name}`, () => {
-        const rep = compute(mats);
-        if (discrete) {
-            assert.ok(rep.status === 'verified' || rep.classical, `${name}: status ${rep.status}, no classical certificate`);
-            assert.ok(!(rep.nondiscrete && rep.nondiscrete.exact), `${name}: no proof of non-discreteness`);
-        } else {
-            assert.equal(rep.status, 'nondiscrete', `${name}: an exact certificate of non-discreteness`);
-            assert.equal(rep.classical, null);
-        }
-    });
-}
+cases('Fuchsian calculator', EXAMPLES.map(([name, mats, discrete]) => ({
+    name, mats, discrete, cat: discrete ? 'discrete' : 'nondiscrete'
+})), ({name, mats, discrete}) => {
+    const rep = compute(mats);
+    if (discrete) {
+        assert.ok(rep.status === 'verified' || rep.classical, `${name}: status ${rep.status}, no classical certificate`);
+        assert.ok(!(rep.nondiscrete && rep.nondiscrete.exact), `${name}: no proof of non-discreteness`);
+    } else {
+        assert.equal(rep.status, 'nondiscrete', `${name}: an exact certificate of non-discreteness`);
+        assert.equal(rep.classical, null);
+    }
+});
 
 // ---------------- commuting loxodromics (nondiscrete.js) ----------------
 

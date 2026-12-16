@@ -6,32 +6,14 @@
 //   node --test --import ./tests/register.mjs tests/gluing.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { Matrix2x2: M } = await import('../js/math.js');
-const { serializeTowerContext } = await import('../js/tower.js');
-const { buildGroup } = await import('../js/matrixInput.js');
-const { exampleLibrary } = await import('../js/groupLibrary.js');
-const { runCompute, matToArr } = await import('../js/compute.js');
-const { deserializeDomain } = await import('../js/domain.js');
+import { presetDomain } from './fixtures.mjs';
 const G = await import('../js/gluing.js');
-
-function computePreset(name, ford = null) {
-    const ex = exampleLibrary.find(e => e.name === name);
-    assert.ok(ex, name);
-    const { matrices, exactCtx } = buildGroup({ mats: ex.mats, anti: ex.anti || [], consts: ex.consts || [] });
-    const input = {
-        gens: matrices.map(matToArr), origGens: matrices.map(matToArr),
-        B: matToArr(M.identity()), maxFaces: 96, maxDepth: ex.depth || 8, fullDirichlet: false,
-        exact: exactCtx ? serializeTowerContext(exactCtx) : null, ford,
-    };
-    const out = runCompute(JSON.parse(JSON.stringify(input)));
-    return { out, H: deserializeDomain(out.domain), F: out.ford && out.ford.domain ? deserializeDomain(out.ford.domain) : null };
-}
 
 const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
 
 test('edge classes are the certificate\'s edge cycles', () => {
     for (const name of ['Jorgensen fibered (n=2)', 'Weeks manifold (closed)', 'PSL(2,Z[w])', 'Right-angled dodecahedron (12 mirrors)']) {
-        const { out, H } = computePreset(name);
+        const { out, home: H } = presetDomain(name);
         assert.equal(out.report.status, 'verified', name);
         for (const c of out.report.edgeCycles) {
             for (const id of c.edges) {
@@ -43,7 +25,7 @@ test('edge classes are the certificate\'s edge cycles', () => {
 });
 
 test('a cycle that flips its edge has direction 0; the others carry a direction', () => {
-    const { out, H } = computePreset('Jorgensen fibered (n=2)');
+    const { out, home: H } = presetDomain('Jorgensen fibered (n=2)');
     for (const c of out.report.edgeCycles) {
         const cls = G.edgeClass(H, c.edges[0]);
         // A flip traverses each edge from both sides: twice as many steps as edges.
@@ -54,7 +36,7 @@ test('a cycle that flips its edge has direction 0; the others carry a direction'
 });
 
 test('carried reference points sit at the same distance along every edge of a cycle', () => {
-    const { out, H } = computePreset('Weeks manifold (closed)');
+    const { out, home: H } = presetDomain('Weeks manifold (closed)');
     for (const c of out.report.edgeCycles) {
         const cls = G.edgeClass(H, c.edges[0]);
         const spans = cls.map(x => {
@@ -71,7 +53,7 @@ test('carried reference points sit at the same distance along every edge of a cy
 
 test('vertex classes give the vertex stabilizer orders', () => {
     const orders = (name) => {
-        const { H } = computePreset(name);
+        const { home: H } = presetDomain(name);
         const seen = new Set(), out = [];
         H.poly.vertices.forEach((v, i) => {
             if (v.ideal || seen.has(i)) return;
@@ -90,7 +72,7 @@ test('vertex classes give the vertex stabilizer orders', () => {
 });
 
 test('Ford domain: edge and vertex classes partition the skeleton', () => {
-    const { F } = computePreset('Figure eight knot group', { cusp: 0 });
+    const { ford: F } = presetDomain('Figure eight knot group', { cusp: 0 });
     assert.ok(F);
     const edgeSets = F.poly.edges.map(e => G.edgeClass(F, e.id, { ford: true }).map(x => x.id).sort((a, b) => a - b).join(','));
     edgeSets.forEach((s, i) => {
@@ -105,7 +87,7 @@ test('Ford domain: edge and vertex classes partition the skeleton', () => {
 
 test('unwrapping: the cells around an edge close up after (cycle length × m) steps, a full turn', () => {
     for (const name of ['Jorgensen fibered (n=2)', 'PSL(2,Z[w])', 'Right-angled dodecahedron (12 mirrors)', 'SO₃(Z[2<sup>1/3</sup>])']) {
-        const { out, H } = computePreset(name);
+        const { out, home: H } = presetDomain(name);
         for (const c of out.report.edgeCycles) {
             const r = G.edgeTiles(H, c.edges[0]);
             assert.ok(r.closed, `${name}: walk round [${c.edges}] closes`);
@@ -119,7 +101,7 @@ test('unwrapping: the cells around an edge close up after (cycle length × m) st
 
 test('unwrapping: the cells at a vertex number (cycle size × stabilizer order)', () => {
     for (const name of ['Weeks manifold (closed)', 'Right-angled dodecahedron (12 mirrors)', 'PSL(2,Z[w])']) {
-        const { H } = computePreset(name);
+        const { home: H } = presetDomain(name);
         H.poly.vertices.forEach((v, i) => {
             if (v.ideal) return;
             const cls = G.vertexClass(H, i);
@@ -131,7 +113,7 @@ test('unwrapping: the cells at a vertex number (cycle size × stabilizer order)'
 });
 
 test('unwrapping in a Ford domain: genuine edges close up, chimney-cut ones do not', () => {
-    const { F } = computePreset('Figure eight knot group', { cusp: 0 });
+    const { ford: F } = presetDomain('Figure eight knot group', { cusp: 0 });
     let closed = 0, cut = 0;
     for (const e of F.poly.edges) {
         const r = G.edgeTiles(F, e.id, { ford: true });
