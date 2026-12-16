@@ -195,6 +195,19 @@ test('a ramified prime next to another prime above p', () => {
     assert.equal(P.val(P.pi), 1);
 });
 
+test('large places allow exact digit arithmetic while keeping enumeration bounded', () => {
+    const F = new GlobalField(null);
+    const p = 65537;
+    assert.throws(() => new Place(F, p), /too large to draw/);
+    assert.throws(() => new Place(F, p, 0, { maxResidue: p - 1 }), /too large to draw/);
+    const P = new Place(F, p, 0, { maxResidue: p });
+    assert.equal(P.residueIndex(P.digit(p - 1)), p - 1);
+    const o = P.canon(F.zero(), 0);
+    assert.throws(() => P.neighbors(o), /too large to enumerate/);
+    assert.throws(() => new Place(F, p, 0, { maxResidue: NaN }), /maxResidue/);
+    assert.throws(() => new Place(F, 2n ** 61n - 1n, 0, { maxResidue: Infinity }), /exact digit indices/);
+});
+
 test('LaTeX entries', () => {
     const F = new GlobalField({ gen: 'w', poly: 'w^2-2' });
     const read = (s) => F.format(F.parse(latexToPlain(s)));
