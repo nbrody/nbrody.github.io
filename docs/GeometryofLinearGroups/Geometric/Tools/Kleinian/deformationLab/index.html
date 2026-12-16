@@ -4,93 +4,170 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Deformation Lab · Poincaré</title>
+<link rel="stylesheet" href="../vendor/mathquill/build/mathquill.css">
 <link rel="stylesheet" href="style.css">
+<script src="../vendor/jquery/jquery-3.7.1.min.js"></script>
+<script src="../vendor/mathquill/build/mathquill.min.js"></script>
 <script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
 </head>
 <body>
-<header>
-    <div class="brand">
+<main>
+    <div id="globe" aria-label="Orbitable hyperbolic ball"></div>
+    <header>
+        <div class="brand">
         <svg viewBox="0 0 40 40" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <circle cx="20" cy="20" r="18"/><ellipse cx="20" cy="20" rx="8" ry="18" transform="rotate(45 20 20)"/>
             <path d="M4 12 Q11 22 28 36M12 4Q22 11 36 28"/><circle cx="26" cy="14" r="3" fill="currentColor"/>
         </svg>
         <h1>Deformation Lab</h1>
     </div>
-    <nav><button id="import">Import group</button><button id="share">Copy link</button>
-        <a id="open" target="_blank" rel="noopener">Open in Poincaré ↗</a></nav>
-</header>
-<main>
-    <aside>
-        <label for="family" class="eyebrow">Family</label>
-        <select id="family"></select>
-        <div class="row">
-            <select id="param" aria-label="Parameter"></select>
-            <label class="switch"><input type="checkbox" id="real"> Real only</label>
+        <button id="verdict" class="toggle-btn" title="Show checks" role="status">Loading</button>
+    </header>
+    <button id="picked" hidden title="Clear face selection" aria-label="Clear face selection"></button>
+    <div class="timeline">
+        <button id="play" class="toggle-btn active">Play</button>
+        <input type="range" id="path" min="0" max="1000" value="0" aria-label="Path progress">
+        <output id="live"></output>
+    </div>
+</main>
+<aside id="control-panel">
+    <button type="button" id="sheet-grip" aria-label="Resize controls"></button>
+    <div class="tab-navigation">
+        <div class="panel-tabs">
+            <button class="tab-btn active" data-tab="group">Group</button>
+            <button class="tab-btn" data-tab="map">Map</button>
+            <button class="tab-btn" data-tab="view">View</button>
+            <button class="tab-btn" data-tab="info">Info</button>
         </div>
-        <div id="bend" hidden>
-            <label>Bend θ <input type="range" id="theta" min="-3.141" max="3.141" step=".001"></label>
-            <label>Twist t <input type="range" id="twist" min="-3" max="3" step=".001"></label>
-            <div class="row"><label class="switch"><input type="checkbox" id="pleat" checked>Pleated surface</label>
-                <select id="pieces" aria-label="Surface depth"><option value="1">2 pieces</option><option value="2" selected>Depth 2</option><option value="3">Depth 3</option><option value="4">Depth 4</option></select>
+        <button id="help-btn" class="collapse-btn" aria-label="Lab guide" title="Lab guide (?)">?</button>
+        <button id="theme-btn" class="collapse-btn" title="Switch to light mode" aria-label="Switch to light mode">
+                <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
+                <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8z"/></svg>
+            </button>
+        <button id="collapse-btn" class="collapse-btn" aria-label="Collapse controls" title="Toggle controls (H)"><span class="collapse-icon">×</span></button>
+    </div>
+    <div class="panel-content">
+        <section id="tab-group" class="tab-content active">
+            <h2 class="panel-title">Deformation family</h2>
+            <div class="control-group">
+                <select id="family" class="select-input" aria-label="Family"></select>
+                <div class="row">
+                    <select id="param" class="select-input" aria-label="Parameter"></select>
+                    <label><input type="checkbox" id="real"> Real only</label>
+                </div>
+                <select id="root" class="select-input" aria-label="Exact root" hidden></select>
             </div>
-            <small>γ = [A,B] · bend in radians, twist in length units</small>
-        </div>
-        <select id="root" aria-label="Exact root" hidden></select>
-        <div class="row">
-            <label class="number">Re <input type="number" id="re" step="any"></label>
-            <label class="number">Im <input type="number" id="im" step="any"></label>
-        </div>
-        <input type="range" id="real-slider" hidden aria-label="Real parameter" min="0" max="1000">
-        <div class="row mapbar">
-            <select id="metric" aria-label="Map coloring">
+            <div class="control-group">
+                <div id="bend" hidden>
+                    <label class="control-label" for="curve">Bending lamination</label>
+                    <select id="curve" class="select-input"></select>
+                    <details id="editor">
+                        <summary>Slopes &amp; weights</summary>
+                        <div class="weights">
+                            <span>Support</span><span>Slope</span><span>Weight</span>
+                            <label for="seam" class="gold"><span data-math="\gamma"></span> seam</label><span>—</span><span class="field" id="seam" aria-label="Seam weight"></span>
+                            <label for="left" class="mint"><span data-math="A,B"></span></label><span class="field" id="left" aria-label="First slope"></span><span class="field" id="lw" aria-label="First weight"></span>
+                            <label for="right" class="violet"><span data-math="C,D"></span></label><span class="field" id="right" aria-label="Second slope"></span><span class="field" id="rw" aria-label="Second weight"></span>
+                        </div>
+                        <label><input type="checkbox" id="unit"> Normalize by <span data-math="\sqrt{p^2+q^2}"></span></label>
+                        <label class="row">Decimal slope limit
+                            <select class="select-input" id="limit"><option value="5">5 letters</option><option value="8">8 letters</option><option value="13">13 letters</option><option value="21">21 letters</option><option value="34">34 letters</option><option value="55">55 letters</option></select>
+                        </label>
+                        <p>Use <span data-math="\frac{p}{q}"></span> for <span data-math="qA+pB"></span> or <span data-math="qC+pD"></span>. Use <span data-math="\infty"></span> for vertical. A decimal or an expression like <span data-math="\sqrt{2}"></span> requests an approximation. Zero weight turns a curve off.</p>
+                    </details>
+                    <div id="invalid" role="alert"></div>
+                    <div id="support"></div>
+                    <label class="slider"><span>Bend <span data-math="\theta"></span></span> <input type="range" id="theta" min="-3.141" max="3.141" step=".001"></label>
+                    <label class="slider"><span>Twist <span data-math="t"></span></span> <input type="range" id="twist" min="-3" max="3" step=".001"></label>
+                </div>
+                <div class="row">
+                    <label class="number">Re <span class="field" id="re" aria-label="Real part"></span></label>
+                    <label class="number">Im <span class="field" id="im" aria-label="Imaginary part"></span></label>
+                </div>
+                <div id="input-error" role="alert"></div>
+                <input type="range" id="real-slider" hidden aria-label="Real parameter" min="0" max="1000">
+            </div>
+            <div class="control-group">
+                <div class="row"><span class="control-label">Path</span><output id="endpoints"></output></div>
+                <div class="row"><button class="toggle-btn" id="from">Set start</button><button class="toggle-btn" id="to">Set end</button><button class="toggle-btn" id="reset">Reset</button></div>
+            </div>
+            <div class="row"><button id="import" class="toggle-btn">Import group</button><button id="share" class="toggle-btn">Copy link</button></div>
+            <a id="open" class="toggle-btn active" target="_blank" rel="noopener">Open in Poincaré ↗</a>
+        </section>
+        <section id="tab-map" class="tab-content">
+            <h2 class="panel-title">Parameter map</h2>
+            <div class="row mapbar">
+                <select class="select-input" id="metric" aria-label="Map coloring">
                 <option value="faces">Face count</option><option value="trace">|tr²/det − 4|</option>
                 <option value="status">Discreteness</option><option value="length">Short length</option>
                 <option value="volume">Volume</option>
             </select>
-            <button id="scan">Scan</button>
-            <button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button>
-        </div>
-        <canvas tabindex="0" id="map" width="768" height="768" aria-label="Complex parameter. Drag or use arrow keys."></canvas>
-        <div id="legend"></div>
-        <small id="progress"></small>
-        <details><summary>About this slice</summary>
-            <p id="hint"></p>
-            <p>Drag to replace the active constant with a decimal, or adjust one matrix entry by an offset. Other constants are reevaluated. Select an exact root or reset to recover algebraic input.</p>
-            <p>Each square shows one sample at its center. Dark squares have no value. Face counts come from numerical previews. Other geometric scans run the group checks. Gold marks a numerical pass without exact input. Green includes classical discreteness results. Geometry still uses numerical tests. A scan cannot certify a region.</p>
-            <p>The trace readout is projective. Try abAB for a commutator. Short length is the shortest loxodromic length found in a finite search. The limit set is estimated using up to 48 paired walls. Incomplete pairings or a nondiscrete group can give misleading pictures. All domains here use the origin.</p>
-        </details>
-    </aside>
-    <section>
-        <div class="stage">
-            <div id="globe"></div>
-            <div class="tools">
-                <div id="modes"><button data-mode="domain">Domain</button><button data-mode="both" aria-pressed="true">Both</button><button data-mode="limit">Limit set</button></div>
-                <button id="reset-view">Reset view</button>
+                <button class="toggle-btn" id="scan">Scan</button>
+                <button class="toggle-btn" id="out" aria-label="Zoom out">−</button><button class="toggle-btn" id="in" aria-label="Zoom in">+</button>
             </div>
-            <div class="badge"><b id="verdict" role="status">Loading</b><span id="method"></span></div>
-        </div>
-        <div class="readings">
-            <div>Walls<strong id="walls">—</strong></div>
-            <div>Volume<strong id="volume">—</strong></div>
-            <div>Short length<strong id="length">—</strong></div>
-            <div>Homology<strong id="homology">—</strong></div>
-            <div><label>tr²/det <input id="word" value="ab" aria-label="Trace word" maxlength="100"></label><strong id="trace">—</strong></div>
-        </div>
-        <p id="detail"></p>
-        <div class="path">
-            <div class="row"><span class="eyebrow">Deformation path</span><button id="from">Set start</button><button id="to">Set end</button><button id="reset">Reset</button></div>
-            <div class="row"><button id="play">Play</button><input type="range" id="path" min="0" max="1000" value="0" aria-label="Path progress"></div>
-            <small id="endpoints"></small>
-        </div>
-    </section>
-</main>
+            <canvas tabindex="0" id="map" width="768" height="768" aria-label="Complex parameter. Drag or use arrow keys."></canvas>
+            <div id="legend"></div>
+            <small id="progress"></small>
+            <div class="row">Trace word <span class="field" id="word" aria-label="Trace word"></span></div><div id="word-error" role="alert"></div>
+            <p>Drag the ring or use arrow keys. The dashed line joins your path endpoints. Scans sample cell centers, leaving missing values dark. Each check applies only to its sample.</p>
+        </section>
+        <section id="tab-view" class="tab-content">
+            <h2 class="panel-title">View</h2>
+            <div class="control-group">
+                <span class="control-label">Geometry</span>
+                <div class="row" id="modes"><button class="toggle-btn" data-mode="domain">Domain</button><button class="toggle-btn" data-mode="both">Both</button><button class="toggle-btn" data-mode="limit">Limit set</button></div>
+                <div class="row" id="layer">
+                    <label><input type="checkbox" id="pleat" checked> Pleated surface</label>
+                    <select class="select-input" id="pieces" aria-label="Surface depth"><option value="1">Depth 1</option><option value="2" selected>Depth 2</option><option value="3">Depth 3</option><option value="4">Depth 4</option></select>
+                </div>
+                <p id="layers-note">Depth controls the finite patch of visible folds. The group calculation uses all crossings.</p>
+            </div>
+            <div class="control-group">
+                <label class="control-label" for="graph">Cayley graph</label>
+                <select id="graph" class="select-input"><option value="off">Off</option><option value="inputs">Input generators</option><option value="pairs">Face pairings</option></select>
+                <p id="graph-note" hidden></p>
+                <label class="row">Domain opacity <input id="opacity" type="range" min="0" max="1" value="1" step=".01"></label>
+            </div>
+            <div class="row"><button id="reset-view" class="toggle-btn">Reset view</button><button id="theme" class="toggle-btn">Light mode</button></div>
+            <p>Tap a domain face to mark it in cyan and its partner in pink. Drag to orbit. Scroll or pinch to zoom. H hides the controls. Tap the handle to expand the panel on a phone.</p>
+        </section>
+        <section id="tab-info" class="tab-content">
+            <h2 class="panel-title">Group checks</h2>
+            <div class="control-group">
+                <strong id="method"></strong>
+                <p id="detail"></p>
+                <div class="readings">
+                    <div>Walls<strong id="walls">—</strong></div>
+                    <div>Volume<strong id="volume">—</strong></div>
+                    <div>Short length<strong id="length">—</strong></div>
+                    <div>Homology<strong id="homology">—</strong></div>
+                </div>
+                <div class="row"><span><span data-math="\mathrm{tr}^2/\det"></span> · <span id="word-label"></span></span><strong id="trace">—</strong></div>
+            </div>
+            <p id="hint"></p>
+            <p>Set the trace word in Map. Try <span data-math="abAB"></span> for a commutator. Uppercase letters denote inverses. Short length is the shortest loxodromic length found in a finite search. The limit set uses up to 48 paired walls. Incomplete pairings and nondiscrete groups can give misleading pictures.</p>
+        </section>
+    </div>
+</aside>
+<dialog id="lab-guide">
+    <form method="dialog" class="row"><h2 class="panel-title">Using the lab</h2><button class="collapse-btn" aria-label="Close">×</button></form>
+    <h3>1 · Choose a curve</h3>
+    <p>In Group, try <span data-math="A"></span> and press Play. Bend <span data-math="\theta"></span> rotates the neighboring pieces in radians. Twist <span data-math="t"></span> slides them by hyperbolic length. The seam <span data-math="\gamma"></span> separates the two handles. Its original bend keeps <span data-math="A"></span> and <span data-math="B"></span> fixed.</p>
+    <h3>2 · Combine measured curves</h3>
+    <p>Try <span data-math="\gamma+A+DC"></span>, then open Slopes &amp; weights. Each weight multiplies both <span data-math="t"></span> and <span data-math="\theta"></span>. Choose one primitive slope per handle, disjoint from <span data-math="\gamma"></span>. Curves crossing <span data-math="\gamma"></span> are outside this model.</p>
+    <p>Try the golden slope. Increase the letter limit to refine its rational approximation. Normalization divides each handle weight by the length of the integer pair so the total measure stays comparable. The seam weight stays unchanged.</p>
+    <h3>3 · Explore a slice</h3>
+    <p>Set start and end at two parameter values. Drag the timeline or play the path. Map scans the same slice. View changes the layers and Info shows checks at the selected point. Large deformations can lose discreteness.</p>
+    <h3>4 · Work with Poincaré</h3>
+    <p>Import a group link to vary a constant or matrix entry. Enter formulas in the math fields and press Return to apply. Free motion uses decimal values. Reset recovers the original input. Copy link saves the experiment. Open in Poincaré sends the current group, a numerical snapshot for nonzero handle bends.</p>
+</dialog>
 <dialog id="import-box">
     <form id="import-form">
         <h2>Import a group</h2>
         <p>Paste a Poincaré link. Named constants and matrix entries become adjustable parameters.</p>
         <textarea id="link" rows="4" required aria-label="Poincaré link"></textarea>
         <p id="error" role="alert"></p>
-        <div class="row"><button type="button" id="cancel">Cancel</button><button type="submit">Import</button></div>
+        <div class="row"><button class="toggle-btn" type="button" id="cancel">Cancel</button><button class="toggle-btn" type="submit">Import</button></div>
     </form>
 </dialog>
 <script type="module" src="lab.js"></script>

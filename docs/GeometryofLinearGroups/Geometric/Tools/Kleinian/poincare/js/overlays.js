@@ -1,11 +1,11 @@
 /**
  * Scene layers that ride the domain: the Cayley graph, translucent walls, the
  * dual (Dirichlet–Voronoi) tiling, polyhedral tiling by translates of the
- * domain, hyperbolic dust, and the growing orbit of the basepoint. All of them
- * are built in ball coordinates and pushed through toWorld / geomToWorld for
- * the upper half-space.
+ * domain, hyperbolic dust, and the growing orbit of the basepoint. The Cayley graph samples arcs in the active model. The other
+ * layers map ball coordinates through toWorld / geomToWorld.
  */
 import * as THREE from 'three';
+import { drawCayley, tubeGeometry as ballTube } from './cayley.js';
 import {
     Matrix2x2, getCayleyGraph, wallF, bisectorCov, covToGeom, hypDistProxy, hypDist,
     ballToMinkowski, projectToWall, pslKey, applyMatrixToBall
@@ -38,89 +38,11 @@ export const groups = {
 
 // ---------------- geodesics and tubes ----------------
 
-/** Points along the hyperbolic geodesic p1 → p2 (ball model). */
-export function geodesicPoints(p1, p2, segments = 16) {
-    const cross = new THREE.Vector3().crossVectors(p1, p2);
-    if (cross.length() < 1e-6) {
-        const out = [];
-        for (let i = 0; i <= segments; i++) out.push(new THREE.Vector3().lerpVectors(p1, p2, i / segments));
-        return out;
-    }
-    const v1 = p1.clone(), v2 = p2.clone(), v3 = cross;
-    const d1 = (p1.lengthSq() + 1) / 2;
-    const d2 = (p2.lengthSq() + 1) / 2;
-    const d3 = 0;
-    const detM = (v1.x * (v2.y * v3.z - v2.z * v3.y) -
-        v1.y * (v2.x * v3.z - v2.z * v3.x) +
-        v1.z * (v2.x * v3.y - v2.y * v3.x));
-    if (Math.abs(detM) < 1e-9) return [p1, p2];
-    const center = new THREE.Vector3(
-        (d1 * (v2.y * v3.z - v2.z * v3.y) - v1.y * (d2 * v3.z - v2.z * d3) + v1.z * (d2 * v3.y - v2.y * d3)) / detM,
-        (v1.x * (d2 * v3.z - v2.z * d3) - d1 * (v2.x * v3.z - v2.z * v3.x) + v1.z * (v2.x * d3 - d2 * v3.x)) / detM,
-        (v1.x * (v2.y * d3 - d2 * v3.y) - v1.y * (v2.x * d3 - d2 * v3.x) + d1 * (v2.x * v3.y - v2.y * v3.x)) / detM
-    );
-    const radius = Math.sqrt(Math.max(0, center.lengthSq() - 1));
-    const r1 = p1.clone().sub(center);
-    const r2 = p2.clone().sub(center);
-    const arc = [];
-    for (let i = 0; i <= segments; i++) {
-        arc.push(new THREE.Vector3().lerpVectors(r1, r2, i / segments).normalize().multiplyScalar(radius).add(center));
-    }
-    return arc;
-}
+export { geodesicPoints } from './cayley.js';
 
-/**
- * A tube swept along a polyline in ball coordinates (rotation-minimising
- * frame), tapered toward the ideal boundary unless `taper` is false. A
- * `profile(p, i, m)` overrides the radius factor at sample i of m, and
- * `along` (one array of numbers per polyline) becomes the per-vertex
- * attribute `a_s`. Returns a BufferGeometry already mapped to the current model.
- */
-export function tubeGeometry(polylines, { radius = 0.011, sides = 7, taper = true, minScale = 0.07, profile = null, along = null } = {}) {
-    const positions = [], normals = [], indices = [], attr = [];
-    const perp = (t) => Math.abs(t.x) > 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
-    for (const [pi, path] of polylines.entries()) {
-        const m = path.length;
-        if (m < 2) continue;
-        const base = positions.length / 3;
-        let prevN = null;
-        for (let i = 0; i < m; i++) {
-            const p = path[i];
-            const tan = (i === 0 ? path[1].clone().sub(path[0])
-                : i === m - 1 ? path[i].clone().sub(path[i - 1])
-                    : path[i + 1].clone().sub(path[i - 1]));
-            if (tan.lengthSq() < 1e-14) tan.set(0, 0, 1);
-            tan.normalize();
-            let n = prevN ? prevN.clone().addScaledVector(tan, -prevN.dot(tan)) : perp(tan).addScaledVector(tan, -perp(tan).dot(tan));
-            if (n.lengthSq() < 1e-12) n = perp(tan).addScaledVector(tan, -perp(tan).dot(tan));
-            n.normalize();
-            prevN = n;
-            const b = new THREE.Vector3().crossVectors(tan, n);
-            const r = profile ? radius * profile(p, i, m) : taper ? radius * Math.max(minScale, 1 - p.length()) : radius;
-            for (let k = 0; k < sides; k++) {
-                const a = (k / sides) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-                const nx = n.x * ca + b.x * sa, ny = n.y * ca + b.y * sa, nz = n.z * ca + b.z * sa;
-                positions.push(p.x + nx * r, p.y + ny * r, p.z + nz * r);
-                normals.push(nx, ny, nz);
-                if (along) attr.push(along[pi][i]);
-            }
-        }
-        for (let i = 0; i < m - 1; i++) {
-            for (let k = 0; k < sides; k++) {
-                const k2 = (k + 1) % sides;
-                const a = base + i * sides + k, b2 = base + i * sides + k2;
-                const c = base + (i + 1) * sides + k2, d = base + (i + 1) * sides + k;
-                indices.push(a, b2, c, a, c, d);
-            }
-        }
-    }
-    if (positions.length === 0) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-    if (along) g.setAttribute('a_s', new THREE.Float32BufferAttribute(attr, 1));
-    g.setIndex(indices);
-    return geomToWorld(g);
+export function tubeGeometry(paths, options) {
+    const g = ballTube(paths, options);
+    return g && geomToWorld(g);
 }
 
 // ---------------- the domain being tiled ----------------
@@ -171,61 +93,6 @@ function modeGenerators(mode, provider = null) {
     return { generators, numTypes, depth };
 }
 
-const CAYLEY_TUBE_LIMIT = 9000;
-
-function buildCayleyVertices(points) {
-    const seen = new Set();
-    const uniq = [];
-    for (const p of points) {
-        const key = `${p.x.toFixed(5)},${p.y.toFixed(5)},${p.z.toFixed(5)}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        uniq.push(p);
-    }
-    if (!uniq.length) return;
-    const T = theme().cayleyVertex;
-    const mat = new THREE.MeshStandardMaterial({
-        color: T.color, emissive: T.emissive, emissiveIntensity: T.intensity, roughness: 0.35, metalness: 0.1
-    });
-    const inst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.015, 10, 8), mat, uniq.length);
-    const dummy = new THREE.Object3D();
-    uniq.forEach((p, i) => {
-        dummy.position.copy(toWorld(p));
-        dummy.scale.setScalar(markerScale(p, 0.1, 1.5));
-        dummy.updateMatrix();
-        inst.setMatrixAt(i, dummy.matrix);
-    });
-    inst.instanceMatrix.needsUpdate = true;
-    groups.cayley.add(inst);
-}
-
-function buildCayleyLines(typeEdges, points, color) {
-    const pts = [];
-    for (const { u, v } of typeEdges) {
-        if (points[u].distanceTo(points[v]) < 1e-5) continue;
-        const geo = geodesicPoints(points[u], points[v]);
-        for (let i = 0; i < geo.length - 1; i++) pts.push(geo[i], geo[i + 1]);
-    }
-    if (!pts.length) return null;
-    const geom = new THREE.BufferGeometry().setFromPoints(pts);
-    // Fade strands toward the page as they approach the ideal boundary.
-    const cBase = new THREE.Color(color), cBg = new THREE.Color(theme().bg);
-    const colors = new Float32Array(pts.length * 3);
-    const tmp = new THREE.Color();
-    pts.forEach((p, i) => {
-        const f = THREE.MathUtils.smoothstep(p.length(), 0.72, 0.995);
-        tmp.copy(cBase).lerp(cBg, f * 0.85);
-        colors[3 * i] = tmp.r; colors[3 * i + 1] = tmp.g; colors[3 * i + 2] = tmp.b;
-    });
-    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geomToWorld(geom);
-    const lines = new THREE.LineSegments(geom, new THREE.LineBasicMaterial({
-        vertexColors: true, transparent: true, opacity: 0.8, depthWrite: true
-    }));
-    lines.renderOrder = 1;
-    return lines;
-}
-
 export function updateCayley(opts = {}) {
     disposeGroup(groups.cayley);
     groups.cayley.visible = state.cayleyMode !== 'off';
@@ -241,26 +108,10 @@ export function updateCayley(opts = {}) {
         gens = gens.map(g => Fi.mul(g).mul(F).normalized());
         V = V.mul(F).normalized();
     }
-    const { points, edges } = getCayleyGraph(gens, sel.depth, V, 15000);
-    buildCayleyVertices(points);
-    const useTubes = !opts.fast && edges.length <= CAYLEY_TUBE_LIMIT;
-    for (let type = 0; type < sel.numTypes; type++) {
-        const typeEdges = edges.filter(e => e.type === type);
-        if (!typeEdges.length) continue;
-        const color = generatorColors[type % generatorColors.length];
-        let obj;
-        if (useTubes) {
-            const paths = typeEdges.filter(({ u, v }) => points[u].distanceTo(points[v]) > 1e-5)
-                .map(({ u, v }) => geodesicPoints(points[u], points[v], 8));
-            const g = tubeGeometry(paths);
-            obj = g ? new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-                color, emissive: color, emissiveIntensity: 0.4, roughness: 0.3, metalness: 0.2
-            })) : null;
-        } else {
-            obj = buildCayleyLines(typeEdges, points, color);
-        }
-        if (obj) groups.cayley.add(obj);
-    }
+    drawCayley(groups.cayley, getCayleyGraph(gens, sel.depth, V, 15000), {
+        colors: generatorColors, bg: theme().bg, light: view.theme === 'light',
+        fast: !!opts.fast, uhs: view.model === 'uhs', toWorld
+    });
 }
 
 // ---------------- walls ----------------

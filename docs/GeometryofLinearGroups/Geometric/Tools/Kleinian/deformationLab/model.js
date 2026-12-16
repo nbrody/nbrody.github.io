@@ -6,14 +6,14 @@ export const families=[
     bending,
     {name:'Riley · translation & inversion', consts:[['w','1+i']], end:[1.529,.257],
         mats:[['1','w','0','1'],['0','-1','1','0']],
-        hint:'Vary the translation w in z ↦ z + w. The other generator is inversion z ↦ −1/z.'},
+        hint:['Vary the translation ',['z\\mapsto z+w'],'. The other generator is inversion ',['z\\mapsto -1/z'],'.']},
     {name:'Punctured torus · Markov traces', consts:[['x','3'],['y','3'],
         ['t','(x y+\\sqrt{x^2 y^2-4(x^2+y^2)})/2'],['u','(t+\\sqrt{t^2-4})/2']], end:[3,.55],
         mats:[['x','-1','1','0'],['0','u','-1/u','y']],
-        hint:'Vary x or y to follow the Markov surface x² + y² + t² = xyt, starting at (3, 3, 6). The square roots use their principal branches. Editing t or u independently breaks the constraint.'},
+        hint:['Vary ',['x'],' or ',['y'],' on the Markov surface ',['x^2+y^2+t^2=xyt'],', starting at ',['(3,3,6)'],'. The square roots use principal branches. Editing ',['t'],' or ',['u'],' independently breaks the constraint.']},
     {name:'Hecke · real translation',consts:[['w','2\\cos(\\pi/5)']],end:[2.35,0],real:true,
         mats:[['1','w','0','1'],['0','-1','1','0']],
-        hint:'Move along the real slice through the Hecke group H(5). Reset restores the exact cosine.'},
+        hint:['Move along the real slice through ',['H(5)'],'. Reset restores ',['2\\cos(\\pi/5)'],'.']},
     ...exampleLibrary.filter(e=>e.consts?.length)
 ];
 

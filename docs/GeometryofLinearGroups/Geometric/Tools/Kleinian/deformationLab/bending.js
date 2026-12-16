@@ -43,11 +43,11 @@ export const BASE_LATEX = [
 // Export expressions, never rounded generator entries. The second commutator
 // stays diagonal even when evaluating the exponential requires floating point.
 export const bending = {
-    name:'Genus two · bending along γ',
+    name:'Genus two · bending',
     consts:[['q','0'],['w','\\sqrt{5}'],['v','e^{q}']],
     mats:BASE_LATEX.map(([a,b,c,d],i)=>i<2 ? [a,b,c,d] : [a,'('+b+')v','('+c+')/v',d]),
     bend:true, end:[0,1.2],
-    hint:'Two one-holed tori meet along γ = [A,B]. With q = t + iθ, twist by t and bend by θ radians. A and B stay fixed. C and D are conjugated together, keeping [A,B][C,D] = 1. Large bends may lose discreteness.'
+    hint:['Two handles meet along ',['\\gamma=[A,B]'],'. Each weight scales the twist ',['t'],' and angle ',['\\theta'],' in radians. The construction preserves ',['[A,B][C,D]=1'],'. Large bends can lose discreteness.']
 };
 
 const [A,B]=buildGroup({...bending,mats:bending.mats.slice(0,2)}, {numerical:true}).matrices;
