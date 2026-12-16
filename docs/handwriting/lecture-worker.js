@@ -1,8 +1,9 @@
 'use strict';
 // Lecture Ink III. Predict letter shapes, then adjust them in context with
 // the bidirectional word model. Preserve the studio's spacing and line wraps.
-function generate(model, text, seed = 305, variation = 68) {
-  const G = model.glyphs,
+function generate(model, text, seed = 305, variation = 68, decoder = null) {
+  let inEquation = false;
+  const G = Object.create(model.glyphs),
     B = model.spacing;
   function synthesis(c, left, right, rand, v) {
     const extra = model.extra;
@@ -23,14 +24,16 @@ function generate(model, text, seed = 305, variation = 68) {
         });
       }
       const n = extra.strokes[index];
-      const a = extra.base[index].slice(0, n * 80).map((x,i) => x + q[i] / 12);
-      const ys = a.filter((_,i) => i % 2);
+      const a = extra.base[index].slice(0, n * 80).map((x, i) => x + q[i] / 12);
+      const ys = a.filter((_, i) => i % 2);
       const top = Math.min(...ys);
-      const scale = 1000 * extra.heights[c] / Math.max(.35, Math.max(...ys) - top);
-      return Array.from({length: n}, (_,h) => Array.from({length:40}, (_,i) => {
-        const p = 80*h+2*i;
-        return [a[p]*scale, (a[p+1]-top)*scale];
-      }));
+      const scale = (1000 * extra.heights[c]) / Math.max(0.35, Math.max(...ys) - top);
+      return Array.from({ length: n }, (_, h) =>
+        Array.from({ length: 40 }, (_, i) => {
+          const p = 80 * h + 2 * i;
+          return [a[p] * scale, (a[p + 1] - top) * scale];
+        }),
+      );
     }
     const P = model.pen,
       id = (t) => (/^[a-z]$/.test(t || '') ? t.charCodeAt(0) - 97 : 26),
@@ -139,11 +142,13 @@ function generate(model, text, seed = 305, variation = 68) {
   const s = 22,
     extra = 0.03,
     v = Math.min(100, Math.max(0, variation)) / 100;
+  const math = decoder ? createMathInk(decoder, G, seed, v * 100) : null;
   const input = text
+    .replace(/\r\n?/g, '\n')
     .replace(/[‘’]/g, "'")
     .replace(/[–—−]/g, '-')
     .replace(/…/g, '...')
-    .replace(/×/g, 'x')
+
     .replace(/[“”"]/g, "''")
     .replace(/\t/g, '    ');
   const W = 1120,
@@ -165,6 +170,7 @@ function generate(model, text, seed = 305, variation = 68) {
     if (path.length) points[points.length - 1].lift = true;
   }
   function glyph(c, pos, word) {
+    const v = (Math.min(100, Math.max(0, variation)) / 100) * (inEquation ? 0.53 : 1);
     let forms = model.extra?.chars.includes(c) ? [[null, null]] : G[c],
       unknown = !forms;
     if (unknown) {
@@ -197,7 +203,8 @@ function generate(model, text, seed = 305, variation = 68) {
       d = null;
     }
     let bottom =
-      {
+      math?.mathBottom[c] ??
+      ({
         '∫': 0.93,
         g: 1.13,
         j: 1.13,
@@ -214,7 +221,8 @@ function generate(model, text, seed = 305, variation = 68) {
         '+': -0.12,
         '=': -0.29,
         '.': -0.02,
-      }[c] || 0;
+      }[c] ||
+        0);
     let min = Infinity,
       max = -Infinity,
       h = 0;
@@ -292,6 +300,10 @@ function generate(model, text, seed = 305, variation = 68) {
         let a = atom(depth + 1),
           w = a.w + 1.15,
           y = a.top - 0.25;
+        if (math?.hasRoot()) {
+          const { width, line } = math.learnedRoot(a);
+          return box(width, [line, ...move(a, 1.04, 0)]);
+        }
         return box(w, [
           [
             [0.05, -0.47],
@@ -345,7 +357,33 @@ function generate(model, text, seed = 305, variation = 68) {
       while (i < tokens.length && tokens[i] !== '}') {
         const c = tokens[i],
           a = atom(depth);
-        if (prev) w += /[=+×·-]/.test(c + prev) ? 0.46 : 0.2;
+        if (prev)
+          w += math?.mathSpace.has(c) || math?.mathSpace.has(prev) || /[=+×·-]/.test(c + prev) ? 0.46 : 0.2;
+        if (math?.bigSigns.has(c)) {
+          const limits = [],
+            seen = new Set();
+          while (tokens[i] === '^' || tokens[i] === '_') {
+            const sign = tokens[i++];
+            if (seen.has(sign)) throw Error('Repeated limit.');
+            seen.add(sign);
+            limits.push([sign, atom(depth + 1)]);
+          }
+          const r = 0.55,
+            W = Math.max(a.w, ...limits.map(([, b]) => b.w * r));
+          strokes.push(...move(a, w + (W - a.w) / 2, 0));
+          for (const [sign, b] of limits)
+            strokes.push(
+              ...move(
+                b,
+                w + (W - b.w * r) / 2,
+                sign === '^' ? a.top - 0.2 - b.end * r : a.end + 0.19 - b.top * r,
+                r,
+              ),
+            );
+          w += W + 0.16;
+          prev = c;
+          continue;
+        }
         strokes.push(...move(a, w, 0));
         w += a.w;
         let advance = 0,
@@ -370,58 +408,135 @@ function generate(model, text, seed = 305, variation = 68) {
     }
     const b = row(0);
     if (i < tokens.length || !b.w) throw Error('Check equation braces.');
-    const zoom = Math.min(s, (R - L) / b.w),
-      start = (W - zoom * b.w) / 2;
-    if (zoom < 10) throw Error('Split this equation across shorter lines.');
-    const need = Math.max(0, -b.top * zoom - (line === 0 ? Y - 18 : dy - 1.62 * s));
-    line += Math.ceil((need / dy) * 4) / 4;
-    for (const path of move(b, start, Y + line * dy, zoom)) stroke(path);
-    line += Math.max(0, Math.ceil(((b.end * zoom + 2.55 * s - dy) / dy) * 4) / 4);
-    x = L;
-    drift = 0;
+    if (!b.strokes.length) throw Error('Enter a nonempty formula.');
+    return b;
   }
 
-  let errors = [];
-  for (const [ln, raw] of input.split('\n').entries()) {
-    if (ln) newline();
-    if (raw.trim().startsWith('$')) {
-      try {
-        const expr = raw.trim();
-        if (!expr.endsWith('$') || expr.length < 3) throw Error('Missing closing dollar sign.');
-        equation(expr.slice(1, -1));
-      } catch (e) {
-        errors.push('Line ' + (ln + 1) + ' — ' + e.message);
-      }
-      continue;
+  // Lay out one physical line at a time. All its runs share a baseline. Measure
+  // the ink, including scripts and limits, before committing vertical spacing.
+  let pending = [],
+    top = Infinity,
+    bottom = -Infinity,
+    previousBottom = -Infinity,
+    baseline = Y;
+  const displays = [];
+  let centered = false,
+    longest = 0;
+  function put(path) {
+    for (const [, z] of path) {
+      top = Math.min(top, z);
+      bottom = Math.max(bottom, z);
     }
-    for (let word of raw.match(/\s+|\S+/gu) || []) {
-      if (word === '\n') {
-        newline();
-        continue;
-      }
-      if (/^\s/.test(word)) {
-        x += 1.48 * s * word.length * (1 + v * 0.26 * Math.sin(x + line + seed));
-        continue;
-      }
-      const letters = Array.from(word).map(glyph);
-      letters.forEach((o, i) => {
-        o.g = i ? gap(letters[i - 1].c, o.c) : 0;
-      });
-      adaptWord(letters, s, v, state);
-      const width = letters.reduce((acc, o) => acc + o.w + o.g, 0);
-      if (x > L && x + width > R) newline();
-      for (let o of letters) {
-        x += o.g;
-        if (x + o.w > R) newline();
-        for (let part of o.parts) {
-          stroke(part.map(([u, z]) => [x + s * (u - o.min), Y + line * dy + s * (z + o.offset)]));
+    pending.push(path);
+  }
+  function flush() {
+    if (pending.length) {
+      // The SVG is cropped to the ink. Use the widest written line, not
+      // the virtual page width, to center each display after all wraps.
+      let left = Infinity,
+        right = -Infinity;
+      for (const path of pending)
+        for (const [u] of path) {
+          left = Math.min(left, u);
+          right = Math.max(right, u);
         }
-        x += o.w;
-      }
+      longest = Math.max(longest, right - L);
+      const start = points.length;
+      baseline = Math.max(baseline, previousBottom + 0.63 * s - top);
+      for (const path of pending) stroke(path.map(([u, z]) => [u, baseline + z]));
+      if (centered) displays.push({ start, end: points.length, mid: (left + right) / 2 });
+      previousBottom = baseline + bottom;
+    }
+    centered = false;
+    pending = [];
+    top = Infinity;
+    bottom = -Infinity;
+    baseline += dy;
+    newline();
+  }
+  function formula(src) {
+    const saved = drift;
+    drift = 0;
+    inEquation = true;
+    try {
+      const b = equation(math ? math.encode(src) : src);
+      return { b, width: b.w * s };
+    } finally {
+      inEquation = false;
+      drift = saved;
+    }
+  }
+  function prose(word) {
+    const letters = Array.from(word.replace(/×/g, 'x')).map(glyph);
+    letters.forEach((o, i) => {
+      o.g = i ? gap(letters[i - 1].c, o.c) : 0;
+    });
+    adaptWord(letters, s, v, state);
+    return { letters, width: letters.reduce((n, o) => n + o.w + o.g, 0) };
+  }
+  function placeFormula(b, scale) {
+    for (const path of b.strokes) put(path.map(([u, z]) => [x + scale * u, scale * z]));
+    x += b.w * scale;
+  }
+  function placeWord(letters) {
+    for (const o of letters) {
+      x += o.g;
+      if (x + o.w > R) flush();
+      for (const path of o.parts) put(path.map(([u, z]) => [x + s * (u - o.min), s * (z + o.offset)]));
+      x += o.w;
     }
   }
 
-  if (errors.length) throw new Error(errors.join(' '));
+  // Keep inline math and adjoining punctuation together. Never break a formula
+  // across two lines, and scale only if it cannot fit on a fresh line.
+  function placeGroup(group) {
+    const runs = group.map((t) => (t.kind === 'text' ? prose(t.value) : formula(t.value)));
+    const gap = 0.16 * s;
+    const width = runs.reduce((w, r) => w + r.width, 0) + (runs.length - 1) * gap;
+    if (x > L && x + width > R) flush();
+    const totalMath = runs.reduce((n, r) => n + (r.b ? r.width : 0), 0);
+    const scale = totalMath ? Math.min(s, (s * (R - L - (width - totalMath))) / totalMath) : s;
+    if (scale < 10) throw Error('Split this equation across shorter lines.');
+    runs.forEach((run, i) => {
+      if (i) x += gap;
+      if (run.b) placeFormula(run.b, scale);
+      else placeWord(run.letters);
+    });
+  }
+
+  const paragraphs = splitInput(input);
+  for (const [i, parts] of paragraphs.entries()) {
+    if (i) flush();
+    const content = parts.filter((t) => t.kind !== 'space');
+    try {
+      if (content.length === 1 && content[0].kind === 'display') {
+        const { b } = formula(content[0].value);
+        const scale = Math.min(s, (R - L) / b.w);
+        if (scale < 10) throw Error('Split this equation across shorter lines.');
+        x = L;
+        centered = true;
+        placeFormula(b, scale);
+        continue;
+      }
+      let group = [];
+      for (const part of parts) {
+        if (part.kind === 'space') {
+          if (group.length) placeGroup(group);
+          group = [];
+          x += 1.48 * s * part.value.length * (1 + v * 0.26 * Math.sin(x + line + seed));
+        } else group.push(part);
+      }
+      if (group.length) placeGroup(group);
+    } catch (e) {
+      throw Error('Line ' + (content[0]?.line ?? i + 1) + ' — ' + e.message);
+    }
+  }
+  flush();
+
+  for (const { start, end, mid } of displays) {
+    const shift = (L + longest / 2 - mid) / 36;
+    for (let i = start; i < end; i++) points[i].x += shift;
+  }
   if (missing.size)
     throw new Error(
       'Lecture Ink III cannot write these characters yet — ' +
@@ -431,11 +546,70 @@ function generate(model, text, seed = 305, variation = 68) {
   return [points];
 }
 
+// Accept inline $...$ and \(...\), display $$...$$ and \[...\], and
+// preserve centered single-dollar equations from earlier versions.
+function splitInput(input) {
+  const rows = [[]];
+  let line = 1,
+    at = 0;
+  function add(kind, value) {
+    const last = rows.at(-1);
+    if (kind !== 'space' && last.some((t) => t.kind === 'display')) rows.push([]);
+    rows.at(-1).push({ kind, value, line });
+  }
+  function text(s) {
+    for (const value of s.match(/\n|[^\S\n]+|\S+/gu) || []) {
+      if (value === '\n') {
+        rows.push([]);
+        line++;
+      } else add(/^\s/.test(value) ? 'space' : 'text', value);
+    }
+  }
+  const open = /\$\$?|\\\(|\\\[/g;
+  let m;
+  while ((m = open.exec(input))) {
+    text(input.slice(at, m.index));
+    const start = m[0],
+      end = start === '\\(' ? '\\)' : start === '\\[' ? '\\]' : start;
+    const display = start === '$$' || start === '\\[';
+    const stop = input.indexOf(end, open.lastIndex);
+    const raw = input.slice(open.lastIndex, stop);
+    if (stop === -1 || (!display && raw.includes('\n'))) {
+      throw Error(
+        'Line ' +
+          line +
+          ' — Missing ' +
+          (start[0] === '$' ? 'closing dollar sign' + (display ? 's' : '') : 'closing ' + end) +
+          '.',
+      );
+    }
+    if (!raw.trim()) throw Error('Line ' + line + ' — Enter a formula between the delimiters.');
+    if (display && rows.at(-1).some((t) => t.kind !== 'space')) rows.push([]);
+    add(display ? 'display' : start === '$' ? 'dollar' : 'inline', raw.trim().replace(/\s+/g, ' '));
+    line += raw.split('\n').length - 1;
+    at = open.lastIndex = stop + end.length;
+  }
+  text(input.slice(at));
+  for (const row of rows) {
+    const visible = row.filter((t) => t.kind !== 'space');
+    if (visible.length === 1 && visible[0].kind === 'dollar') visible[0].kind = 'display';
+  }
+  return rows;
+}
+async function loadModel(url, label) {
+  const response = await fetch(url);
+  if (!response.ok) throw Error('Could not load ' + label + '. Please try again.');
+  return response.json();
+}
 self.onmessage = async ({ data }) => {
   try {
-    const response = await fetch('models/lecture-v3.json?v=3');
-    if (!response.ok) throw new Error('Could not load Lecture Ink III. Please try again.');
-    const lines = generate(await response.json(), data.text, data.seed, data.variation);
+    const useMath = /\$|\\[([]/.test(data.text);
+    if (useMath) importScripts('math-ink.js?v=1');
+    const [model, decoder] = await Promise.all([
+      loadModel('models/lecture-v3.json?v=3', 'Lecture Ink III'),
+      useMath ? loadModel('models/math-v1.json?v=1', 'the math model') : null,
+    ]);
+    const lines = generate(model, data.text, data.seed, data.variation, decoder);
     self.postMessage({ type: 'done', lines });
   } catch (error) {
     self.postMessage({ type: 'error', message: error.message });

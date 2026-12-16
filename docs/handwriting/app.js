@@ -38,9 +38,32 @@
     status.classList.toggle('error', error);
   }
 
-  function updateCount() { count.textContent = `${input.value.length} / 200`; }
+  function updateCount() { count.textContent = `${input.value.length} / ${input.maxLength}`; }
   input.addEventListener('input', updateCount);
   updateCount();
+
+  // Let visitors try a complete example without losing a draft.
+  const example = document.getElementById('example');
+  const demo = String.raw`Let $\alpha$ and $\beta$ be real numbers.
+Then $(\alpha+\beta)^2=\alpha^2+2\alpha\beta+\beta^2$.
+Here is a favorite integral.
+$$\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}$$`;
+  let draft = null;
+  example.addEventListener('click', () => {
+    if (draft === null) {
+      draft = input.value;
+      input.value = demo;
+      example.textContent = 'Restore my text';
+    } else {
+      input.value = draft;
+      draft = null;
+      example.textContent = 'Try a mixed example';
+    }
+    updateCount();
+    input.focus();
+    input.setSelectionRange(0,0);
+    input.scrollTop=0;
+  });
 
   // The model supplies absolute points in character-height units, grouped by line.
   // A lift ends the current stroke. The SVG is generated locally from numbers only.
@@ -53,8 +76,13 @@
     const paths = [];
     for (const line of clean) {
       if (!line.length) { yOffset += scale * 1.5; continue; }
-      const minX = Math.min(...line.map(p => p.x)), maxX = Math.max(...line.map(p => p.x));
-      const minY = Math.min(...line.map(p => p.y)), maxY = Math.max(...line.map(p => p.y));
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const {x, y} of line) {
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
       maxWidth = Math.max(maxWidth, (maxX - minX) * scale);
       let path = '', penUp = true;
       for (const point of line) {

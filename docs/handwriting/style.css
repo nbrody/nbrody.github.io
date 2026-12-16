@@ -13,3 +13,16 @@
 #replay svg{flex-shrink:0}
 .field-hint,.privacy-note,.preview-bottom p,.control-heading output,.field-heading span{color:#686e65}
 @media(max-width:480px){.preview-panel{padding:16px}.paper{padding:14px}.preview-bottom{gap:8px}#replay{min-width:84px;padding:8px}#download span{margin-left:1px}}
+
+/* Keep the equation reference folded away while writing. */
+#equation-hint{margin-bottom:9px;font-size:12px}
+.math-tools{display:flex;align-items:baseline;flex-wrap:wrap;gap:10px 19px;margin-bottom:23px;color:#425b49;font-size:12px}
+.input-panel #example,.math-tools summary{padding:0;color:inherit;width:auto;background:transparent;cursor:pointer;font:inherit;font-weight:600}
+.input-panel #example:hover,.math-tools summary:hover{text-decoration:underline;text-underline-offset:3px;background:transparent}
+.math-tools summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.math-tools details[open]{flex-basis:100%;min-width:0}
+.math-guide{font-size:13px;color:var(--ink);line-height:1.55;overflow-wrap:anywhere}
+.symbol-list{display:block;font-size:12px;line-height:1.9;color:#425b49}
+#text-input{overflow-wrap:anywhere}
+#status{overflow-wrap:anywhere}
+.paper{grid-template-columns:minmax(0,1fr)}

@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f3ec">
-  <meta name="description" content="Generate handwriting from text.">
+  <meta name="description" content="Generate handwriting from text and LaTeX equations.">
   <title>Handwriting</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=7">
-  <script src="model-client.js?v=8" defer></script>
+  <link rel="stylesheet" href="style.css?v=8">
+  <script src="model-client.js?v=9" defer></script>
   <script src="replay.js?v=1" defer></script>
-  <script src="app.js?v=7" defer></script>
+  <script src="app.js?v=8" defer></script>
 </head>
 <body>
   <div class="page-shell">
@@ -21,17 +21,29 @@
       <a class="header-link" href="#make-your-own">Make your own <span aria-hidden="true">↗</span></a>
     </header>
     <main id="top">
-      <section class="intro"><h1>Handwriting</h1><p class="intro-description">Type something. Generate handwriting.</p></section>
+      <section class="intro"><h1>Handwriting</h1><p class="intro-description">Write text and LaTeX in the same handwriting.</p></section>
       <section class="studio" aria-label="Handwriting generator">
         <div class="studio-grid">
           <div class="input-panel">
-            <div class="field-heading"><label for="text-input">Text</label><span id="character-count">0 / 200</span></div>
-            <textarea id="text-input" maxlength="200" placeholder="Type here" spellcheck="true">Hello world.</textarea>
-            <p class="field-hint">For equations, put a formula on its own line, like <code>$x^2 + y^2 = 1$</code>.</p>
+            <div class="field-heading"><label for="text-input">Text and LaTeX</label><span id="character-count">0 / 1000</span></div>
+            <textarea id="text-input" aria-describedby="equation-hint" maxlength="1000" placeholder="Type here" spellcheck="true">Hello world.</textarea>
+            <p class="field-hint" id="equation-hint">Use <code>$\alpha + \beta$</code> in a sentence or <code>$$x^2 + y^2 = 1$$</code> for a centered equation.</p>
+            <div class="math-tools">
+              <button id="example" type="button">Try a mixed example</button>
+              <details>
+                <summary>LaTeX guide</summary>
+                <div class="math-guide">
+                  <p>Wrap math in <code>$...$</code> or <code>\(...\)</code>. For display math, use <code>$$...$$</code>, <code>\[...\]</code>, or a formula on its own line between single dollar signs.</p>
+                  <p>Use braces for fractions, roots, and scripts. Try <code>\frac{1}{n^2}</code>, <code>\sqrt{\pi}</code>, or <code>\sum_{k=1}^n k</code>.</p>
+                  <p>Here are the trained symbols. The commands <code>\epsilon</code> and <code>\phi</code> use the same forms as <code>\varepsilon</code> and <code>\varphi</code>. Matrices and custom macros are unsupported.</p>
+                  <code class="symbol-list">\alpha \beta \gamma \delta \varepsilon \theta \mu \pi \rho \sigma \tau \varphi \psi \omega \Delta \Lambda \Sigma \int \sum \infty \partial \nabla \sqrt \in \subseteq \emptyset \cap \cup \forall \exists = &lt; &gt; \leq \geq \neq \equiv \approx \sim \cong + \pm \times \ast \oplus \to \leftarrow \leftrightarrow \Rightarrow \Leftarrow \Leftrightarrow \mapsto \mathbb{R} \mathbb{Z} \mathbb{Q} \mathbb{N} \lbrace \rbrace [ ]</code>
+                </div>
+              </details>
+            </div>
             <div class="control-heading"><label for="variation">Variation</label><output id="variation-value" for="variation">68%</output></div>
             <input id="variation" type="range" min="0" max="100" step="1" value="68">
             <button id="generate" type="button"><span>Generate</span><span class="button-arrow" aria-hidden="true">↗</span></button>
-            <p class="privacy-note">Expanded V3 · Your text stays in this browser.</p>
+            <p class="privacy-note">V3 + Math · Your text stays in this browser.</p>
             <fieldset class="appearance-controls">
               <legend>Appearance</legend>
               <div class="control-heading"><label for="thickness">Line thickness</label><output id="thickness-value" for="thickness">2.3</output></div>
