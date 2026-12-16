@@ -1,3 +1,7 @@
+import { arithmeticSummary, drawSummary } from './groupSummary.js';
+import { showCompact } from './compactView.js';
+import { parseRationalMatrix } from './mat2.js';
+import { schreierGAP, ambientGAP } from './schreierGAP.js';
 /**
  * Presentation Calculator — what is a finitely generated Γ ⊂ PGL₂(ℚ̄)?
  *
@@ -28,7 +32,8 @@
 import { buildGroup } from '../../Geometric/Tools/Kleinian/poincare/js/matrixInput.js';
 import { readStateFromURL, writeStateToURL } from '../../Geometric/Tools/Kleinian/poincare/js/permalink.js';
 import { wordTex } from '../../Geometric/Tools/Kleinian/poincare/js/presentation.js';
-import { fieldModel, poincareStateFor } from '../../Geometric/Tools/discretenessAlgorithm/js/field.js';
+import { Frac } from '../../Geometric/Tools/Kleinian/poincare/js/exact.js';
+import { fieldModel, poincareStateFor, normalizeMat, primitiveElement, polyInW, intPolyString } from '../../Geometric/Tools/discretenessAlgorithm/js/field.js';
 import { ToolFrames, toolURL } from '../../Geometric/Tools/discretenessAlgorithm/js/frames.js';
 import { CURATED, CAT_ORDER, allExamples } from './examples.js';
 import { archClasses, sameTaus, tauValuesOf } from './archPlaces.js';
@@ -47,7 +52,7 @@ import { referenceMs } from './calibrate.js';
 import { randomGroup } from './randomGroup.js';
 import { elementarySection, elementaryTop } from './elementaryView.js';
 
-const VERSION = '2026-11-16a';          // busts the workers' module caches
+const VERSION = '2026-12-15d';          // busts the workers' module caches
 const ARCH_TIMEOUT = 120;               // seconds for one place at ∞
 const ZARISKI_TIMEOUT = 120;
 const MAX_PRIMES = 12;
@@ -210,7 +215,7 @@ function startPresentation(R) {
     if (R.sarith && R.sarith.exact && R.sarith.exact.quaternion && !quat) return;
     const ring = R.model.degree === 2 ? bianchiRing(R.model.polySrc) : null;
     // step 3 found the index by coset enumeration in PGL₂(O_k) (Voronoi's presentation): Γ's from the same table
-    const nr = R.model.degree > 1 && !ring && !!(R.sarith && R.sarith.exact && R.sarith.exact.numberRing);
+    const nr = R.model.degree > 1 && !!(R.sarith && R.sarith.exact && R.sarith.exact.numberRing);
     if (R.model.degree !== 1 && !ring && !nr && !quat) return;
     const A = R.zariski.arith;
     const S = A.ring.S.map((x) => x.p);
@@ -236,7 +241,7 @@ function startPresentation(R) {
         if (R !== run) return;
         R.presentation = m.error ? { status: 'error', error: m.error } : { status: 'done', result: m.result };
         refreshView('sarith');
-        renderPresentation();
+        renderVerdict();
         syncStopBtn();
     };
     const timer = setTimeout(() => done({ error: 'no answer after 90 s' }), timeLimit(R, 90) * 1000);
@@ -247,12 +252,12 @@ function startPresentation(R) {
         worker.postMessage({ id: R.seq, ...(reused ? { cmd: 'presentation' } : { kind: 'quaternion' }), ...job, opts: { ...job.opts, seconds: timeLimit(R, 20), buildSeconds: timeLimit(R, 25) } });
         return;
     }
-    if (ring) {
+    if (ring && !nr) {
         worker.postMessage({ id: R.seq, kind: 'bianchi', d: ring, polySrc: R.model.polySrc, rows: R.model.mats.map((r) => r.map((e) => e.src)), maxIndex: 20000, seconds: timeLimit(R, 20) });
         return;
     }
     if (nr) {
-        worker.postMessage({ id: R.seq, ...(reused ? { cmd: 'presentation' } : { kind: 'numberRing' }), polySrc: R.model.polySrc, rows: R.model.mats.map((r) => r.map((e) => e.src)), maxIndex: 20000, seconds: timeLimit(R, 20) });
+        worker.postMessage({ id: R.seq, ...(reused ? { cmd: 'presentation' } : { kind: 'numberRing' }), S, polySrc: R.model.polySrc, rows: R.model.mats.map((r) => r.map((e) => e.src)), maxIndex: 20000, seconds: timeLimit(R, 20) });
         return;
     }
     worker.postMessage({
@@ -282,6 +287,8 @@ function readInputs() {
 
 function compute() {
     cancelRun();
+    $('compact-result').hidden = true;
+    $('compact-result').replaceChildren();
     input.showTones(null);
     const r = readInputs();
     showFieldStatus(r);
@@ -313,6 +320,47 @@ function compute() {
         refreshView('zariski');
         return;
     }
+    if (run.model.degree === 1 && startCompact(run)) return;
+    startGeneral();
+}
+
+// The polynomial integral algorithm runs independently of the geometric
+// searches. For the localized family it needs a certified factorization.
+function startCompact(R) {
+    const rows = R.model.mats.map(row => parseRationalMatrix(row.map(e => e.src)));
+    if (!rows.length || rows.some(x => !x)) return false;
+    let w;
+    try { w = new Worker(new URL('./compactWorker.js', import.meta.url), {type:'module'}); }
+    catch { return false; }
+    R.workers.add(w);
+    R.presentation = {status:'running'};
+    $('verdict').hidden = true;
+    setStageStatus('Checking for an exact presentation…');
+    renderPresentation();
+    syncStopBtn();
+    const done = ({result,error}) => {
+        if (R !== run || R.cancelled || !R.workers.delete(w)) return;
+        w.terminate();
+        R.presentation = null;
+        syncStopBtn();
+        if (error) console.warn('Exact presentation unavailable',error);
+        if (!result) return startGeneral();
+        R.compact = showCompact($('compact-result'),result,rows,()=>{
+            if (R !== run || R.cancelled) return;
+            R.compact = null;
+            startGeneral();
+        });
+        typeset($('compact-result'));
+        setStageStatus('Exact presentation');
+        renderPresentation();
+    };
+    w.onerror = e => { e.preventDefault(); done({error:e.message}); };
+    w.onmessage = e => done(e.data);
+    w.postMessage(rows);
+    return true;
+}
+
+function startGeneral() {
     setStep('zariski', 'running', 'Computing…');
     setStageStatus('Computing…');
     renderVerdict();
@@ -1891,7 +1939,10 @@ function startSarith(afterCusps = false, noWait = false, exactResult = undefined
         return;
     }
     // exact first (all off the main thread): N(𝒪[1/S])/k^×, PGL₂(ℤ[1/S]) or PGL₂(O[1/S])
-    if (definite && exactResult === undefined) { definiteJob(R); return; }
+    // Split imaginary quadratic fields without a specialized Bianchi
+    // presentation can have nonprincipal primes. Try their trees first.
+    const idealsFirst = definite && exactResult === undefined && !R.nrTried && numberRingWanted(R);
+    if (definite && !idealsFirst && exactResult === undefined) { definiteJob(R); return; }
     if (!definite && exactResult === undefined && !afterCusps && (m.degree === 1 ? A.ring.S.length > 0 : !!(m.degree === 2 && A.ring.S.length && bianchiRing(m.polySrc)))) {
         sarithIndexJob(R, (res) => startSarith(afterCusps, noWait, res ?? null));
         return;
@@ -1936,18 +1987,21 @@ function startSarith(afterCusps = false, noWait = false, exactResult = undefined
         if (!R.userPicked) showView('sarith', null, { auto: true });
         return;
     }
-    // bounded at every prime and unbounded at ≥ 2 places at ∞ (a totally real, CM or cubic field): coset
-    // enumeration in PGL₂(O_k) on its presentation from Voronoi's algorithm (numberRingIndex.js, in a worker)
+    // Try the Voronoi presentation, adding the trees in S for split groups.
     if (!afterCusps && !R.nrTried && numberRingWanted(R)) {
         R.nrTried = true;
-        R.sarith = { phase: 'search', status: 'running', places: [], history: [], metric: st.metric, head: ['Coset enumeration in $\\mathrm{PGL}_2(\\mathcal{O}_k)$, on its presentation from Voronoi\'s algorithm.'] };
-        setStep('sarith', 'running', 'Coset enumeration…', 'Building the presentation of $\\mathrm{PGL}_2(\\mathcal{O}_k)$ from the perfect forms over $\\mathcal{O}_k$, then enumerating the cosets of $\\Gamma$.');
+        const note = A.ring.S.length
+            ? 'We first present $\\mathrm{PGL}_2(\\mathcal O_k)$, then invert one prime at a time and count the cosets of $\\Gamma$.'
+            : 'Counting the cosets of $\\Gamma$ in $\\mathrm{PGL}_2(\\mathcal O_k)$ using the perfect forms over $\\mathcal O_k$.';
+        R.sarith = { phase: 'search', status: 'running', places: [], history: [], metric: st.metric, head: [note] };
+        setStep('sarith', 'running', 'Coset enumeration…', note);
         if (!R.userPicked) showView('sarith', null, { auto: true });
         numberRingJob(R, m.mats.map((_, i) => [i + 1]), (res) => {
             if (res && res.index) { numberRingFound(R, res); return; }
             R.nrResult = res && res.applies !== false ? res : null;
+            if (idealsFirst) { definiteJob(R); return; }
             startSarith(false, true, null);
-        }, NR_SECONDS, true, true);
+        }, NR_SECONDS, true, true, A.ring.S.map(s => s.p));
         return;
     }
     // bounded at every prime, over a field with infinitely many units: a full lattice of unipotents
@@ -2113,9 +2167,11 @@ function definiteJob(R) {
 /** Γ (or K, its elements with even valuations outside S) has finite index in Λ = N(𝒪[1/S])/k^×. */
 function quaternionFound(R, ex) {
     const A = R.zariski.arith, overQ = A.k.d === 1;
-    const Stex = overQ ? ex.S.join('\\cdot ') : A.ring.S.map((x) => x.tex).join(', ');
+    const Stex = overQ ? String(ex.S.reduce((n,p) => n * BigInt(p),1n)) : A.ring.S.map((x) => x.tex).join(', ');
     const L = overQ ? `N(\\mathcal{O}[1/${Stex}])/\\mathbb{Q}^\\times` : 'N(\\mathcal{O}_S)/k^\\times';
     const iso = overQ && ex.disc === '2' ? ` \\cong \\mathrm{SO}_3(\\mathbb{Z}[1/${Stex}])` : '';
+    ex.groupTex = overQ && ex.disc === '2' ? '\\mathrm{SO}_3(\\mathbb Z[1/' + Stex + '])' : L;
+    ex.orderText = (ex.groupTex !== L ? 'We use $' + L + '\\cong ' + ex.groupTex + '$, with ' : 'Take ') + '$\\mathcal O$ a maximal order in the quaternion algebra $A$' + (overQ ? ' of discriminant $' + ex.disc + '$.' : ' and $S=\\{' + Stex + '\\}$.');
     const sub = ex.kernelIndex > 1 ? 'K' : '\\Gamma', lev = ex.level && ex.level.N !== '1' ? ex.level.N : null;
     R.sarith = {
         phase: 'done', status: 'yes', exact: ex, places: [], history: [], metric: R.settings.metric,
@@ -2134,14 +2190,15 @@ function quaternionFound(R, ex) {
 
 // ───────────────────────── PGL₂(O_k) from Voronoi's algorithm (numberRingIndex.js) ─────────────────────────
 const NR_SECONDS = 20, NR_TIMEOUT = 150;
-/** S = ∅, k = the field of definition, A split, Γ unbounded at ≥ 2 places at ∞ (the worker checks the field type). */
+/** Split over the input field. The worker checks the field and principal primes. */
 function numberRingWanted(R) {
     const A = R.zariski && R.zariski.arith, m = R.model;
-    if (!A || !m || m.degree < 2 || A.ring.S.length || A.k.d !== m.degree || !(A.A && A.A.split)) return false;
+    if (!A || !m || m.degree < 2 || A.k.d !== m.degree || !(A.A && A.A.split)) return false;
+    if (A.ring.S.length) return A.ring.S.every(s => Number(s.p) ** Number(s.f || 1) <= 512);
     return A.k.r1 - A.A.ram.filter((r) => r.kind === 'real').length + A.k.r2 >= 2;
 }
 /** [PGL₂(O_k) : ⟨words in the generators⟩] in a worker; cb(result) with indexInPGL2O's record, { applies: false } or { error }. */
-function numberRingJob(R, words, cb, seconds = NR_SECONDS, express = false, keepWarm = false) {
+function numberRingJob(R, words, cb, seconds = NR_SECONDS, express = false, keepWarm = false, S = []) {
     const m = R.model;
     let worker;
     try { worker = new Worker(new URL(`./numberRingWorker.js?v=${VERSION}`, import.meta.url), { type: 'module' }); }
@@ -2164,10 +2221,19 @@ function numberRingJob(R, words, cb, seconds = NR_SECONDS, express = false, keep
     const timer = setTimeout(() => done({ index: null, error: `no answer after ${timeLimit(R, NR_TIMEOUT)} s` }), timeLimit(R, NR_TIMEOUT) * 1000);
     worker.onmessage = (ev) => done(ev.data.result);
     worker.onerror = (e) => { e.preventDefault?.(); done({ index: null, error: e.message || 'the worker failed to load' }); };
-    worker.postMessage({ id: R.seq, poly: m.polySrc, rows: m.mats.map((row) => row.map((e) => e.src)), words, seconds: timeLimit(R, seconds), express });
+    worker.postMessage({ id: R.seq, poly: m.polySrc, S, rows: m.mats.map((row) => row.map((e) => e.src)), words, seconds: timeLimit(R, seconds), express });
 }
 /** Γ (or its subgroup K fixing a vertex of every tree) has finite index in (a conjugate of) PGL₂(O_k). */
 function numberRingFound(R, ex) {
+    if (ex.localized) {
+        const index = ex.index.toLocaleString('en-US').replace(/,/g, '\\,');
+        const detail = `$[\\mathrm{PGL}_2(\\mathcal O_{k,S}):\\Gamma] = ${index}$.`;
+        R.sarith = { phase: 'done', status: 'yes', exact: ex, places: [], history: [], metric: R.settings.metric, head: [detail] };
+        setStep('sarith', 'yes', 'S-arithmetic', detail);
+        renderVerdict();
+        if (!R.userPicked) showView('sarith', null, { auto: true });
+        return;
+    }
     const sub = ex.evenIndex > 1 ? 'K' : '\\Gamma';
     const L = ex.conjugated ? 'g\\,\\mathrm{PGL}_2(\\mathcal{O}_k)\\,g^{-1}' : '\\mathrm{PGL}_2(\\mathcal{O}_k)';
     R.sarith = {
@@ -2359,7 +2425,7 @@ function tryQCertificates(R, onFail) {
     const Sprimes = R.zariski.arith.ring.S.map((x) => x.p);
     const Ltex = `\\mathrm{PGL}_2(\\mathbb{Z}[1/${Sprimes.join('\\cdot ')}])`;
     const congRes = R.congruence && R.congruence.result;
-    const levels = congRes && congRes.levels ? Object.entries(congRes.levels).map(([p, k]) => Number(p) ** Number(k)) : null;
+    const levels = congRes?.levels ?? null;
 
     setStep('sarith', 'running', 'Congruence stabilizer…', 'Testing whether $\\Gamma$ contains the congruence stabilizer $\\Delta_o = \\Delta \\cap \\mathrm{PGL}_2(\\mathbb{Z})$.');
     refreshView('sarith');
@@ -2792,6 +2858,7 @@ function verdict() {
                     : `${where}${zNote}`;
         return { cls: 'yes', head, sub, place: best, retry: s.status === 'open' };
     }
+    if (arithmetic && R.sarith?.exact?.localized) return { cls: 'yes', head: '$\\Gamma$ is $S$-arithmetic.', sub: s.detail + still };
     if (arithmetic) return { cls: 'yes', head: '$\\Gamma$ is arithmetic.', sub: `$\\Gamma^{(2)}$ has finite index in $${Ltex}$ (up to conjugation). ${s.detail}${still}` };
     if (s.status === 'yes') return { cls: 'yes', head: '$\\Gamma$ is thin.', sub: `It is Zariski dense, with infinite index in $${Ltex}$, and no place is known where it is discrete. ${s.detail}${still}` };
     // nothing shown yet: what is running
@@ -2860,16 +2927,20 @@ function presentationData() {
     const Gg = R.presentation && R.presentation.result && R.presentation.result.graph;
     const hasGraph = !!(Gg && !Gg.error && Gg.gens);
     if (hasGraph && R.presView !== 'given') return { ...graphTop(Gg), toggle: { to: 'given', label: 'on $g_1, g_2, \\ldots$' } };
+    if (Pr?.route === 'table') return {
+        source: 'Reidemeister–Schreier', rels: [], count: Pr.nRelators, complete: true,
+        note: 'Download the GAP file in Step 3 to construct the presentation.',
+    };
     if (Pr && !Pr.error && Pr.gens) {
         const names = Pr.gens.map((g) => g.name.replace(/^g(\d+)$/, 'g_{$1}').replace(/^h(\d+)$/, 'h_{$1}'));
         const d = R.presentation.result.ring, ent = (x) => (d ? ringEltTex(d, x) : x);
-        const extra = Pr.gens.map((g, i) => (g.given === null ? `${names[i]} = \\left(\\begin{smallmatrix}${ent(g.M[0])}&${ent(g.M[1])}\\\\${ent(g.M[2])}&${ent(g.M[3])}\\end{smallmatrix}\\right)` : null)).filter(Boolean);
+        const extra = Pr.gens.map((g, i) => (g.given === null && g.M ? `${names[i]} = \\left(\\begin{smallmatrix}${ent(g.M[0])}&${ent(g.M[1])}\\\\${ent(g.M[2])}&${ent(g.M[3])}\\end{smallmatrix}\\right)` : null)).filter(Boolean);
         const orders = ordersFrom(Pr.relators);
         // a very large presentation: the first relators and generators only (Copy for GAP, in step 3, has them all)
-        const cap = 150, big = Pr.relators.length > cap;
+        const cap = Pr.definitions ? 8 : 150, big = Pr.relators.length > cap;
         return {
-            source: Pr.route === 'labels' ? 'Modified Todd–Coxeter' : 'Reidemeister–Schreier', rels: Pr.relators.slice(0, cap).map((w) => relatorTexNamed(w, names, orders)), count: Pr.relators.length,
-            note: big ? `the first ${cap} shown` : null, complete: true, free: !Pr.relators.length,
+            source: Pr.definitions ? 'Modified Todd–Coxeter (auxiliary products)' : Pr.route === 'labels' ? 'Modified Todd–Coxeter' : 'Reidemeister–Schreier', rels: Pr.relators.slice(0, cap).map((w) => relatorTexNamed(w, names, orders)), count: Pr.relators.length,
+            note: Pr.definitions ? 'first defining relations shown · full presentation in Step 3' : big ? `the first ${cap} shown` : null, complete: true, free: !Pr.relators.length,
             extra: extra.length > 12 ? extra.slice(0, 12).concat([`\\ldots\\ (${extra.length - 12}\\text{ more})`]) : extra,
             toggle: hasGraph ? { to: 'nice', label: 'as a graph of groups' } : null,
         };
@@ -2902,6 +2973,14 @@ function presentationData() {
 function renderPresentation() {
     const el = $('pres-rels');
     if (!el) return;
+    if (run?.compact) {
+        const p = run.compact;
+        el.innerHTML = '<div class="rels-head"></div><p class="compact-first"></p>';
+        el.firstChild.textContent = p.source + ' · ' + p.count + ' ' + p.noun;
+        el.lastChild.textContent = p.first ? p.first + ' = 1' : 'Free on the given generators.';
+        syncRelsHeight();
+        return;
+    }
     const d = presentationData();
     if (!d) {
         const busy = run && STEPS.some((s) => run.steps[s].status === 'running');
@@ -2939,7 +3018,33 @@ if (window.ResizeObserver && $('pres-gens')) new ResizeObserver(syncRelsHeight).
  * capitalized at the start of a sentence.
  */
 function plainArith(t) {
+    if (run?.sarith?.exact?.localized) return String(t ?? '');
     return String(t ?? '').replace(/(^|[.!?]\s+)(?:\$S\$|S)-arithmetic/g, '$1Arithmetic').replace(/(?:\$S\$|S)-arithmetic/g, 'arithmetic');
+}
+
+// Use a distinct symbol if fieldModel chose a different primitive element.
+// Recover it once in the original single-extension basis using exact arithmetic.
+function fieldLabel(R, E) {
+    if (!E.numberRing && !E.localized && !E.ring) return null;
+    if (R.fieldLabel !== undefined) return R.fieldLabel;
+    const K = R.exact.field;
+    R.fieldLabel = null;
+    if (K.height !== 1 || R.model.degree <= 1 || R.model.degree > 12) return null;
+    try {
+        const entries = R.exact.gens.map(normalizeMat).flatMap(M => [M.a,M.b,M.c,M.d]);
+        const p = primitiveElement(entries,[K.gen(1)]);
+        if (p.poly.join() !== R.model.poly.join() || p.D !== R.model.D) return null;
+        const coeffs = p.theta.c.map(c => c.mul(new Frac(p.D)));
+        if (E.ring === 3 && R.model.polySrc === 'w^2+w+1') coeffs[0] = coeffs[0].add(new Frac(1n));
+        const name = K.levels[1].tex;
+        if (!name || !/^[a-zA-Z]$/.test(name)) return null;
+        const value = polyInW(coeffs,'tex',name);
+        if (value === '-w' && !E.ring) {
+            const poly = p.poly.map((a,i) => (p.degree-i)%2 ? -a : a);
+            R.fieldLabel = { reflected: intPolyString(poly) };
+        } else if (value !== 'w') R.fieldLabel = {symbol: name === 'u' ? 'v' : 'u', value};
+    } catch { /* the defining polynomial still describes the field */ }
+    return R.fieldLabel;
 }
 
 function renderVerdict() {
@@ -2951,6 +3056,12 @@ function renderVerdict() {
     $('v-head').className = `v-head ${v.cls}`;
     $('v-head').innerHTML = mix(plainArith(v.head));
     const busy = run && STEPS.some((s) => run.steps[s].status === 'running');
+    const S = run.sarith;
+    const exact = S?.exact || S?.lattice?.exact;
+    const summary = S?.status === 'yes' && !S.thin && exact
+        ? arithmeticSummary(exact, run.model.polyTex, run.presentation?.result?.pres?.abelian, fieldLabel(run, exact)) : null;
+    drawSummary($('group-result'),summary);
+    $('v-sub').hidden = !!summary && !v.place && !busy;
     $('v-sub').innerHTML = (v.sub ? mix(plainArith(v.sub)) : '') + (v.retry && !busy ? retryHtml(run) : '');
     typeset(card);
     const note = run && run.note ? run.note : '';
@@ -2982,7 +3093,7 @@ function arithLine(R) {
     const parts = [];
     const res = S.result, o = S.orbits;
     if ((S.exact && S.exact.index) || S.cusp) {
-        parts.push(st.detail, 'FlashBeam was not needed.');
+        parts.push(st.detail);
     } else if (st.status === 'running') {
         parts.push(st.detail);
     } else {
@@ -3250,6 +3361,21 @@ function wireSarithButtons() {
     wireCopyPres('copy-pres-gap', 'Copy for GAP', presentationGap);
     wireCopyPres('copy-pres-sage', 'Copy for Sage', presentationSage);
     wireCopyPres('copy-pres-magma', 'Copy for Magma', presentationMagma);
+    const downloadGap = (name, text) => {
+        const url = URL.createObjectURL(new Blob([text], {type:'text/plain'}));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+    };
+    $('download-schreier')?.addEventListener('click', () => {
+        const { lambda, pres } = run.presentation.result;
+        downloadGap('presentation.g', schreierGAP(lambda, pres));
+    });
+    $('download-ambient')?.addEventListener('click', () => {
+        downloadGap('ambient.g', ambientGAP(run.nrResult.ambient));
+    });
     const copy = $('copy-cert');
     if (copy) copy.addEventListener('click', async () => {
         const S = run.sarith, r = S.result;

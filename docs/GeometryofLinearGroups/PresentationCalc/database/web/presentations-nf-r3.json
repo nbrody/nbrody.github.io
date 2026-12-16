@@ -1,1 +1,1 @@
-[]
+[{"key":"r3:0 0;1 0;1 0;-1 0|1 0;0 -1;0 1;1 0","kind":"quaternion","pres":{"gens":[{"name":"g1","given":0},{"name":"g2","given":1}],"relators":[[2,2,2],[-1,2,-1,-1,-1,2,-1,-2,-1,-1,-1,-2],[1,1,2,1,2,-1,-1,-1,2,-1,-1,2,-1,2,1,1,1,2]],"nRelators":3,"abelian":{"rank":0,"torsion":["24"]},"index":8,"tableFrom":"coset enumeration","kernelIndex":1,"onGiven":true,"route":"labels","pruned":{"before":5,"dropped":2,"ms":265},"ms":1065}}]

@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { presentationReport } from '../js/sarithPresentation.js';
 import { presentationReportBianchi } from '../js/bianchiPresentation.js';
 import { wordMatrices } from '../js/bianchi.js';
+import { localizedReport } from '../js/localizedPresentation.js';
 import { ringPresentation } from '../js/numberRingIndex.js';
 import { presentationReportNumberRing } from '../js/numberRingPresentation.js';
 import { quaternionPresentation } from '../js/quaternionPresentation.js';
@@ -26,7 +27,13 @@ export function compact(R) {
     if (R.kind) out.kind = R.kind;
     if (R.ring) { out.ring = R.ring; out.ringName = R.ringName; }
     const P = R.pres;
-    if (P.error) out.pres = { error: P.error, index: P.index ?? null };
+    if (R.localized && (P.route === 'table' || P.route === 'program' || P.route === 'schreier')) {
+        out.pres = {
+            index: P.index, route: P.route, nGenerators: P.nGenerators ?? P.gens.length,
+            nRelators: P.nRelators ?? P.relators.length, abelian: P.abelian, ms: P.ms,
+        };
+    }
+    else if (P.error) out.pres = { error: P.error, index: P.index ?? null };
     else {
         let rels = P.relators, total = 0, cut = rels.length;
         for (let i = 0; i < rels.length; i++) { total += rels[i].length; if (total > MAX_LETTERS) { cut = i; break; } }
@@ -54,6 +61,10 @@ export function compact(R) {
 
 parentPort.on('message', ({ kind = 'Q', d, poly, polySrc, root, rows, S, levels, maxIndex }) => {
     try {
+        if (kind === 'localized') {
+            parentPort.postMessage({ result: compact(localizedReport(polySrc, rows, S, { maxIndex, seconds: 20 })) });
+            return;
+        }
         if (kind === 'bianchi') {
             const gens = wordMatrices(d, rows, rows.map((_, i) => [i + 1]), polySrc);
             if (!gens) throw new Error('the entries are not in the ring');

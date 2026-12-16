@@ -67,7 +67,7 @@ function slimPresentations(recs) {
     const byKey = new Map();
     for (const p of recs) byKey.set(p.key, p);             // db.js: the last line wins
     return [...byKey.values()].map(({ key, kind, cong, pres }) => {
-        if (!pres || pres.error) return { key, ...(kind ? { kind } : {}), cong, pres };
+        if (!pres || pres.error || pres.nGenerators != null && !pres.gens) return { key, ...(kind ? { kind } : {}), cong, pres };
         const {
             gens, relators = [], nRelators, abelian, index, tableFrom, kernelIndex,
             onGiven, route, hFrom, pruned, ms,

@@ -1,3 +1,4 @@
+import { finiteDescription } from './finiteDescription.js';
 /**
  * sarithIndex.js — the exact index [PGL₂(ℤ[1/p]) : Γ] by coset enumeration.
  *
@@ -206,6 +207,12 @@ export function exactIndexCheck(rows, Sin, { seconds = 2, maxCosets = 1000000, e
     const t0 = Date.now();
     const r = indexInPGL2ZS(R.kernelGens, R.S, { seconds, maxCosets });
     const out = { index: r.index ?? null, limit: r.limit ?? null, error: r.error ?? null, S: R.S.map(String), kernelIndex: R.reps.size, bad: R.bad.map(String), conjugatedAt: R.conjugatedAt, ms: Date.now() - t0 };
+    if (out.index && R.conjugatedAt.length) out.frame = R.C.map(String);
+    if (out.index > 1) {
+        const basis = COXETER.concat(R.S.map(p => [BigInt(p), 0n, 0n, 1n]));
+        const description = finiteDescription({ index: out.index, inputs: R.kernelGens, basis, S: R.S });
+        if (description) out.description = description;
+    }
     if (express && out.index === 1) {
         try { out.express = expressLambda(R, r.words, { seconds: Math.max(5, seconds) }); } catch (e) { out.express = { error: e.message }; }
     }

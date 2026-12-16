@@ -32,7 +32,9 @@ self.onmessage = async (ev) => {
         // PGL₂(O_k) from Voronoi's algorithm: loaded here, since the ring engine loads with a top-level await
         if (kind === 'numberRing') {
             const { presentationReportNumberRing } = await import('./numberRingPresentation.js');
-            const R = presentationReportNumberRing(polySrc, rows, { maxIndex, seconds });
+            const R = S?.length
+                ? (await import('./localizedPresentation.js')).localizedReport(polySrc, rows, S, { maxIndex, seconds })
+                : presentationReportNumberRing(polySrc, rows, { maxIndex, seconds });
             self.postMessage({ id, result: JSON.parse(JSON.stringify(R, (k, v) => (typeof v === 'bigint' ? String(v) : v))) });
             return;
         }

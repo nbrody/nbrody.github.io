@@ -360,3 +360,41 @@ ol.pres-rels li::marker { color: var(--faint); font-size: 0.8rem; }
 /* Λ's generators in terms of Γ's (coset enumeration with labels) */
 .express-list { margin: 6px 0 4px; padding-left: 1.2em; display: grid; gap: 6px; max-height: 420px; overflow: auto; }
 .express-list li { overflow-x: auto; overflow-y: hidden; }
+
+.compact-result h2 { font-weight: normal; font-size: 1.45rem; overflow-wrap: anywhere; }
+.compact-result p { margin: 8px 0; overflow-wrap: anywhere; }
+.compact-result summary { cursor: pointer; color: var(--accent); margin: 10px 0; }
+.compact-result pre, .compact-first { white-space: pre-wrap; overflow-wrap: anywhere; font: .87rem/1.6 var(--mono); }
+.compact-result pre { padding: 12px; border-radius: 6px; background: var(--bg); max-height: 18rem; overflow-y: auto; }
+.compact-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 14px 0 6px; font: .86rem var(--sans); color: var(--muted); }
+.compact-tools input { width: 8em; font: .88rem var(--mono); background: var(--input-bg); padding: 5px; border: 1px solid var(--line); color: var(--ink); border-radius: 4px; }
+.compact-tools .quiet { color: var(--accent); padding: 5px 7px; border: 1px solid var(--line); border-radius: 5px; }
+.compact-tools .quiet:hover { background: var(--accent-soft); }
+.compact-tools .quiet:disabled { opacity: .5; }
+
+/* The group, before the presentation. */
+.group-summary { margin: 12px 0 4px; line-height: 1.55; min-width: 0; }
+.compact-result .group-summary { margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.group-heading, .group-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+.group-title { color: var(--ink); font-size: 1.12rem; max-width: 100%; overflow-x: auto; padding: 3px 0; }
+.group-index { font: 500 .87rem/1.7 var(--sans); color: var(--accent); }
+.group-summary p { margin: 6px 0; overflow-wrap: anywhere; }
+.group-summary .katex { font-size: 1.08em; }
+.group-title .katex { font-size: 1.25em; }
+.group-summary p, .group-rules li, .group-index { max-width: 100%; overflow-x: auto; padding-block: 2px; }
+.group-rules { list-style: none; counter-reset: rules; margin: 4px 0 8px; }
+.group-rules li { counter-increment: rules; position: relative; padding-left: 1.6rem; margin: 3px 0; }
+.group-rules li::before { content: counter(rules) "."; position: absolute; left: 0; top: .4em; color: var(--accent); font: 600 .86rem var(--sans); }
+.group-tools { margin-top: 10px; align-items: baseline; justify-content: space-between; }
+.group-tools details { flex: 1; min-width: min(100%, 11rem); }
+.group-summary .group-tools summary, .group-tools button { color: var(--accent); font: .85rem/1.55 var(--sans); cursor: pointer; margin: 0; }
+.group-tools p { font-size: .96rem; color: var(--muted); }
+.group-summary textarea { width: 100%; height: 9em; font: .87rem/1.4 var(--mono); }
+@media (max-width: 520px) {
+    .group-title { font-size: .97rem; }
+    .group-heading { gap: 0 10px; }
+}
+
+@media (max-width: 520px) {
+    #card-zariski { overflow-x: auto; }
+}

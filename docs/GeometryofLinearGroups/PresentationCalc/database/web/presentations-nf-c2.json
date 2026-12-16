@@ -1,1 +1,1 @@
-[]
+[{"key":"c2:0 0 0;1 0 0;-1 -1 -1;0 0 0|1 0 0;0 0 0;-1 0 0;0 -1 0","kind":"numberRing","pres":{"index":300,"route":"program","nGenerators":9853,"nRelators":33253,"abelian":{"rank":0,"torsion":["2","84"]},"ms":1785}}]

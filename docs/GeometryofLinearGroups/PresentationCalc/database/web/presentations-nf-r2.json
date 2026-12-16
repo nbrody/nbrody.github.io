@@ -1,1 +1,1 @@
-[]
+[{"key":"r2:0 0;1 0;-1 -1;-1 -1|1 0;0 -1/2;0 -1/2;-1 0","kind":"numberRing","pres":{"index":2688,"route":"table","nGenerators":16128,"nRelators":145151,"ms":1553}},{"key":"r2:0 0;1 0;-1 -1;-1 0|0 0;1 0;0 1/2;0 0","kind":"numberRing","pres":{"index":14112,"route":"table","nGenerators":84672,"nRelators":381023,"ms":1079}}]

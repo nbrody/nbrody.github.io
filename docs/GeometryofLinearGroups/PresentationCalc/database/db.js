@@ -3,6 +3,7 @@
  * (written by database/export-web.mjs) by default for fast single-field HTTP-cached loading,
  * falling back to raw *.jsonl run logs when ?raw=1 is passed or web/ is absent.
  */
+import { geometricDetails, sixthText, linkText } from '../js/zariskiView.js';
 import { FIELDS, polyText } from '../js/fields.js';
 import { exhaustiveBound } from './exhaustive.js';
 
@@ -582,7 +583,7 @@ function matchesQuery(r, qRaw) {
     const p = presentationOf(r);
     if (p && p.cong) hay.push(`N=${p.cong.N} ${p.cong.shape || ''}`);
     if (p && p.pres && !p.pres.error) {
-        const names = p.pres.gens.map((g) => g.name);
+        const names = (p.pres.gens || []).map((g) => g.name);
         hay.push(H1text(p.pres.abelian));
         hay.push((p.pres.relators || []).slice(0, 8).map((w) => relText(w, names)).join(' '));
     }
@@ -799,6 +800,8 @@ function headline(r) {
         }
         case 'sarith': {
             const S = r.sarith;
+            if (S.quaternion && S.index) return { vh: 'S-arithmetic', vd: `index ${S.index} in the projective normalizer of the localized quaternion order` };
+            if (S.localized && S.index) return { vh: 'S-arithmetic', vd: `index ${S.index} in PGL₂(𝒪_K,S) by coset enumeration` };
             if (S.status === 'index' && S.method && S.method.startsWith('coset enumeration in') && S.method.includes('O_k')) {
                 const L = `${S.conjugated ? 'a conjugate of ' : ''}PGL₂(𝒪_K)`;
                 return { vh: 'Arithmetic', vd: S.kernelIndex > 1
@@ -899,7 +902,9 @@ function presentationRows(p) {
         const det = C.classes.gamma === C.classes.lambda ? 'every class of determinants' : C.classes.basis.length ? `determinants ⟨${C.classes.basis.join(', ')}⟩ mod squares (${C.classes.gamma} of ${C.classes.lambda} classes)` : `square determinants only (1 of ${C.classes.lambda} classes)`;
         rows.push(['congruence subgroup', `level N = ${C.N}: Γ ∩ PSL₂(ℤ[1/S]) is ${sh}; Γ meets ${det}. Index ${C.classes.lambda / C.classes.gamma} · ${(C.ambient / C.image).toLocaleString()} = ${C.index.toLocaleString()}, as the coset table says.`]);
     }
-    if (P && !P.error) {
+    if (P && !P.gens && P.nGenerators != null) {
+        rows.push(['presentation', `${P.nGenerators} generators and ${P.nRelators} relators${P.abelian ? ' · H₁ = ' + H1text(P.abelian) : ''}. Open the group in the calculator for the full presentation.`]);
+    } else if (P && !P.error) {
         const names = P.gens.map((g) => g.name);
         const extra = P.gens.filter((g) => g.given === null).map((g) => `${nameText(g.name)} = (${g.M[0]} ${g.M[1]}; ${g.M[2]} ${g.M[3]})`);
         const shownRels = P.relators.slice(0, 12).map((w) => relText(w, names));
@@ -919,9 +924,26 @@ function detail(r) {
     const rows = [];
     if (r.gens) rows.push(['generators', r.gens.map((g, i) => `g${i + 1}: ${esc(g.type)}${g.order ? `, order ${g.order}` : g.type === 'identity' ? '' : ', infinite order'} (tr²/det = ${tex(g.tau)})`).join('<br>')]);
     if (r.closure) rows.push(['closure', `${tex(r.closure.tex)}${r.arith ? ` · ${tex(r.arith.head.replace('\\langle S \\rangle', '\\Gamma'))}` : ''}`]);
+    if (r.closure?.equationsTex || r.closure?.pointsTex)
+        rows.push([r.closure.equationsTex ? 'equations' : 'elements', geometricDetails(r.closure,tex)]);
     if (r.places) rows.push(['places', r.places.map((p) => `<div><span class="st st-${p.status}">${esc(p.status)}</span> ${placeName(p)} — ${esc(p.headline)}${p.detail ? `<div class="note">${esc(p.detail)}</div>` : ''}${p.presentation ? `<div class="mono">${esc(presText(p.presentation, nGens))}</div>` : ''}</div>`).join('')]);
-    if (r.congruence) rows.push(['congruence', `${esc(r.congruence.head)}${r.congruence.detail ? ` — ${esc(r.congruence.detail)}` : ''}`]);
-    if (r.sarith && r.sarith.status === 'index' && r.sarith.method && r.sarith.method.includes('O_k')) {
+    if (r.sixth) rows.push(['residue images',esc(sixthText(r.sixth))]);
+    if (r.congruence) rows.push(['local images', `${esc(r.congruence.head)}${r.congruence.detail ? ` — ${esc(r.congruence.detail)}` : ''}`]);
+    const J = r.congruenceClosure;
+    if (J?.index != null) {
+        const bound = J.status === 'exact' ? '=' : '\\ge';
+        rows.push(['joint closure',tex('[\\Lambda : \\Delta] ' + bound + ' ' + J.index) +
+            (J.levels?.length ? ' at ' + tex('N=' + J.levels.join('\\cdot ')) : '') +
+            (r.verdict === 'open' ? '. This gives a lower bound for the index of the subgroup.' : '')]);
+    }
+    if (linkText(J?.link)) rows.push(['at 5',esc(linkText(J.link))]);
+    if (r.sarith?.quaternion && r.sarith.index) {
+        const S = r.sarith;
+        rows.push(['exact index', `[N(𝒪[1/S])/kˣ : ${S.kernelIndex > 1 ? 'K' : 'Γ'}] = ${S.index}. Quaternion discriminant ${esc(S.disc)}.`]);
+    } else if (r.sarith?.localized && r.sarith.index) {
+        const S = r.sarith;
+        rows.push(['exact index', `[PGL₂(𝒪_K,S) : Γ] = ${S.index}. ${S.norms.length === 1 ? 'The prime in S has norm' : 'The primes in S have norms'} ${S.norms.join(', ')}.`]);
+    } else if (r.sarith && r.sarith.status === 'index' && r.sarith.method && r.sarith.method.includes('O_k')) {
         const S = r.sarith;
         rows.push(['exact index', `[${S.conjugated ? 'g PGL₂(𝒪_K) g⁻¹' : 'PGL₂(𝒪_K)'} : ${S.kernelIndex > 1 ? 'Γ⁺' : 'Γ'}] = ${S.index}${S.kernelIndex > 1 ? `, Γ⁺ the subgroup of index ${S.kernelIndex} fixing a vertex of every tree` : ''} — Todd–Coxeter on the presentation of PGL₂(𝒪_K) from Voronoi's algorithm (${S.cells} cell orbits), ${S.ms} ms`]);
     } else if (r.sarith && r.sarith.status === 'index') {
@@ -1024,6 +1046,11 @@ function settingsOf(r) {
 }
 function budgetText(r) {
     const s = settingsOf(r);
+    if (r.sarith?.quaternion) return 'Quaternion coset enumeration';
+    if (s.nrSeconds && r.sarith?.status === 'index') {
+        return r.sarith.ring ? `Bianchi coset enumeration, ${s.bianchiSeconds} s`
+            : `Number ring coset enumeration, ${s.nrSeconds} s`;
+    }
     const bits = [`FlashBeam ${s.beamSeconds} s`, `beam ${s.beam}`, `flash ${s.flash}`];
     if (s.stabSizes) bits.push(`Γₒ from ${s.stabSizes.join('/')} elements`);
     if (s.stabMethod === 'exact') bits.push('Γₒ by coset enumeration in PGL₂(ℤ)');

@@ -44,6 +44,7 @@ const { bianchiRing, wordMatrices, indexInBianchi, indexInPGL2OS } = await impor
 const { cuspCertificate, cuspCertificateWords, cuspCertificatePool, infiniteOrderWord } = await import('../js/cusps.js');
 const { descendToQ, descendToReal } = await import('../js/descent.js');
 const { definiteIndex } = await import('../js/quaternionIndex.js');
+const { localizedIndex } = await import('../js/localized.js');
 const { numberRingApplies, indexInPGL2O } = await import('../js/numberRingIndex.js');
 const { certifyThinQ } = await import('../js/thinCert.js');
 
@@ -68,7 +69,8 @@ export const DEFAULTS = { depth: 8, faces: 96, seconds: 4, beam: 1500, flash: 40
 export const STAB_DEFAULTS = { stabSizes: [6, 10, 14], harvestSeconds: 12 };
 /** Over ℚ FlashBeam reports this many elements fixing o, for coset enumeration (main.js EXACT_STAB_COUNT). */
 const EXACT_STAB_COUNT = 400;
-export const PIPELINE_VERSION = '2026-10-26a';   // + coset enumeration in PGL₂(O_k) from the Voronoi presentation (numberRingIndex.js): S = ∅ over real/CM/cubic fields, and the stabilizer of o when A splits at ≥ 2 places at ∞   // '2026-10-25a':   // + coset enumeration in N(𝒪[1/S])/ℚ^× for a definite algebra over ℚ (quaternionIndex.js), with the congruence level   // '2026-10-19d':   // the stabilizer check skips poincare's non-discreteness search (Γ_o is discrete)   // '2026-10-19c':   // covering: π-reduced matrices, deep valuations, in-iteration deadlines, memory caps   // '2026-10-19b':   // vertex orbits from an element of infinite order fixing o (the closure is open), no covering needed; covering spread along the stabilizers found   // '2026-10-19a':   // cusp certificate: stabilizers from collisions of the cusp's orbit modulo its translations; full-rank translations certify with O^× infinite   // '2026-10-13a':   // seeded vertex orbits fall back to fold-first from scratch (orbits.js orbitDecideAuto)   // '2026-10-12c':   // unseeded vertex orbits: HLT, then fold-first (orbits.js orbitDecideAuto)   // '2026-10-12b':   // short relators for PGL₂(ℤ[1/S]) (Rademacher's generators of Γ₀(q)); no step cap in coxeterWord   // '2026-10-12a':   // the cusp certificate (Vaserstein / Benoist–Oh) for any field and any S, on Γ and on FlashBeam's archive   // '2026-10-11j':   // cusp check on Γ_o searches 100k elements   // '2026-10-11i':   // + embedding into PGL₂(ℚ(√a)) when A/ℚ is an indefinite division algebra and F has no real place   // '2026-10-11h':   // fixed: ℤ[ω] written with w = ω − 1 (w² + w + 1); cusp keys out of floating range; congruence Schreier generators   // '2026-10-11g':   // cusp certificate searches 120k elements   // '2026-10-11f':   // + A split at ≥ 2 places at ∞: covering, then the cusp certificate on Γ_o   // '2026-10-11e':   // + descent into PGL₂(ℚ) when the trace field is ℚ (descent.js)   // '2026-10-11d':   // fixed: inverses mod a split prime; Bianchi budget 20 s / 3M cosets   // '2026-10-11c': + exact index in PGL₂(O[1/S]) over ℚ(√−1), ℚ(√−2), ℚ(√−3) (bianchi.js)   // '2026-10-11b': arithmeticity from a unipotent lattice at a cusp when S = ∅ and O^× is infinite (cusps.js); integrality at one split place at ∞   // '2026-10-11a': exact stabilizer check in the Bianchi groups over ℚ(√−1), ℚ(√−2), ℚ(√−3) (bianchi.js); joint congruence closure recorded
+export const PIPELINE_VERSION = '2026-12-15c'; // exact geometric closure, sixth power and linkage at five
+//   // localized number rings. 2026-10-26a: + coset enumeration in PGL₂(O_k) from the Voronoi presentation (numberRingIndex.js): S = ∅ over real/CM/cubic fields, and the stabilizer of o when A splits at ≥ 2 places at ∞   // '2026-10-25a':   // + coset enumeration in N(𝒪[1/S])/ℚ^× for a definite algebra over ℚ (quaternionIndex.js), with the congruence level   // '2026-10-19d':   // the stabilizer check skips poincare's non-discreteness search (Γ_o is discrete)   // '2026-10-19c':   // covering: π-reduced matrices, deep valuations, in-iteration deadlines, memory caps   // '2026-10-19b':   // vertex orbits from an element of infinite order fixing o (the closure is open), no covering needed; covering spread along the stabilizers found   // '2026-10-19a':   // cusp certificate: stabilizers from collisions of the cusp's orbit modulo its translations; full-rank translations certify with O^× infinite   // '2026-10-13a':   // seeded vertex orbits fall back to fold-first from scratch (orbits.js orbitDecideAuto)   // '2026-10-12c':   // unseeded vertex orbits: HLT, then fold-first (orbits.js orbitDecideAuto)   // '2026-10-12b':   // short relators for PGL₂(ℤ[1/S]) (Rademacher's generators of Γ₀(q)); no step cap in coxeterWord   // '2026-10-12a':   // the cusp certificate (Vaserstein / Benoist–Oh) for any field and any S, on Γ and on FlashBeam's archive   // '2026-10-11j':   // cusp check on Γ_o searches 100k elements   // '2026-10-11i':   // + embedding into PGL₂(ℚ(√a)) when A/ℚ is an indefinite division algebra and F has no real place   // '2026-10-11h':   // fixed: ℤ[ω] written with w = ω − 1 (w² + w + 1); cusp keys out of floating range; congruence Schreier generators   // '2026-10-11g':   // cusp certificate searches 120k elements   // '2026-10-11f':   // + A split at ≥ 2 places at ∞: covering, then the cusp certificate on Γ_o   // '2026-10-11e':   // + descent into PGL₂(ℚ) when the trace field is ℚ (descent.js)   // '2026-10-11d':   // fixed: inverses mod a split prime; Bianchi budget 20 s / 3M cosets   // '2026-10-11c': + exact index in PGL₂(O[1/S]) over ℚ(√−1), ℚ(√−2), ℚ(√−3) (bianchi.js)   // '2026-10-11b': arithmeticity from a unipotent lattice at a cusp when S = ∅ and O^× is infinite (cusps.js); integrality at one split place at ∞   // '2026-10-11a': exact stabilizer check in the Bianchi groups over ℚ(√−1), ℚ(√−2), ℚ(√−3) (bianchi.js); joint congruence closure recorded
 // earlier: '2026-10-10j';   // trees: no Bass–Serre certificate for inversions of order > 2 (unsound)   // + memory guards in orbits.js (undefer one at a time, heap/size budgets)   // + exact two-generator tests at ∞ (fuchsian2.js)   // + partial-covering seeds + vertex orbits with Stallings stabilizers (orbits.js): exact S-arithmetic / thin   // + Conder pairs in Bass–Serre, one place at ∞ over ℚ   // + conjugating fixed vertices at even-valuation primes   // + exact index in PGL₂(ℤ[1/S])   // + the trees' torsion closure and Bass–Serre free products
 const MAX_PRIMES = 12;
 
@@ -216,9 +218,17 @@ function bianchiExact(model, A, settings) {
  * does not apply.
  */
 function numberRingExact(model, A, settings) {
-    if (A.ring.S.length || model.degree < 2 || A.k.d !== model.degree || !(A.A && A.A.split)) return null;
+    if (model.degree < 2 || A.k.d !== model.degree || !(A.A && A.A.split)) return null;
     const split = A.k.r1 - A.A.ram.filter((r) => r.kind === 'real').length + A.k.r2;
-    if (split < 2 || settings.numberRing === false || !numberRingApplies(model.polySrc)) return null;
+    if (settings.numberRing === false || !numberRingApplies(model.polySrc)) return null;
+    if (A.ring.S.length) {
+        if (A.ring.S.some(s => Number(s.p) ** Number(s.f || 1) > 512)) return null;
+        const rows = model.mats.map(row => row.map(e => e.src));
+        return localizedIndex(model.polySrc, rows, A.ring.S, {
+            seconds: settings.nrSeconds ?? 20, maxCosets: settings.nrCosets ?? 1500000,
+        });
+    }
+    if (split < 2) return null;
     let r;
     try {
         r = indexInPGL2O(model.polySrc, model.mats.map((row) => row.map((e) => e.src)), model.mats.map((_, i) => [i + 1]),
@@ -445,7 +455,7 @@ function runSteps(state, settingsIn) {
     clock('zariski', t0);
     if (!z || !z.ok) return { ...rec, verdict: 'error', why: 'zariski', error: z && z.error ? z.error : 'unknown error' };
     const C = z.closure;
-    rec.closure = { kind: C.kind, tex: C.tex, dim: C.dim, order: C.order ?? null, summary: C.summary.replace(/⟨S⟩/g, 'Γ') };
+    rec.closure = { ...C, order: C.order ?? null, summary: C.summary.replace(/⟨S⟩/g, 'Γ') };
     rec.zariski = zariskiLine(z);
     rec.gens = (z.gens || []).map((g) => ({ type: g.type, order: g.order ?? null, tau: g.tauTex }));
     if (C.kind !== 'dense') return { ...rec, verdict: 'notdense' };
@@ -535,11 +545,12 @@ function runSteps(state, settingsIn) {
 
     // the congruence closure: the engine's line, and over ℚ the joint closure [Λ : Δ]
     rec.congruence = congruenceLine(A);
+    if (A.congruence?.sixth) rec.sixth = A.congruence.sixth;
     if (model.degree === 1 && A.ring.S.length && settings.congruence !== false) {
         t0 = Date.now();
         try {
             const J = congruenceClosure(model.mats.map((row) => row.map((e) => e.src)), A.ring.S.map((x) => Number(x.p)), A.congruence, { cap: settings.congCap ?? 4000000, seconds: settings.congSeconds ?? 20 });
-            rec.congruenceClosure = { status: J.status, index: J.index ?? null, levels: J.levels ?? null, classes: J.classes ?? null, reason: J.reason ?? null, notes: (J.notes || []).slice(0, 3) };
+            rec.congruenceClosure = { status: J.status, link: J.link, index: J.index ?? null, levels: J.levels ?? null, classes: J.classes ?? null, reason: J.reason ?? null, notes: (J.notes || []).slice(0, 3) };
         } catch (e) { rec.congruenceClosure = { status: 'error', reason: e.message }; }
         clock('congruence', t0);
     }
@@ -552,12 +563,22 @@ function runSteps(state, settingsIn) {
     const splitArch = A.A ? A.k.r1 - A.A.ram.filter((r) => r.kind === 'real').length + A.k.r2 : -1;
     const definite = model.degree > 1 && A.A && A.A.determined && A.ring.S.length > 0
         && (splitArch === 0 || (splitArch === 1 && !(A.A.split && model.degree === 2 && bianchiRing(model.polySrc))));
-    const ex = settings.exact === false ? null
+    const idealsFirst = definite && A.A.split && A.k.d === model.degree;
+    let ex = settings.exact === false ? null
         : model.degree === 1 ? exactIndexCheck(model.mats.map((row) => row.map((e) => e.src)), A.ring.S.map((x) => x.p), { seconds: settings.tcSeconds ?? 2, maxCosets: settings.tcCosets ?? 1000000 })
-            : definite ? definiteExact(model, A, settings) : (bianchiExact(model, A, settings) ?? numberRingExact(model, A, settings));
+            : idealsFirst ? numberRingExact(model, A, settings) : definite ? definiteExact(model, A, settings) : (bianchiExact(model, A, settings) ?? numberRingExact(model, A, settings));
+    // A different ambient presentation can close even when the specialized one stalled.
+    if (settings.exact !== false && !ex?.index && (definite || ex?.ring) && model.degree > 1) {
+        const alternate = idealsFirst ? definiteExact(model, A, settings) : numberRingExact(model, A, settings);
+        if (alternate?.index) ex = alternate;
+    }
+    if (ex?.index && ex.localized) {
+        clock('sarith', t0);
+        return { ...rec, verdict: 'sarith', sarith: { ...ex, status: 'index', method: 'coset enumeration in PGL₂(O_k[1/S])' } };
+    }
     if (ex && ex.index && ex.quaternion) {
         clock('sarith', t0);
-        return { ...rec, verdict: 'sarith', sarith: { status: 'index', method: 'coset enumeration in N(𝒪[1/S])/k^×', index: ex.index, S: ex.S, kernelIndex: ex.kernelIndex, bad: ex.bad, ms: ex.ms, tcMs: ex.tcMs, disc: ex.disc, k: ex.k, reps: ex.reps, stabilizers: ex.stabilizers, level: ex.level ? ex.level.N : null } };
+        return { ...rec, verdict: 'sarith', sarith: { quaternion: true, status: 'index', method: 'coset enumeration in N(𝒪[1/S])/k^×', index: ex.index, S: ex.S, kernelIndex: ex.kernelIndex, bad: ex.bad, ms: ex.ms, tcMs: ex.tcMs, disc: ex.disc, k: ex.k, reps: ex.reps, stabilizers: ex.stabilizers, level: ex.level ? ex.level.N : null } };
     }
     if (ex && ex.index && ex.numberRing) {
         clock('sarith', t0);
@@ -671,9 +692,7 @@ function runSteps(state, settingsIn) {
         if (model.degree !== 1 || !A.ring.S.length || settings.qCerts === false) return null;
         const rows = model.mats.map((row) => row.map((e) => e.src));
         const Sprimes = A.ring.S.map((x) => x.p);
-        const levels = rec.congruence && rec.congruence.levels
-            ? Object.entries(rec.congruence.levels).map(([p, k]) => Number(p) ** Number(k))
-            : null;
+        const levels = rec.congruenceClosure?.levels ?? null;
         const cs = call(sarithHandler, { id: 1, cmd: 'congStab', rows, S: Sprimes, levels, seconds: settings.congStabSeconds ?? 8 })
             .map((x) => x.msg).find((x) => x.type === 'congStab');
         if (cs && cs.ok) {

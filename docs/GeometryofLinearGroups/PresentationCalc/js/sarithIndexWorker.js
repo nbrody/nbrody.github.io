@@ -9,7 +9,7 @@
 import { exactIndexCheck } from './sarithIndex.js';
 import { bianchiRing, wordMatrices, indexInPGL2OS } from './bianchi.js';
 
-self.onmessage = (ev) => {
+self.onmessage = async (ev) => {
     const { id, kind, rows, S, polySrc, seconds = 4, express = true, maxCosets = 1500000 } = ev.data;
     let result = null;
     try {
@@ -27,6 +27,7 @@ self.onmessage = (ev) => {
                         kernelIndex: 1,
                         ms: r.ms ?? null,
                         ring: d,
+                        description: r.description,
                     };
                 }
             }

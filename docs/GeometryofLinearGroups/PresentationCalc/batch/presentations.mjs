@@ -21,7 +21,7 @@ import { bianchiRing } from '../js/bianchi.js';
 import { numberRingApplies } from '../js/numberRingIndex.js';
 import { parseCliArgs, defaultJobs, runWorkerPool } from './workerPool.mjs';
 
-export const PRESENTATION_VERSION = '2026-11-16a';
+export const PRESENTATION_VERSION = '2026-12-15b';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const USAGE = `
@@ -45,10 +45,27 @@ function nfJobFor(r, maxIndex) {
     const F = r.field && FIELDS[r.field];
     if (!F) return null;
     const polySrc = polyText(F.poly);
-    const rows = r.g.map((m) => m.map(String));
+    const rows = r.g.map(m => m.map(x => String(x).replace(/\^\{(\d+)\}/g, '^$1')));
+    if (r.sarith?.localized) return { kind: 'localized', rows, S: r.sarith.S, polySrc, maxIndex };
     const hasS = !!((r.sarith && r.sarith.S && r.sarith.S.length) || (r.arith && r.arith.S && r.arith.S.length));
     const d = ringOf(r);
+    if (r.sarith?.quaternion || r.sarith?.method?.includes('N(𝒪')) {
+        // Use the same real embedding as the index calculation after descent.
+        // The original imaginary field can make the stabilizer search intractable.
+        const match = /^ℚ\(√(\d+)\)$/.exec(r.descended?.field);
+        if (match && r.descended.mats) {
+            const d = Number(match[1]);
+            if (Number.isSafeInteger(d) && d > 1) {
+                return { kind: 'quaternion', poly: [-d, 0, 1], polySrc: `w^2-${d}`,
+                    root: { re: Math.sqrt(d), im: 0 }, rows: r.descended.mats, maxIndex };
+            }
+        }
+        return { kind: 'quaternion', poly: F.poly, polySrc, root: F.root, rows, maxIndex };
+    }
     if (d && hasS) return { kind: 'bianchi', d, polySrc, rows, maxIndex };
+    if (r.arith?.S?.length && r.arith.k === F.poly.length - 1 && !r.sarith?.quaternion && numberRingApplies(polySrc)) {
+        return { kind: 'localized', rows, S: r.arith.S.map(s => parseInt(s, 10)), polySrc, maxIndex };
+    }
     if (!hasS && numberRingApplies(polySrc)) return { kind: 'numberRing', polySrc, rows, maxIndex };
     if (hasS || (r.sarith && r.sarith.quaternion)) {
         return { kind: 'quaternion', poly: F.poly, polySrc, root: F.root, rows, maxIndex };

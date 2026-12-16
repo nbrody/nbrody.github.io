@@ -127,6 +127,35 @@ export function generatorDetailHtml(chars) {
     return head + cell.lines.map((l) => `<p>${mix(l)}</p>`).join('') + slot;
 }
 
+/** Extra exact data shared by the calculator and the database detail pane. */
+export function geometricDetails(C, render) {
+    if (C.equationsTex) return '<div class="wrap">' + render(C.equationsTex) + '</div>';
+    if (!C.pointsTex?.length) return '';
+    return '<details><summary>Projective representatives (' + C.pointsTex.length + ')</summary><div class="wrap">' +
+        C.pointsTex.map(t => render(t)).join(' &nbsp; ') + '</div></details>';
+}
+
+export function sixthText(sixth) {
+    const ranks = sixth.drops.map(({block,rank}) => rank + ' at ' +
+        (Number(block) <= 1000000 && isSmallPrime(Number(block)) ? block : 'the primes dividing ' + block));
+    return 'Sixth symmetric power. The expected rank is ' + sixth.width + '. ' +
+        (ranks.length ? 'The rank drops to ' + list(ranks) + '.' : 'There are no rank drops.') +
+        ' This test excludes the prime divisors of ' + sixth.excluded + '.';
+}
+
+function isSmallPrime(p) {
+    for (let i=2; i*i<=p; i++) if (p%i === 0) return false;
+    return p>=2;
+}
+
+export function linkText(link) {
+    if (link?.status === 'linked') return 'The reductions at 5 and ' +
+        (Number(link.support)<=1000000 && isSmallPrime(Number(link.support)) ? link.support : 'each prime dividing '+link.support) +
+        ' share an A₅ quotient. The joint calculation accounts for the signs.';
+    if (link?.status === 'independent') return 'The Schreier gcd is 1. The full projection at 5 is independent of the other primes.';
+    return '';
+}
+
 /** Step 1 as a card. chars: the generators at each place (generatorTableHtml). */
 export function zariskiCard(res, model, chars = null) {
     const F = res.field, C = res.closure, A = res.arith;
@@ -140,6 +169,7 @@ export function zariskiCard(res, model, chars = null) {
     const facts = [];
     facts.push(['Generators', generatorTableHtml(chars, nGens)]);
     facts.push([mix('Closure over $\\overline{\\mathbb{Q}}$'), mix(`$${C.tex}$, of dimension $${C.dim}$${C.order ? `; $|\\Gamma| = ${C.order}$` : ''}`) + `<div class="note">${mix(summaryTex(C.summary))}</div>`]);
+    if (C.equationsTex || C.pointsTex) facts.push([C.equationsTex ? 'Equations' : 'Elements', geometricDetails(C,tex)]);
     if (A) {
         const k = A.k;
         let kFact = mix(kName(A));
@@ -199,7 +229,8 @@ export function congruenceCard(A) {
     const undecided = C.checked.filter((c) => c.status === 'full-partial' || c.status === 'unknown');
     const outside = A.ring.S.length ? 'Outside $S$, the' : 'The';
     let lead;
-    if (!bad.length && !undecided.length) lead = `${outside} closure of $\\Gamma$ is as large as possible at every prime: at each $\\mathfrak{p}$ it contains the image of $\\mathrm{SL}_1$ of a maximal order.`;
+    if (C.complete === false) lead = 'The list of primes may be incomplete. The table records the local calculations that finished.';
+    else if (!bad.length && !undecided.length) lead = `${outside} closure of $\\Gamma$ is as large as possible at every prime: at each $\\mathfrak{p}$ it contains the image of $\\mathrm{SL}_1$ of a maximal order.`;
     else lead = `${outside} closure of $\\Gamma$ is as large as possible at every prime except ${list(bad.concat(undecided).map((c) => `$${c.tex}$`))}${C.totalIndex && !undecided.length && bad.length ? `; the product of the local indices is $${C.totalIndex}$` : ''}.`;
     html += `<p class="lead">${mix(lead)}</p>`;
     html += `<div class="banner" data-status="info"><span class="dot"></span><div>${mix(`This bounds $\\Gamma$ from above: $\\Gamma^{(2)}$ lies in the congruence group $\\Lambda \\cap \\overline{\\Gamma}$, so $[\\Lambda : \\Gamma^{(2)}] \\ge ${C.totalIndex && !undecided.length ? C.totalIndex : '[\\Lambda : \\Lambda \\cap \\overline{\\Gamma}]'}$. It cannot show that $\\Gamma$ has finite index: that is step 3.`)}</div></div>`;
@@ -208,9 +239,12 @@ export function congruenceCard(A) {
         for (const c of special) html += `<tr><td>${tex(c.tex)}</td><td>${tex(c.q)}</td><td class="st-${c.status === 'full' ? 'full' : 'deficient'}">${closureCell(c)}</td><td class="note">${notes(c)}</td></tr>`;
         html += '</tbody></table></div>';
     }
+    if (C.sixth) html += '<p class="note">' + esc(sixthText(C.sixth)) + '</p>';
     const others = full.map((c) => `$${c.tex}$`);
     const checkedPs = C.candidates.filter((p) => C.checked.some((c) => c.p === p));
-    html += `<p class="note">${mix(`Primes that needed checking: $${checkedPs.join(',\\ ') || '\\varnothing'}$${others.length ? `; full at ${list(others)}` : ''}. Every other prime ${A.ring.S.length ? 'outside $S$ ' : ''}is full by Dickson's classification of subgroups of $\\mathrm{PGL}_2(\\mathbb{F}_q)$ and Serre's lifting lemma.`)}${C.complete ? '' : ' (Some norms could not be fully factored, so the list of primes may be incomplete.)'}</p>`;
+    html += '<p class="note">' + mix('Primes checked: $' + (checkedPs.join(',\\ ') || '\\varnothing') + '$.' +
+        (others.length ? ' Full at ' + list(others) + '.' : '') +
+        (C.complete ? " The remaining primes outside $S$ are full by Dickson’s classification and Serre’s lifting lemma." : '')) + '</p>';
     html += `<p class="note">${mix('Indices are for the part of $\\Gamma$ with square determinant, inside the image of $\\mathrm{SL}_1$; levels $\\Gamma(\\mathfrak{p}^m)$ are principal congruence subgroups at a vertex fixed by $\\Gamma$.')}</p>`;
     if (C.dets && C.dets.length) html += `<p class="note">${mix(`Determinants: those of $\\Gamma$ generate $\\langle ${C.dets.join(',\\ ')} \\rangle$ in $\\mathbb{Q}^\\times/(\\mathbb{Q}^\\times)^2$, so the indices are taken on the square-determinant part.`)}</p>`;
     return html + '</div>';
@@ -224,7 +258,8 @@ export function congruenceLineTex(A) {
     const bad = C.checked.filter((c) => c.status === 'deficient');
     const undecided = C.checked.filter((c) => c.status === 'full-partial' || c.status === 'unknown');
     if (!bad.length && !undecided.length) {
-        return { head: `Full at every prime${A.ring.S.length ? ' outside $S$' : ''}`, detail: '$\\Gamma^{(2)}$ is dense in the congruence completion of $\\Lambda$.' };
+        if (C.complete === false) return {head:'Full where checked',detail:'The list of primes may be incomplete.'};
+        return {head:'Full at each prime outside $S$',detail:'This tests the local projections. The joint image can be smaller.'};
     }
     const names = shortPrimes(bad.concat(undecided)).map((t) => `$${t}$`);
     const head = !bad.length ? 'Full where decided' : C.totalIndex ? `Index $\\ge ${C.totalIndex}$` : 'Deficient';
@@ -241,7 +276,9 @@ export function congruenceLine(A) {
     if (C.error) return { head: 'Not computed', detail: C.error };
     const bad = C.checked.filter((c) => c.status === 'deficient');
     const undecided = C.checked.filter((c) => c.status === 'full-partial' || c.status === 'unknown');
-    if (!bad.length && !undecided.length) return { head: 'Full at every prime outside S', detail: 'Γ⁽²⁾ is dense in the congruence completion of Λ.' };
+    if (!bad.length && !undecided.length) return C.complete === false
+        ? {head:'Full where checked',detail:'The list of primes may be incomplete.'}
+        : {head:'Full at every prime outside S',detail:'This tests the local projections. The joint image can be smaller.'};
     const parts = [];
     if (bad.length) parts.push(`deficient at ${bad.map((c) => texToText(c.tex)).join(', ')}${C.totalIndex && !undecided.length ? ` (index ${C.totalIndex})` : ''}`);
     if (undecided.length) parts.push(`not decided at ${undecided.map((c) => texToText(c.tex)).join(', ')}`);
@@ -464,10 +501,11 @@ export function congruenceSection(cong, A) {
         html += `<div class="head-math">${tex(`[\\Lambda : \\Delta] ${rel} ${J.index}, \\qquad \\Lambda = ${L.tex}`, true)}</div>`;
         html += `<p class="lead">${mix(`$\\Delta$ is the closure of $\\Gamma$ in the congruence topology. $\\Lambda$ has the congruence subgroup property, so $[\\Lambda : \\Gamma] \\ge [\\Lambda : \\Delta]$, with equality exactly when $\\Gamma$ is $S$-arithmetic.`)}</p>`;
         const facts = [
-            ['Levels', mix(`$N = ${J.levels.length ? J.levels.join(' \\cdot ') : '1'}$`) + `<div class="note">${mix('The primes where the closure is smaller than $\\mathrm{SL}_2(\\mathbb{Z}_\\ell)$, from the engine below, and $2$ and $3$, each followed up its powers until the index stops growing.')}</div>`],
+            ['Levels', mix(`$N = ${J.levels.length ? J.levels.join(' \\cdot ') : '1'}$`) + `<div class="note">${mix('We follow the candidate primes up their powers and test the joint image at each step.')}</div>`],
             ['Determinant', mix(`$\\Gamma$ meets ${J.classes.gamma} of the ${J.classes.lambda} classes of $\\Lambda/\\Lambda_0$ (the sign of $\\det$ and the parities of its valuations at $S$), where $\\Lambda_0 = \\mathrm{PSL}_2(\\mathbb{Z}[1/S])$.`)],
             ['Image', mix(`$\\Gamma \\cap \\Lambda_0$ has ${J.image.toLocaleString()} elements modulo $N$, of ${J.ambient.toLocaleString()} in $\\mathrm{SL}_2(\\mathbb{Z}/N)/\\pm1$.`) + `<div class="note">${(J.ms / 1000).toFixed(1)} s</div>`],
         ];
+        if (linkText(J.link)) facts.push(['At 5',mix(linkText(J.link))]);
         if (J.notes && J.notes.length) facts.push(['Lower bound', J.notes.map((n) => `<div>${mix(n)}</div>`).join('')]);
         html += `<dl class="facts">${facts.map(([dt, dd]) => `<dt>${dt}</dt><dd>${dd}</dd>`).join('')}</dl>`;
         html += closureShapeHtml(cong, A) + '</div>';

@@ -267,6 +267,31 @@ export function sarithCard(S, model, nGens) {
             html += para(lines);
             return html + '</div>';
         }
+        if (E.localized) {
+            const places = E.generators.map((pi,i) => `$(${pi})$ of norm $${E.norms[i]}$`);
+            html += banner('yes', S.head);
+            if (E.idealSteps) {
+                const steps = E.idealSteps.map((s,i) => {
+                    const P = '(' + E.generators[i] + ')';
+                    const relation = `$\\mathfrak p=${P}$ has norm $${E.norms[i]}$. ${i ? "After inverting the preceding primes, we have" : "We have"} $\\mathfrak p^{${s.power}}=(${s.determinant})$.`;
+                    return relation + (s.vertexOrbits === 2
+                        ? ' The determinant has even valuation. We get two vertex orbits, so we amalgamate the two stabilizers along the edge stabilizer.'
+                        : ' We can interchange the endpoints of an edge. We add the matrix that does this and write its square in the preceding group.');
+                });
+                html += para(steps, 'lead');
+            } else html += para([
+                `We need to invert ${places.length === 1 ? 'one prime' : places.length + ' primes'} in $\\mathcal O_k$, namely ${places.join(', ')}.`,
+                'Suppose we have a presentation for the group before we invert $\\pi$. What changes when we invert it?',
+                'The old group fixes a vertex $v$ of the Bruhat–Tits tree and acts transitively on its neighbors.',
+                'The matrix $W=\\left(\\begin{smallmatrix}0&1\\\\\\pi&0\\end{smallmatrix}\\right)$ interchanges $v$ and one of these neighbors.',
+                'So we add $W$, the relation $W^2=1$, and relations describing how $W$ conjugates the elements fixing both vertices.',
+            ], 'lead');
+            html += para([`Starting with the ${E.cells} perfect form${E.cells===1?'':'s'} up to equivalence over $\\mathcal O_k$, this gives a presentation for $\\Lambda=\\mathrm{PGL}_2(\\mathcal O_{k,S})$.`,
+                'We wrote the input matrices as words in these generators and checked the words by multiplying them out.',
+                ...(E.rebased ? ['The first enumeration stalled. We added the input matrices as generators, found short relations by multiplying matrices, and counted cosets in this presentation.'] : []),
+                `Counting cosets took ${msText(E.ms)}.`]);
+            return html + '</div>';
+        }
         if (E.numberRing) {
             html += para([
                 '$\\Gamma$ is bounded at every prime, so it fixes a vertex of every Bruhat–Tits tree (its elements with determinants of even valuation do), and it lies in a conjugate of $\\mathrm{PGL}_2(\\mathcal{O}_k)$: the stabilizer of a lattice $L \\subset k^2$.',
@@ -329,7 +354,12 @@ export function sarithCard(S, model, nGens) {
     if (S.nrTried && !S.nrTried.index) {
         const E = S.nrTried;
         const why = { cosets: 'it reached its limit on cosets', time: 'it ran out of time' }[E.limit] || String(E.limit || E.error || '').replace(/\$/g, '');
-        html += para([`Coset enumeration in $\\mathrm{PGL}_2(\\mathcal{O}_k)$, on its presentation from Voronoi's algorithm, did not close, because ${why}.`]);
+        const ring = E.localized ? '\\mathcal O_{k,S}' : '\\mathcal O_k';
+        html += para([`We couldn't finish counting cosets in $\\mathrm{PGL}_2(${ring})$ (${why}).`]);
+        if (E.ambient) {
+            html += para(['We did find a presentation of the ambient group and words for the input matrices in its generators. The subgroup index is still unknown.']);
+            html += '<button class="quiet" id="download-ambient">Download ambient presentation for GAP</button>';
+        }
     }
     if (S.error) html += banner('open', [`The search stopped: ${String(S.error).replace(/\$/g, '')}.`]);
     if (S.head) html += banner(S.status === 'yes' ? 'yes' : S.status === 'running' ? 'running' : 'open', S.head);
@@ -538,7 +568,7 @@ function presBlock(G, names, rels) {
 export function presentationSection(P) {
     if (!P) return '';
     let html = '<h3>Presentation</h3>';
-    if (P.status === 'running') return html + para(['Standard generators of $\\Lambda$, the congruence description and a presentation of $\\Gamma$ are being computed…']);
+    if (P.status === 'running') return html + para(['Finding a presentation for $\\Gamma$…']);
     if (P.error || !P.result) return html + banner('open', [P.error ? `No presentation was found: ${String(P.error).replace(/\$/g, '')}.` : 'No presentation was found.']);
     const R = P.result;
     const ringTex = R.ring ? RING_TEX[R.ring] : '\\mathbb{Z}';
@@ -550,12 +580,14 @@ export function presentationSection(P) {
     // qt: from the presentation of Λ = N(𝒪[1/S])/k^× that step 3 built (quaternionPresentation.js; the card describes Λ)
     if (R.kind === 'quaternion') return html + quaternionPresSection(R.pres);
     const Stex = (R.S || []).map((x) => (R.ring ? `(${ent(x)})` : x)).join('\\cdot ') || '1';
-    const Ltex = nr ? '\\mathrm{PGL}_2(\\mathcal{O}_k)' : `\\mathrm{PGL}_2(${ringTex}[1/${Stex}])`;
+    const Ltex = R.localized ? '\\mathrm{PGL}_2(\\mathcal O_{k,S})' : nr ? '\\mathrm{PGL}_2(\\mathcal{O}_k)' : `\\mathrm{PGL}_2(${ringTex}[1/${Stex}])`;
     // Λ on its standard generators
     if (R.lambda && !R.lambda.error) {
         const lnames = nr ? R.lambda.gens.map((_, i) => `p_{${i + 1}}`) : R.lambda.gens.map((g) => g.name.replace(/_(\d+)$/, '_{$1}').replace(/_\{(.*)\}$/, (m0, x) => `_{${ent(x)}}`));
         const gensTex = R.lambda.gens.map((g, i) => `$${lnames[i]} = ${matTex(g.M)}$`).join(', ');
-        html += para(nr
+        html += para(R.localized
+            ? [`We used the following generators for $\\Lambda = ${Ltex}$. ${gensTex}.`]
+            : nr
             ? [
                 `$\\Lambda = ${Ltex}$ is generated by the ${R.lambda.gens.length} generators of its presentation from Voronoi's algorithm (perfect forms over $\\mathcal{O}_k$, the ${R.lambda.cells} cells it finds, and Brown's theorem): ${gensTex}.`,
                 'Its relators are below.',
@@ -591,9 +623,17 @@ export function presentationSection(P) {
     if (R.graph) html += graphSection(R.graph, R.S || []);
     // Γ
     if (Pr.error) return html + para([`No presentation of $\\Gamma$ was found: ${String(Pr.error).replace(/\$/g, '')}.`]);
+    if (Pr.route === 'table') {
+        html += para([
+            `The coset graph has $${Pr.index}$ vertices. Give each positive edge a generator and set the $${Pr.index-1}$ edges in a spanning tree equal to $1$.`,
+            `Reading each relator of $\\Lambda$ from each vertex now gives a presentation of $\\Gamma$ with ${Pr.nGenerators.toLocaleString()} generators and ${Pr.nRelators.toLocaleString()} relations before simplification.`,
+            'The GAP file constructs this presentation and gives the input matrices as words in its generators.',
+        ]);
+        return html + '<button class="quiet" id="download-schreier">Download GAP file</button>';
+    }
     const names = Pr.gens.map((g) => g.name.replace(/^g(\d+)$/, 'g_{$1}').replace(/^h(\d+)$/, 'h_{$1}'));
     const extra = Pr.gens.filter((g) => g.given === null);
-    const ab = Pr.abelian, H1 = [ab.rank ? (ab.rank === 1 ? '\\mathbb{Z}' : `\\mathbb{Z}^{${ab.rank}}`) : null, ...ab.torsion.map((d) => `\\mathbb{Z}/${d}`)].filter(Boolean).join(' \\oplus ') || '0';
+    const ab = Pr.abelian, H1 = ab && ([ab.rank ? (ab.rank === 1 ? '\\mathbb{Z}' : `\\mathbb{Z}^{${ab.rank}}`) : null, ...ab.torsion.map((d) => `\\mathbb{Z}/${d}`)].filter(Boolean).join(' \\oplus ') || '0');
     const sub = [
         ...(nr && Pr.conjugated ? [`$${Pr.kernelIndex > 1 ? 'K' : '\\Gamma'}$ preserves a lattice $L \\subset k^2$; with $g$ a basis of $L$, $g^{-1}${Pr.kernelIndex > 1 ? 'K' : '\\Gamma'}g \\le \\Lambda$, and the table is for that conjugate.`] : []),
         ...(Pr.kernelIndex > 1 ? [
@@ -601,31 +641,30 @@ export function presentationSection(P) {
             "So the presentation of $\\Gamma$ adds coset representatives of $K$, with their squares, their commutators and their action on the generators of $K$, all written in $K$.",
         ] : []),
     ];
-    const from = Pr.tableFrom === 'congruence'
-        ? [
-            `Coset enumeration did not close in time, so the action of $\\Lambda$ on the ${Pr.index.toLocaleString()} cosets of $\\Gamma$ is read off from the congruence description: a coset $\\Gamma g$ is labelled by its class of determinants and by the coset of $H_0$ containing $g$ mod $N$.`,
-            'This was checked to be an action in which every relator of $\\Lambda$ closes and $\\Gamma$ fixes its coset.',
-            `Reidemeister–Schreier on it gives ${Pr.rs.generators} generators and ${Pr.rs.relators} relators.`,
-        ]
-        : [`Reidemeister–Schreier on the ${Pr.index.toLocaleString()} cosets of the coset table gives ${Pr.rs.generators} generators and ${Pr.rs.relators} relators.`];
-    const K = Pr.kernelIndex > 1 ? '$K$' : '$\\Gamma$';
-    html += `<p><b>${mix(R.graph && !R.graph.error ? 'On the given generators.' : 'A presentation of $\\Gamma$.')}</b> ${mix([
-        ...from, ...sub,
-        `Tietze moves remove the Schreier generators in favour of the given ones${extra.length ? `, except ${extra.length === 1 ? 'one, which is' : `${extra.length}, which are`} written out below` : ''}.`,
-        ...(Pr.hFrom === 'graph' ? ['The ones they could not remove alone are written in the given generators through the graph of groups: each is rewritten in its generators by the Bass–Serre normal form, and those have words in the given ones. Each such word is a relator that removes one.'] : []),
-        ...(Pr.hFrom === 'labels' ? [`The ones they could not remove alone are written in the given generators by the coset enumeration itself, run again with labels (the modified Todd–Coxeter algorithm). Each step records, as a word in the generators of ${K}, the element it uses, so every Schreier generator comes out as such a word. Each word is a relator that removes one generator.`] : []),
-        ...(Pr.pruned ? [`Knuth–Bendix completion of the relators as rewriting rules then showed that ${Pr.pruned.dropped} of the ${Pr.pruned.before} follow from the others, so they were dropped.`] : []),
-        'Every relator is multiplied out and checked to be the identity.',
-    ].join(' '))}</p>`;
+    if (Pr.tableFrom === 'congruence') {
+        sub.push('The enumeration stalled, so we used the congruence description to construct the coset action. We checked that every ambient relator acts trivially and that the input generators fix the base coset.');
+    }
+    if (Pr.hFrom === 'graph') sub.push('We found words for the remaining Schreier generators using the graph of groups.');
+    if (Pr.hFrom === 'labels') sub.push('We read words for the remaining Schreier generators from a labeled coset table.');
+    const from = Pr.route === 'program'
+        ? [`Some of the words in the input matrices are quite long. We introduce ${Pr.definitions.toLocaleString()} letters $h_i$, each standing for a product of two earlier letters or their inverses. The first ${Pr.definitions.toLocaleString()} relations define these products.`,
+           'We checked the label on each edge by multiplying matrices. Reading the relators of $\\Lambda$ around the coset graph gives the remaining relations, together with the two ways of writing each input generator.']
+        : [`Reidemeister–Schreier gives ${Pr.rs.generators} generators and ${Pr.rs.relators} relations from the ${Pr.index.toLocaleString()} coset${Pr.index===1?'':'s'}.`,
+           ...(Pr.route === 'schreier' ? ['Here we keep the Schreier generators.'] : [
+             extra.length ? `After simplifying, we still need ${extra.length} auxiliary generator${extra.length===1?'':'s'} in this presentation.` : 'We can write the presentation in terms of the original matrices.',
+             ...(Pr.pruned ? [`Of the ${Pr.pruned.before} relations left after simplifying, ${Pr.pruned.dropped} follow from the others by rewriting.`] : []),
+             'We checked each relation by multiplying the matrices.'])];
+    html += para([...sub,...from]);
     const rels = Pr.relators;
     html += presBlock('\\Gamma', names, rels);
-    if (extra.length) {
+    if (extra.length && Pr.route !== 'program') {
         const hs = Pr.gens.map((g, i) => (g.given === null ? `$${names[i]} = ${matTex(g.M)}$` : null)).filter(Boolean);
         html += para([`Here ${hs.slice(0, 12).join(', ')}${hs.length > 12 ? `, and ${hs.length - 12} more (Copy for GAP names them all)` : ''}.`]);
     }
     const dropped = Pr.gamma.map((w, i) => ({ w, i })).filter(({ w, i }) => !(w.length === 1 && w[0] > 0 && Pr.gens[w[0] - 1].given === i));
     if (dropped.length) html += para([`The given ${dropped.length === 1 ? 'generator that was not kept is' : 'generators that were not kept are'} ${dropped.map(({ w, i }) => `$g_{${i + 1}} = ${w.length ? relatorTexNamed(w, names) : '1'}$`).join(', ')}.`]);
-    html += `<p class="note">${mix(`The abelianization is $H_1(\\Gamma) = ${H1}$. The presentation has ${rels.length} relators on ${Pr.gens.length} generators, and it took ${Pr.ms} ms to find.`)} <button class="quiet" id="copy-pres-gap">Copy for GAP</button> · <button class="quiet" id="copy-pres-sage">Copy for Sage</button> · <button class="quiet" id="copy-pres-magma">Copy for Magma</button></p>`;
+    if (ab) html += para([`$H_1(\\Gamma;\\mathbb Z) = ${H1}$.`]);
+    html += `<p class="note">${mix(`The presentation has ${rels.length} relators on ${Pr.gens.length} generators, and it took ${Pr.ms} ms to find.`)} <button class="quiet" id="copy-pres-gap">Copy for GAP</button> · <button class="quiet" id="copy-pres-sage">Copy for Sage</button> · <button class="quiet" id="copy-pres-magma">Copy for Magma</button></p>`;
     return html;
 }
 
