@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const source = name => fs.readFileSync(path.join(root, name), 'utf8');
 
-test('model client forwards the selection and preserves the original default', async () => {
+test('model client forwards the selection and defaults to Lecture Ink III', async () => {
   const workers = [];
   class Worker {
     constructor(url) { this.url = url; workers.push(this); }
@@ -25,9 +25,14 @@ test('model client forwards the selection and preserves the original default', a
   workers[0].onmessage({data: {type: 'done', lines: []}});
   assert.deepEqual(await focused, []);
   assert.equal(workers[0].terminated, true);
-  const original = context.window.generateHandwriting('Test');
-  assert.equal(workers[1].message.model, 'original');
+  const lecture = context.window.generateHandwriting('Test');
+  assert.equal(workers[1].url, 'lecture-worker.js?v=1');
+  assert.equal(workers[1].message.text, 'Test');
   workers[1].onmessage({data: {type: 'done', lines: []}});
+  await lecture;
+  const original = context.window.generateHandwriting('Test', {model: 'original'});
+  assert.equal(workers[2].message.model, 'original');
+  workers[2].onmessage({data: {type: 'done', lines: []}});
   await original;
 });
 
@@ -55,6 +60,7 @@ test('worker loads only the selected allowlisted model and can switch models', a
 
 test('the page submits the selected model and locks it during generation', async () => {
   const ids = ['text-input','character-count','generate','bias','bias-value','model-select','repair-leading-e',
+    'legacy-controls','variation-controls','model-hint','model-note','variation','variation-value',
     'result','empty-state','status','preview-state','paper','download','thickness',
     'thickness-value','texture','ink-color','background-color'];
   const elements = Object.fromEntries(ids.map(id => [id, {

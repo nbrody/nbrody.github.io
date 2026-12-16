@@ -18,6 +18,24 @@
   const texture = document.getElementById('texture');
   const inkColor = document.getElementById('ink-color');
   const backgroundColor = document.getElementById('background-color');
+  const variation = document.getElementById('variation');
+  const variationValue = document.getElementById('variation-value');
+  let nextSeed = 305;
+
+  function updateModel() {
+    const lecture = modelSelect.value === 'lecture';
+    document.getElementById('legacy-controls').hidden = lecture;
+    document.getElementById('variation-controls').hidden = !lecture;
+    document.getElementById('model-hint').textContent = lecture
+      ? 'For equations, put a formula on its own line, like $x^2 + y^2 = 1$.'
+      : 'Letter shapes and legibility can vary.';
+    document.getElementById('model-note').textContent = lecture
+      ? 'Your text stays in this browser. The first run loads a 1.4 MB model.'
+      : 'Your text stays in this browser. The first run loads about 16 MB.';
+  }
+  modelSelect.addEventListener('change', updateModel);
+  variation.addEventListener('input', () => { variationValue.value = variation.value + '%'; });
+  updateModel();
   let resultUrl = null;
   let lastLines = null;
 
@@ -91,7 +109,7 @@
   button.addEventListener('click', async () => {
     const text = input.value.trim();
     if (!text) { setStatus('Please enter some text first.', true); input.focus(); return; }
-    if (/[^\x20-\x7e\n\r]/.test(text)) { setStatus('Please use basic English letters, numbers, and punctuation for now.', true); input.focus(); return; }
+    if (modelSelect.value !== 'lecture' && /[^\x20-\x7e\n\r]/.test(text)) { setStatus('Please use basic English letters, numbers, and punctuation for now.', true); input.focus(); return; }
     if (typeof window.generateHandwriting !== 'function') {
       setStatus('The model is not available right now. Please try again later.', true);
       state.textContent = 'MODEL UNAVAILABLE';
@@ -109,7 +127,9 @@
       const lines = await window.generateHandwriting(text, {
         bias: Number(bias.value),
         model: modelSelect.value,
-        repairLeadingE: repairLeadingE.checked,
+        seed: nextSeed,
+        variation: Number(variation.value),
+        repairLeadingE: modelSelect.value !== 'lecture' && repairLeadingE.checked,
         onRepair: result => { repairResult = result; },
         onProgress: ({completed, total}) => {
           if (Number.isFinite(completed) && Number.isFinite(total)) {
@@ -120,7 +140,8 @@
       render(lines);
       lastLines = lines;
       state.textContent = 'DONE';
-      setStatus(repairResult ? (repairResult.applied
+      if (modelSelect.value === 'lecture') nextSeed += 97;
+      setStatus(modelSelect.value === 'lecture' ? 'Select Generate again for a new variation.' : repairResult ? (repairResult.applied
         ? 'Leading E repaired. Check the remaining characters.'
         : 'Leading E repair was not applied. Check the output for errors.')
         : 'Check for missing or changed characters.');

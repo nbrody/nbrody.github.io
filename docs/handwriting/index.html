@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=5">
-  <script src="model-client.js?v=5" defer></script>
-  <script src="app.js?v=5" defer></script>
+  <script src="model-client.js?v=6" defer></script>
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
   <div class="page-shell">
@@ -30,28 +30,35 @@
             <div class="model-choice">
               <label for="model-select">Handwriting model</label>
               <select id="model-select" aria-describedby="model-hint">
+                <option value="lecture" selected>Lecture Ink III (V3)</option>
                 <option value="original">Original</option>
                 <option value="general">Retrained</option>
                 <option value="focused">Retrained — E/q focus</option>
                 <option value="natural">Natural clips — experimental</option>
               </select>
-              <p id="model-hint">Compare versions; letter shapes and legibility can vary.</p>
+              <p id="model-hint">For equations, put a formula on its own line, like $x^2 + y^2 = 1$.</p>
             </div>
-            <div class="leading-e-choice">
-              <label><input id="repair-leading-e" type="checkbox" aria-describedby="repair-leading-e-hint"> Repair leading E (experimental)</label>
-              <p id="repair-leading-e-hint">Reuses one handwritten E at the start of a single line, when E is alone or begins a lowercase word and no later E appears. Other inputs use normal generation.</p>
+            <div id="variation-controls">
+              <div class="control-heading"><label for="variation">Variation</label><output id="variation-value" for="variation">68%</output></div>
+              <input id="variation" type="range" min="0" max="100" step="1" value="68">
             </div>
-            <div class="control-heading"><label for="bias">Neatness</label><output id="bias-value" for="bias">1.5</output></div>
-            <input id="bias" type="range" min="0" max="3" step="0.1" value="1.5">
+            <div id="legacy-controls" hidden>
+              <div class="leading-e-choice">
+                <label><input id="repair-leading-e" type="checkbox" aria-describedby="repair-leading-e-hint"> Repair leading E (experimental)</label>
+                <p id="repair-leading-e-hint">Reuses one handwritten E at the start of a single line, when E is alone or begins a lowercase word and no later E appears. Other inputs use normal generation.</p>
+              </div>
+              <div class="control-heading"><label for="bias">Neatness</label><output id="bias-value" for="bias">1.5</output></div>
+              <input id="bias" type="range" min="0" max="3" step="0.1" value="1.5">
+            </div>
             <button id="generate" type="button"><span>Generate</span><span class="button-arrow" aria-hidden="true">↗</span></button>
-            <p class="privacy-note">Experimental: check the output for errors. First run downloads about 16 MB.</p>
+            <p class="privacy-note" id="model-note">Your text stays in this browser. The first run loads a 1.4 MB model.</p>
             <fieldset class="appearance-controls">
               <legend>Appearance</legend>
-              <div class="control-heading"><label for="thickness">Line thickness</label><output id="thickness-value" for="thickness">1.8</output></div>
-              <input id="thickness" type="range" min="0.5" max="5" step="0.1" value="1.8">
+              <div class="control-heading"><label for="thickness">Line thickness</label><output id="thickness-value" for="thickness">2.3</output></div>
+              <input id="thickness" type="range" min="0.5" max="5" step="0.1" value="2.3">
               <div class="appearance-grid">
                 <div class="appearance-field texture-field"><label for="texture">Texture</label><select id="texture"><option value="smooth">Smooth</option><option value="pencil">Pencil</option><option value="dry">Dry ink</option></select></div>
-                <div class="appearance-field"><label for="ink-color">Ink</label><input id="ink-color" type="color" value="#344b3e"></div>
+                <div class="appearance-field"><label for="ink-color">Ink</label><input id="ink-color" type="color" value="#203e78"></div>
                 <div class="appearance-field"><label for="background-color">Background</label><input id="background-color" type="color" value="#fffefa"></div>
               </div>
             </fieldset>
