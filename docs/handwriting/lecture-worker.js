@@ -5,6 +5,33 @@ function generate(model, text, seed = 305, variation = 68) {
   const G = model.glyphs,
     B = model.spacing;
   function synthesis(c, left, right, rand, v) {
+    const extra = model.extra;
+    const index = extra ? extra.chars.indexOf(c) : -1;
+    if (index >= 0) {
+      const features = Array(extra.chars.length).fill(0);
+      features[index] = 3;
+      for (let j = 0; j < 8; j++) {
+        const z = (rand() + rand() + rand() + rand() - 2) * 1.73;
+        features.push(Math.max(-1.8, Math.min(1.8, z)) * v * 0.88);
+      }
+      let q = features;
+      for (const [j, [weights, bias]] of extra.layers.entries()) {
+        q = weights.map((w, i) => {
+          let t = bias[i];
+          for (let r = 0; r < w.length; r++) t += w[r] * q[r];
+          return j < 2 ? Math.tanh(t) : t;
+        });
+      }
+      const n = extra.strokes[index];
+      const a = extra.base[index].slice(0, n * 80).map((x,i) => x + q[i] / 12);
+      const ys = a.filter((_,i) => i % 2);
+      const top = Math.min(...ys);
+      const scale = 1000 * extra.heights[c] / Math.max(.35, Math.max(...ys) - top);
+      return Array.from({length: n}, (_,h) => Array.from({length:40}, (_,i) => {
+        const p = 80*h+2*i;
+        return [a[p]*scale, (a[p+1]-top)*scale];
+      }));
+    }
     const P = model.pen,
       id = (t) => (/^[a-z]$/.test(t || '') ? t.charCodeAt(0) - 97 : 26),
       k = id(c);
@@ -138,7 +165,7 @@ function generate(model, text, seed = 305, variation = 68) {
     if (path.length) points[points.length - 1].lift = true;
   }
   function glyph(c, pos, word) {
-    let forms = G[c],
+    let forms = model.extra?.chars.includes(c) ? [[null, null]] : G[c],
       unknown = !forms;
     if (unknown) {
       missing.add(c);
@@ -213,6 +240,8 @@ function generate(model, text, seed = 305, variation = 68) {
     if (/[a-z]/.test(a) && /[a-z]/.test(b)) g = B[0] + B[a.charCodeAt() - 96] + B[b.charCodeAt() - 70];
     if ('.,;:!?'.includes(b)) g = 0.16;
     if ('=+-'.includes(a) || '=+-'.includes(b)) g = 0.33;
+    if (model.extra && ((a === '/' && /[0-9]/.test(b)) || (b === '/' && /[0-9]/.test(a)))) g = 0.33;
+    if (model.extra && (a === '1' || b === '1') && /[0-9]/.test(a) && /[0-9]/.test(b)) g = 0.28;
     return s * (Math.max(-0.09, Math.min(0.33, g)) + extra + v * (rand() - 0.5) * 0.09);
   }
   function newline() {
@@ -404,7 +433,7 @@ function generate(model, text, seed = 305, variation = 68) {
 
 self.onmessage = async ({ data }) => {
   try {
-    const response = await fetch('models/lecture-v3.json?v=2');
+    const response = await fetch('models/lecture-v3.json?v=3');
     if (!response.ok) throw new Error('Could not load Lecture Ink III. Please try again.');
     const lines = generate(await response.json(), data.text, data.seed, data.variation);
     self.postMessage({ type: 'done', lines });
