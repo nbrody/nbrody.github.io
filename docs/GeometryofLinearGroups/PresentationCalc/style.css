@@ -70,16 +70,17 @@ input.cell, input.dname, input.dsrc { font: inherit; padding: 4px 8px; border: 1
 .mq-editable-field .mq-selection, .mq-editable-field .mq-selection .mq-non-leaf, .mq-math-mode .mq-selection .mq-scaled { background: var(--accent-soft) !important; color: var(--ink) !important; }
 .add-mat { font-size: 1.15rem; margin: 6px 0 0 2.6em; padding: 0 8px; }
 
-/* the top of the page as a presentation: ⟨ generators | relations ⟩. Long entries (a big number field)
-   make it wider than the page: then it scrolls sideways, and the relations keep at least 18rem. */
+/* Long matrix entries scroll within the input. */
 .pres-top { display: flex; align-items: stretch; gap: 8px; margin-bottom: 22px; overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; }
 .angle { flex: 0 0 20px; display: flex; color: var(--muted); }
 .angle svg { width: 100%; height: 100%; min-height: 90px; overflow: visible; }
 .angle polyline { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .pres-inner { flex: 1 0 auto; min-width: 0; display: flex; align-items: stretch; gap: 16px; }
 .pres-gens { flex: 0 0 auto; padding: 8px 0; }
-.pres-bar { flex: 0 0 1.6px; background: var(--muted); border-radius: 1px; }
-#pres-rels { flex: 1 0 18rem; width: 18rem; min-width: 18rem; overflow-y: auto; padding: 8px 4px 8px 0; align-self: flex-start; }
+#pres-rels { max-height: 20rem; overflow: auto; border-top: 1px solid var(--line); margin-top: 14px; padding: 12px 0; }
+#pres-rels .rels-head { background: var(--card); }
+#group-result:not([hidden]) ~ .v-head { font: .92rem/1.5 var(--sans); margin-top: 8px; }
+#index-bound { margin-top: 8px; color: var(--muted); }
 .rels-head { font-family: var(--sans); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--faint); margin-bottom: 8px; position: sticky; top: 0; background: var(--bg); padding-bottom: 2px; }
 .rels-head .katex, .step-body h3 .katex, .card h2 .katex { text-transform: none; }
 .rels-head .partial { text-transform: none; letter-spacing: 0; color: var(--warn); }
@@ -89,11 +90,6 @@ input.cell, input.dname, input.dsrc { font: inherit; padding: 4px 8px; border: 1
 .rels-list li:last-child::after { content: ''; }
 .rels-empty { color: var(--faint); font-style: italic; font-size: 0.95rem; }
 .rels-free { color: var(--muted); font-size: 0.95rem; }
-@media (max-width: 640px) {
-    .pres-inner { flex-direction: column; gap: 10px; }
-    .pres-bar { flex-basis: 1.6px; }
-    #pres-rels { flex: none; width: auto; min-width: 0; align-self: stretch; }
-}
 .btn { font-family: var(--sans); font-size: 0.88rem; color: var(--accent); background: var(--accent-soft); border: 1px solid transparent; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
 .btn[hidden] { display: none; }
 .btn:hover { border-color: var(--accent); }
@@ -376,7 +372,7 @@ ol.pres-rels li::marker { color: var(--faint); font-size: 0.8rem; }
 .group-summary { margin: 12px 0 4px; line-height: 1.55; min-width: 0; }
 .compact-result .group-summary { margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .group-heading, .group-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
-.group-title { color: var(--ink); font-size: 1.12rem; max-width: 100%; overflow-x: auto; padding: 3px 0; }
+.group-title { color: var(--ink); font-size: 1.3rem; max-width: 100%; overflow-x: auto; padding: 3px 0; }
 .group-index { font: 500 .87rem/1.7 var(--sans); color: var(--accent); }
 .group-summary p { margin: 6px 0; overflow-wrap: anywhere; }
 .group-summary .katex { font-size: 1.08em; }
@@ -398,3 +394,9 @@ ol.pres-rels li::marker { color: var(--faint); font-size: 0.8rem; }
 @media (max-width: 520px) {
     #card-zariski { overflow-x: auto; }
 }
+
+.group-data { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(13rem,100%),1fr)); gap: 10px 22px; margin: 14px 0; }
+.group-data > div { min-width: 0; }
+.group-data dt, .group-label { color: var(--muted); font: 500 .79rem/1.6 var(--sans); }
+.group-data dd { margin: 0; padding-block: 3px; overflow-x: auto; }
+.group-label { margin-top: 10px; }

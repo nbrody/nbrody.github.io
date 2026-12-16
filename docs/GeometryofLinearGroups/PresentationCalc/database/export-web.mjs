@@ -14,6 +14,9 @@
 // Rerun after a batch run, then commit database/web/.
 import fs from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { complete, preferred } from './archive.js';
+import { verifiedPresentation } from './indices.js';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { exhaustiveBound } from './exhaustive.js';
@@ -63,22 +66,49 @@ function chosen(recs, { keepSetOnlyIfAlways = false } = {}) {
     });
 }
 
-function slimPresentations(recs) {
-    const byKey = new Map();
-    for (const p of recs) byKey.set(p.key, p);             // db.js: the last line wins
-    return [...byKey.values()].map(({ key, kind, cong, pres }) => {
-        if (!pres || pres.error || pres.nGenerators != null && !pres.gens) return { key, ...(kind ? { kind } : {}), cong, pres };
+// Group downloads by a hash of the key. Adding a record changes only one
+// bucket. The browser fetches that bucket only when a download is requested.
+function slimPresentations(recs, results, prefix) {
+    const rows = new Map(results.map(r => [r.key, r]));
+    const byKey = new Map(), buckets = new Map();
+    for (const p of recs) byKey.set(p.key, preferred(byKey.get(p.key), p));
+    const previews = [...byKey.values()].map(p => {
+        const { key, kind, cong, pres, alternate } = p;
+        const row = rows.get(key);
+        const meta = { key, ...(kind ? { kind } : {}), cong };
+        if (!pres || pres.error) {
+            // Older batch limits sometimes reported a congruence bound as equality.
+            if (pres?.index && !row?.sarith?.index && pres.error?.includes('above the limit'))
+                return { ...meta, pres: { error: 'The index bound exceeded the presentation limit.' } };
+            return { ...meta, pres };
+        }
+        const full = complete(p) ? p : alternate;
+        if (row && verifiedPresentation(row, p) && complete(full)) {
+            const id = crypto.createHash('sha256').update(key).digest()[0] % (prefix === 'q' ? 64 : 8);
+            const file = prefix + '-' + String(id).padStart(2, '0') + '.json.gz';
+            if (!buckets.has(file)) buckets.set(file, []);
+            const { pres: presentation, lambda } = full;
+            buckets.get(file).push({
+                key, field: row.field || 'Q', g: row.g, descended: row.descended, S: p.S,
+                kind, ring: p.ring, lambda, pres: presentation,
+            });
+            meta.file = file;
+            if (full === alternate) meta.alternate = true;
+        }
+        if (pres.nGenerators != null && !pres.gens) {
+            const { index, nGenerators, nRelators, route, abelian, tableFrom, kernelIndex } = pres;
+            return { ...meta, pres: { index, nGenerators, nRelators, route, abelian, tableFrom, kernelIndex } };
+        }
         const {
             gens, relators = [], nRelators, abelian, index, tableFrom, kernelIndex,
             onGiven, route, hFrom, pruned, ms,
         } = pres;
         return {
-            key,
-            ...(kind ? { kind } : {}),
-            cong,
+            ...meta,
             pres: {
-                gens,
-                relators: relators.slice(0, RELATORS_SHOWN),
+                gens: gens.slice(0, 100).map(g => g.given == null ? g : { name: g.name, given: g.given }),
+                ...(gens.length > 100 ? { nGenerators: gens.length } : {}),
+                relators: gens.length > 100 ? [] : relators.slice(0, RELATORS_SHOWN),
                 nRelators: nRelators ?? relators.length,
                 abelian,
                 index,
@@ -92,6 +122,16 @@ function slimPresentations(recs) {
             },
         };
     });
+    const dir = path.join(out, 'full');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [file, records] of buckets) {
+        const json = JSON.stringify(records);
+        hash.update(file).update(json);
+        const tmp = path.join(dir, file + '.tmp');
+        fs.writeFileSync(tmp, gzipSync(json, { level: 6 }));
+        fs.renameSync(tmp, path.join(dir, file));
+    }
+    return previews;
 }
 
 const hash = crypto.createHash('sha256');
@@ -111,8 +151,8 @@ const rawQ = readLines('results.jsonl');
 const qRecs = chosen(rawQ, { keepSetOnlyIfAlways: true });
 const nfRecs = chosen(readLines('results-nf.jsonl'));
 const randRecs = chosen(readLines('results-random.jsonl'));
-const presQ = slimPresentations(readLines('presentations.jsonl'));
-const presNF = slimPresentations(readLines('presentations-nf.jsonl'));
+const presQ = slimPresentations(readLines('presentations.jsonl'), qRecs, 'q');
+const presNF = slimPresentations(readLines('presentations-nf.jsonl'), nfRecs, 'nf');
 
 const samplesPath = path.join(here, 'samples.json');
 const sampleKeySet = fs.existsSync(samplesPath)
@@ -151,6 +191,8 @@ const manifest = {
     counts: {
         Q: qRecs.length,
         presentationsQ: presQ.length,
+        downloadsQ: presQ.filter(p => p.file).length,
+        downloadsNF: presNF.filter(p => p.file).length,
         random: randRecs.length,
         nf: nfCounts,
         presentationsNF: nfPresCounts,

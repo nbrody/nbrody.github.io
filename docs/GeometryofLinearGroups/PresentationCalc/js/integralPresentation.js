@@ -2,6 +2,7 @@
 // group on a = U(2), b = L(2). Only constant-size Schreier tables here.
 import { ONE, det, mul, inv, prim, key, babs } from './mat2.js';
 import { normalBlocks, S } from './stallings.js';
+import { smithInvariants } from './presentation.js';
 import { powerFold, Circuit } from './powerFold.js';
 
 const T = [1n, 1n, 0n, 1n],
@@ -147,6 +148,7 @@ export function integralPresentation(input) {
         relators: relators.map(rename),
         count: relators.length,
     };
+    presentation.abelian = circuitAbelianization(presentation);
     // Membership also returns a normal form, a free word times a lift.
     function normalForm(m) {
         const g = prim(m.map(BigInt)),
@@ -161,4 +163,24 @@ export function integralPresentation(input) {
         }
     }
     return { presentation, normalForm };
+}
+
+// Evaluate the word circuit in Z^k. Even a binary power only needs one
+// scalar multiplication. No word is expanded to compute H_1.
+function circuitAbelianization({ inputNodes, inputCount: k, relators }) {
+    if (!relators.length) return { rank: k, torsion: [] };
+    const rows = [Array(k).fill(0n)];
+    const read = i => i < 0 ? rows[-i].map(x => -x) : rows[i];
+    for (const node of inputNodes.slice(1)) {
+        if (node.letter) {
+            const e = Array(k).fill(0n);
+            e[node.letter - 1] = 1n;
+            rows.push(e);
+        } else if (node.args) {
+            const sum = Array(k).fill(0n);
+            for (const i of node.args) read(i).forEach((v, j) => sum[j] += v);
+            rows.push(sum);
+        } else rows.push(read(node.base).map(x => x * BigInt(node.exp)));
+    }
+    return smithInvariants(k, relators.map(read));
 }

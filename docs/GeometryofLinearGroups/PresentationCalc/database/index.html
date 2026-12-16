@@ -45,7 +45,14 @@
             <label class="f"><span id="bound-label">σ₁ ≤</span> <select id="bound-select"></select></label>
             <label class="f">reason <select id="why-select"><option value="">any</option></select></label>
             <label class="f">primes in S <input type="text" id="prime-input" class="f-short" placeholder="e.g. 2,3 or ∅" autocomplete="off" spellcheck="false"></label>
-            <label class="f">index <input type="text" id="index-input" class="f-short" placeholder="e.g. <=24" autocomplete="off" spellcheck="false"></label>
+            <label class="f">index
+                <select id="index-kind" aria-label="Which index">
+                    <option value="group">Γ · proved</option>
+                    <option value="intersection">K · proved</option>
+                    <option value="closure">Δ · exact closure</option>
+                    <option value="bound">congruence lower bound</option>
+                </select>
+                <input type="text" id="index-input" class="f-short" placeholder="e.g. <=24" autocomplete="off" spellcheck="false"></label>
             <label class="f">congruence <select id="cong-select">
                 <option value="">any</option>
                 <option value="full">full PSL₂(ℤ[1/S])</option>

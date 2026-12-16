@@ -1,3 +1,4 @@
+import { rationalCspIndex } from './indexEvidence.js';
 import { arithmeticSummary, drawSummary } from './groupSummary.js';
 import { showCompact } from './compactView.js';
 import { parseRationalMatrix } from './mat2.js';
@@ -52,7 +53,7 @@ import { referenceMs } from './calibrate.js';
 import { randomGroup } from './randomGroup.js';
 import { elementarySection, elementaryTop } from './elementaryView.js';
 
-const VERSION = '2026-12-15d';          // busts the workers' module caches
+const VERSION = '2026-12-15e';          // busts the workers' module caches
 const ARCH_TIMEOUT = 120;               // seconds for one place at ∞
 const ZARISKI_TIMEOUT = 120;
 const MAX_PRIMES = 12;
@@ -203,6 +204,12 @@ function setStep(name, status, head, detail = '') {
     if (name === 'sarith' && status === 'yes' && /arithmetic/i.test(head) && !(run.sarith && run.sarith.lattice)) startPresentation(run);
 }
 
+function cspIndex(R) {
+    return rationalCspIndex(R.model?.degree, R.zariski?.arith?.ring?.S,
+        R.sarith?.status === 'yes' && !R.sarith.thin && !(R.sarith.exact?.kernelIndex > 1),
+        R.congruence?.result);
+}
+
 /**
  * The presentation of an S-arithmetic Γ over ℚ (presentationWorker.js): Λ on its standard
  * generators, Γ as a congruence subgroup, and Γ by Reidemeister–Schreier on its coset table.
@@ -262,6 +269,7 @@ function startPresentation(R) {
     }
     worker.postMessage({
         id: R.seq, rows: R.model.mats.map((r) => r.map((e) => e.src)), S,
+        expectedIndex: R.sarith?.exact?.kernelIndex > 1 ? null : R.sarith?.exact?.index ?? cspIndex(R),
         levels: cong && cong.levels ? cong.levels : null, C: cong && cong.levels ? null : A.congruence, maxIndex: 20000, seconds: timeLimit(R, 20),
     });
 }
@@ -1913,7 +1921,7 @@ function sarithIndexJob(R, cb) {
         if (R !== run || R.arithEpoch !== ep || R.cancelled) return;
         cb(res);
     };
-    const timer = setTimeout(() => done({ index: null, limit: 'time' }), (secs + 15) * 1000);
+    const timer = setTimeout(() => done({ index: null, limit: 'time' }), ((isQ && R.congruence?.result ? 3 : 1) * secs + 15) * 1000);
     worker.onmessage = (ev) => done(ev.data.result);
     worker.onerror = (e) => { e.preventDefault?.(); done({ index: null, error: e.message || 'the worker failed to load' }); };
     worker.postMessage({
@@ -1923,6 +1931,7 @@ function sarithIndexJob(R, cb) {
         S: A.ring.S.map((x) => x.p),
         polySrc: m.polySrc,
         seconds: secs,
+        congruence: isQ ? R.congruence?.result : null,
         express: true,
     });
 }
@@ -2837,8 +2846,9 @@ function verdict() {
     if (z.status === 'info') {
         const C = R.zariski.closure;
         const E = R.elementary && R.elementary.status === 'done' ? R.elementary.result : null;
-        const iso = E && !E.finite && E.structure && E.structure !== '1' ? ` $\\Gamma \\cong ${E.structure}$${E.finitelyPresented === false ? ', not finitely presented' : ''}.` : '';
-        return { cls: 'yes', head: '$\\Gamma$ is algebraic.', sub: `Its Zariski closure is $${C.tex}$.${iso} ${summaryTex(C.summary)}` };
+        const head = E?.structure ? '$\\Gamma \\cong ' + E.structure + '$' : 'Proper Zariski closure';
+        const fp = E?.finitelyPresented === false ? ' This group is not finitely presented.' : '';
+        return { cls: 'yes', head, sub: 'Its Zariski closure is $' + C.tex + '$.' + fp + ' ' + summaryTex(C.summary) };
     }
     const A = R.zariski && R.zariski.ok ? R.zariski.arith : null;
     const Ltex = A ? A.head.replace(/^.*\\le /, '') : '';
@@ -2851,7 +2861,8 @@ function verdict() {
     if (order.length) {
         const [best, ...rest] = order;
         const where = `At $${placeTexLabel(best)}$: ${best.headline}.${rest.length ? ` Also discrete at ${placeList(rest)}.` : ''}`;
-        const head = arithmetic ? '$\\Gamma$ is geometric and arithmetic.' : '$\\Gamma$ is geometric.';
+        const head = best.decision?.kind === 'free' && best.decision.freeRank != null ? '$\\Gamma \\cong F_{' + best.decision.freeRank + '}$' :
+            arithmetic ? '$\\Gamma$ is geometric and arithmetic.' : '$\\Gamma$ is geometric.';
         const sub = s.status === 'yes' ? `${where} ${s.detail}`
             : s.status === 'running' ? `${where} Deciding whether it is arithmetic…`
                 : s.status === 'open' ? `${where} Whether $\\Gamma$ is arithmetic is undecided. ${s.detail}`
@@ -2973,14 +2984,7 @@ function presentationData() {
 function renderPresentation() {
     const el = $('pres-rels');
     if (!el) return;
-    if (run?.compact) {
-        const p = run.compact;
-        el.innerHTML = '<div class="rels-head"></div><p class="compact-first"></p>';
-        el.firstChild.textContent = p.source + ' · ' + p.count + ' ' + p.noun;
-        el.lastChild.textContent = p.first ? p.first + ' = 1' : 'Free on the given generators.';
-        syncRelsHeight();
-        return;
-    }
+    if (run?.compact) return; // The compact card has its own relation browser.
     const d = presentationData();
     if (!d) {
         const busy = run && STEPS.some((s) => run.steps[s].status === 'running');
@@ -2988,7 +2992,6 @@ function renderPresentation() {
         const presBusy = P && P.status === 'running';
         const presErr = P && (P.error || (P.result && P.result.pres && P.result.pres.error));
         el.innerHTML = `<p class="rels-empty">${!run ? 'Relations appear here after Compute.' : busy || presBusy ? 'Computing…' : presErr ? `No presentation found: ${esc(String(presErr))}.` : 'No presentation found.'}</p>`;
-        syncRelsHeight();
         return;
     }
     const n = d.count ?? d.rels.length;
@@ -3003,15 +3006,9 @@ function renderPresentation() {
     typeset(el);
     const tg = $('rels-toggle');
     if (tg) tg.addEventListener('click', () => { if (run) { run.presView = tg.dataset.to; renderPresentation(); } });
-    syncRelsHeight();
 }
 
-/** The relations scroll within the height of the generators. */
-function syncRelsHeight() {
-    const g = $('pres-gens'), el = $('pres-rels');
-    if (g && el) el.style.maxHeight = `${Math.max(g.offsetHeight, 160)}px`;
-}
-if (window.ResizeObserver && $('pres-gens')) new ResizeObserver(syncRelsHeight).observe($('pres-gens'));
+
 
 /**
  * The summary box says "arithmetic" for S-arithmetic too (the step cards keep "S-arithmetic"),
@@ -3057,10 +3054,25 @@ function renderVerdict() {
     $('v-head').innerHTML = mix(plainArith(v.head));
     const busy = run && STEPS.some((s) => run.steps[s].status === 'running');
     const S = run.sarith;
-    const exact = S?.exact || S?.lattice?.exact;
+    const pres = run.presentation?.result?.pres;
+    const fromClosure = cspIndex(run);
+    const exact = [S?.exact, S?.lattice?.exact].find(x => x?.index) ||
+        (run.model?.degree === 1 && pres?.tableFrom === 'coset enumeration' && !pres.error &&
+         !pres.conjugatedAt?.length ? pres : null) ||
+        (fromClosure ? { index: fromClosure, S: run.zariski.arith.ring.S.map(x => x.p), csp: true } : null);
     const summary = S?.status === 'yes' && !S.thin && exact
-        ? arithmeticSummary(exact, run.model.polyTex, run.presentation?.result?.pres?.abelian, fieldLabel(run, exact)) : null;
-    drawSummary($('group-result'),summary);
+        ? arithmeticSummary({ ...exact, presentedExtension: pres?.kernelIndex > 1 && !pres.error }, run.model.polyTex, pres?.abelian, fieldLabel(run, exact)) : null;
+    if (summary && exact.csp) {
+        summary.proof = 'The arithmeticity calculation proves finite index. By the congruence subgroup property over this localization of ℤ, Γ equals its joint congruence closure.';
+    }
+    drawSummary($('group-result'), summary);
+    const J = run.congruence?.result;
+    const bound = $('index-bound');
+    bound.hidden = !!exact || !J?.index || !['exact', 'lower'].includes(J.status);
+    if (!bound.hidden) bound.innerHTML = mix(
+        'Congruence closure $[\\Lambda : \\Delta]' + (J.status === 'exact' ? '=' : '\\ge ') +
+        J.index + '$. This gives $[\\Lambda : \\Gamma]\\ge ' + J.index + '$.'
+    );
     $('v-sub').hidden = !!summary && !v.place && !busy;
     $('v-sub').innerHTML = (v.sub ? mix(plainArith(v.sub)) : '') + (v.retry && !busy ? retryHtml(run) : '');
     typeset(card);
@@ -3115,12 +3127,13 @@ function arithLine(R) {
             if (S.stab && S.stab.status === 'no') parts.push('The stabilizer of $o$ was not shown to be a lattice.');
         }
     }
-    // the congruence closure: equal to [Λ : Γ] exactly when Γ is S-arithmetic
+    // Compare the independent index with the finite-image bound.
     const J = R.congruence && R.congruence.result;
     const idx = S.exact && S.exact.index && S.exact.kernelIndex === 1 ? S.exact.index : o && o.verdict === 'sarith' && o.kernelIndex === 1 ? o.index : null;
     if (idx && J && (J.status === 'exact' || J.status === 'lower')) {
-        if (J.index === idx) parts.push('This index equals that of the congruence closure, as it must.');
-        else if (J.status === 'exact' || J.index > idx) parts.push(`The congruence closure gives index $${J.index}$ instead, so one of the two is wrong.`);
+        if (J.index === idx) parts.push('The congruence bound equals the independently computed index.');
+        else if (J.index > idx) parts.push('The congruence bound exceeds the computed index. Check the two calculations.');
+        else parts.push('The congruence bound is smaller than the computed index.');
     }
     return { status: st.status, head, detail: parts.filter(Boolean).join(' ') };
 }

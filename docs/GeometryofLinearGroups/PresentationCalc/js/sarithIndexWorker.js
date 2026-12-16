@@ -32,7 +32,7 @@ self.onmessage = async (ev) => {
                 }
             }
         } else {
-            result = exactIndexCheck(rows, S, { seconds, express });
+            result = exactIndexCheck(rows, S, { seconds, express, maxCosets, congruence: ev.data.congruence, innerSeconds: 2 * seconds });
         }
     } catch (e) {
         result = { index: null, error: e && e.message ? e.message : String(e) };

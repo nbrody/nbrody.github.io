@@ -14,7 +14,9 @@ function coordinates(s, M, sub = G) {
 const summary = () => ({ title: '', notes: [], rules: [], proof: '', facts: [] });
 function indexed(s, sub, ambient, index) {
     s.title = sub + (Number(index) === 1 ? ' = ' : ' \\le ') + ambient;
-    if (Number(index) !== 1) s.index = String(index);
+    s.ambient = ambient;
+    s.subgroup = sub;
+    s.index = String(index);
 }
 
 // The SL2 orbit sizes are the counts of primitive vectors, lines and
@@ -57,14 +59,29 @@ export function modularName(rows, index) {
 export function compactSummary(P, rows) {
     const s = summary();
     if (P.kind === 'integral') {
-        if (P.index == null) return null;
+        const folded = 'Match the determinant sign and reduction modulo $2$ with a lift $t$ in the group. ' +
+            'If there is no match, $g$ lies outside the group. Otherwise read $gt^{-1}$ in the folded graph of the kernel. ' +
+            'Membership means that the path closes at the base vertex.';
+        if (P.abelian) s.h1 = abelian(P.abelian);
+        if (P.index == null) {
+            indexed(s, G, group(Z), 'infinite');
+            s.membership = folded;
+            s.indexIn = group(Z);
+            s.title = P.free || P.order === 1 ? G + '\\cong F_{' + (P.free ? P.generators : P.rank) + '}' :
+                P.rank === 0 ? G + '\\cong ' + P.quotient.replaceAll('×', '\\times ').replaceAll('₂','_2').replaceAll('₃','_3').replaceAll('₆','_6') :
+                '1\\to F_{' + P.rank + '}\\to ' + G + '\\to Q\\to 1';
+            if (P.free) s.notes.push('The given generators form a free basis.');
+            else if (P.rank && P.order !== 1) s.notes.push('The quotient Q is ' + P.quotient + '.');
+            return s;
+        }
         const named = modularName(rows, P.index);
         indexed(s, G, group(Z), P.index);
         if (named) {
             s.title = G + ' = ' + named.name;
             if (s.index) s.indexIn = group(Z);
+            if (!named.test && P.index === 2) s.rules.push('Take the elements of positive determinant.');
             if (named.test)
-                s.notes.push(
+                s.rules.push(
                     'These are the matrices $g=\\left(\\begin{smallmatrix}a&b\\\\c&d\\end{smallmatrix}\\right)$ in $' +
                         group(Z, true) +
                         '$ with $' +
@@ -82,6 +99,7 @@ export function compactSummary(P, rows) {
                 named.name +
                 '$.';
         }
+        if (!named) s.membership = folded;
         if (!named && P.order !== 1 && !P.free)
             s.notes.push(
                 'The determinant sign and reduction modulo $2$ give a quotient of order $' +
@@ -102,15 +120,16 @@ export function compactSummary(P, rows) {
     indexed(s, sub, ambient, P.index);
     if (!P.quotient.length) {
         s.title = sub + ' = ' + group(ring, true);
+        s.rules.push('The determinant is a square in $' + ring + '$.');
         s.indexIn = ambient;
     } else if (BigInt(P.index) > 1n) {
         const reps = P.quotient.map(String);
         if (reps.length === 1)
-            s.notes.push(
+            s.rules.push(
                 'Take exactly the matrices whose determinant is a square or $' + reps[0] + '$ times a square in $' + ring + '$.',
             );
         else
-            s.notes.push(
+            s.rules.push(
                 'The allowed determinant classes are $\\langle ' +
                     reps.join(', ') +
                     '\\rangle$ in $R^\\times/(R^\\times)^2$, where $R=' +
@@ -255,7 +274,7 @@ function arithmeticData(E, poly, A) {
     const lhs = coordinates(s, E.frame, sub);
     const ambient = E.groupTex || standard(s, E, poly);
     indexed(s, lhs, ambient, E.index);
-    if (A?.torsion && k === 1) s.facts.push(abelian(A));
+    if (A?.torsion && (k === 1 || E.presentedExtension)) s.h1 = abelian(A);
     if (E.quaternion) {
         s.notes.push(E.orderText);
         if (E.level && String(E.level.N) !== '1')
@@ -268,6 +287,7 @@ function arithmeticData(E, poly, A) {
     const { rules, sizes } = E.description;
     if (!E.numberRing && !E.ring && !E.localized && !E.groupTex && rationalSpecial(E)) {
         s.title = lhs + ' = ' + group(rationalRing(E.S), true);
+        s.membership = 'The determinant is a square in $' + rationalRing(E.S) + '$.';
         s.indexIn = ambient;
     } else {
         s.lead = 'Which elements $g$ belong to $' + lhs + '$? Exactly those satisfying all ' + rules.length + ' conditions.';
@@ -327,6 +347,8 @@ export function summaryLatex(s) {
     return [
         '$' + s.title + '$',
         indexText(s),
+        s.h1,
+        s.membership,
         ...s.notes,
         s.lead,
         s.rules.length === 1
@@ -356,15 +378,27 @@ export function drawSummary(el, s) {
     }
     const row = add(el, 'div', 'group-heading');
     add(row, 'div', 'group-title', '$' + s.title + '$');
-    if (s.index) add(row, 'span', 'group-index', indexText(s));
+    const data = add(el, 'dl', 'group-data');
+    function field(label, value) {
+        const cell = add(data, 'div', '');
+        add(cell, 'dt', '', label);
+        add(cell, 'dd', '', value);
+    }
+    if (s.ambient) field('Ambient group', '$' + s.ambient + '$');
+    if (s.index) field(s.subgroup?.includes('K') ? 'Index of K' : 'Index', s.index);
+    if (s.h1) field('Abelianization', s.h1);
+    if (s.facts.length) field('Structure', s.facts.join('  ·  '));
     if (s.notes.length) add(el, 'p', 'group-notes', s.notes.join(' '));
-    if (s.rules.length === 1) add(el, 'p', '', [s.lead, s.rules[0]].filter(Boolean).join(' '));
+    if (s.rules.length || s.membership || s.index === '1')
+        add(el, 'div', 'group-label', s.subgroup?.includes('K') ? 'Membership in K' : 'Membership');
+    if (s.membership) add(el, 'p', '', s.membership);
+    else if (s.index === '1') add(el, 'p', '', 'Every element of the ambient group belongs.');
+    else if (s.rules.length === 1) add(el, 'p', '', [s.lead, s.rules[0]].filter(Boolean).join(' '));
     else if (s.rules.length) {
         add(el, 'p', 'group-lead', s.lead);
         const list = add(el, 'ol', 'group-rules');
         for (const t of s.rules) add(list, 'li', '', t);
     }
-    if (s.facts.length) add(el, 'p', 'group-facts', s.facts.join('  ·  '));
     const tools = add(el, 'div', 'group-tools');
     if (s.proof) {
         const d = add(tools, 'details', '');

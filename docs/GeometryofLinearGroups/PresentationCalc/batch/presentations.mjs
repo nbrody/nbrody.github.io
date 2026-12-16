@@ -16,12 +16,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { databaseCspIndex } from '../js/indexEvidence.js';
 import { FIELDS, polyText } from '../js/fields.js';
 import { bianchiRing } from '../js/bianchi.js';
 import { numberRingApplies } from '../js/numberRingIndex.js';
 import { parseCliArgs, defaultJobs, runWorkerPool } from './workerPool.mjs';
 
-export const PRESENTATION_VERSION = '2026-12-15b';
+export const PRESENTATION_VERSION = '2026-12-15c';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const USAGE = `
@@ -36,6 +37,7 @@ function nfJobFor(r, maxIndex) {
         const J = r.congruenceClosure;
         return {
             kind: 'Q',
+            expectedIndex: r.sarith?.kernelIndex > 1 ? null : r.sarith?.index ?? databaseCspIndex(r),
             rows: r.descended.mats.map((m) => m.map(String)),
             S: (r.sarith && r.sarith.S) || (r.arith && r.arith.S) || [],
             levels: J && J.levels && (J.status === 'exact' || J.status === 'lower') ? J.levels : null,
@@ -137,7 +139,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
         timeoutS,
         skip: (r) => {
             if (size(r) !== Infinity && size(r) > maxIndex) {
-                record(r, { S: (r.sarith && r.sarith.S) || (r.arith && r.arith.S) || [], pres: { error: `[Λ : Γ] = ${size(r)} is above the limit ${maxIndex} for a presentation`, index: size(r) } });
+                const index = r.sarith?.index;
+                const name = r.sarith?.kernelIndex > 1 ? 'K' : 'Γ';
+                const reason = index == null ? 'Congruence lower bound ' + size(r) : '[Λ : ' + name + '] = ' + index;
+                record(r, { S: r.sarith?.S || r.arith?.S || [], pres: {
+                    error: reason + ' is above the limit ' + maxIndex + ' for a presentation', index: index ?? null,
+                } });
                 return true;
             }
             return false;
@@ -147,6 +154,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
             const J = r.congruenceClosure;
             return {
                 kind: 'Q',
+                expectedIndex: r.sarith?.kernelIndex > 1 ? null : r.sarith?.index ?? databaseCspIndex(r),
                 rows: r.g.map((m) => m.map(String)),
                 S: (r.sarith && r.sarith.S) || r.arith.S,
                 levels: J && J.levels && (J.status === 'exact' || J.status === 'lower') ? J.levels : null,

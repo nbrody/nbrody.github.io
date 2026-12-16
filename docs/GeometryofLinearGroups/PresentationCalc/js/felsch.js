@@ -87,13 +87,30 @@ export function enumerateFelsch(nGens, relators, subgroupWords, opts = {}) {
     };
     try {
         for (const w of words) scan(0, w, true);
+        // Alternate Felsch definitions with HLT scans at successive live rows.
+        // Each extra scan uses a defining relator, never a guessed coincidence.
+        let nextRow = 0, definitions = 0;
+        const scanRow = () => {
+            while (nextRow < table.length && parent[nextRow] !== nextRow) nextRow++;
+            if (nextRow >= table.length) return;
+            const row = nextRow++;
+            for (const r of rels) {
+                if (parent[row] !== row) break;
+                scan(row, r, true);
+            }
+        };
+        if (opts.rowInterval) scanRow();
         process();
         let c = 0, steps = 0;
         while (c < table.length) {
             if (parent[c] === c) {
                 let x = 0;
                 while (x < W && parent[c] === c) {
-                    if (table[c][x] < 0) { define(c, x); process(); }
+                    if (table[c][x] < 0) {
+                        define(c, x);
+                        if (opts.rowInterval && ++definitions % opts.rowInterval === 0) scanRow();
+                        process();
+                    }
                     x++;
                     if (++steps % 512 === 0 && Date.now() > deadline) throw new Limit('time');
                 }

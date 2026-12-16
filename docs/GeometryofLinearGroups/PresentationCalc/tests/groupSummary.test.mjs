@@ -20,7 +20,11 @@ test('recognizes projective modular groups by inclusion and the actual index', (
     ]) {
         const P = integralPresentation(rows).presentation;
         const s = compactSummary(P, rows);
-        if (!name) assert.equal(s, null);
+        if (!name) {
+            assert.equal(s.index, 'infinite');
+            assert.match(s.title, /F_\{2\}/);
+            assert.match(s.h1, /Z\^\{2\}/);
+        }
         else assert.ok(s.title.includes(name), s.title);
     }
 });
@@ -87,4 +91,18 @@ test('change of sign back to the input field affects ideals, points and determin
     assert.match(summaryLatex(s), /w\^3-2/);
     assert.match(summaryLatex(s), /\(w\)/);
     assert.equal(E.description.rules[0].r, 3);
+});
+
+test('integral H1 uses the word circuit, including powers and inverses', () => {
+    const n = 1n << 140n;
+    for (const [rows, rank, torsion] of [
+        [[U(1n), V(1n)], 0, ['6']],
+        [[U(1n), V(1n), D(-1n)], 0, ['2', '2']],
+        [[U(n), U(-3n * n)], 1, []],
+        [[D(-1n)], 0, ['2']],
+    ]) {
+        const P = integralPresentation(rows).presentation;
+        assert.deepEqual(P.abelian, { rank, torsion });
+        assert.match(summaryLatex(compactSummary(P, rows)), /H_1/);
+    }
 });

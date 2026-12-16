@@ -23,7 +23,7 @@
         </div>
     </header>
 
-    <!-- the group as a presentation: ⟨ generators | relations ⟩ -->
+    <!-- Input generators. The answer and its presentation appear below Compute. -->
     <div class="pres-top" id="pres-top">
         <div class="angle" aria-hidden="true"><svg viewBox="0 0 20 100" preserveAspectRatio="none"><polyline points="18,1 2,50 18,99" vector-effect="non-scaling-stroke"/></svg></div>
         <div class="pres-inner">
@@ -32,8 +32,6 @@
                 <button class="quiet add-mat" id="add-mat" title="Add a matrix" aria-label="Add a matrix">+</button>
                 <button class="quiet" id="paste-mat" title="Paste matrices: LaTeX pmatrix, [[a,b],[c,d]], or a,b,c,d|e,f,g,h" aria-label="Paste matrices from clipboard">paste</button>
             </div>
-            <div class="pres-bar" aria-hidden="true"></div>
-            <div class="pres-rels" id="pres-rels" aria-live="polite"></div>
         </div>
         <div class="angle" aria-hidden="true"><svg viewBox="0 0 20 100" preserveAspectRatio="none"><polyline points="2,1 18,50 2,99" vector-effect="non-scaling-stroke"/></svg></div>
     </div>
@@ -82,9 +80,11 @@
     <section class="card compact-result" id="compact-result" aria-live="polite" hidden></section>
     <!-- results: the verdict, then one card per step -->
     <section class="card result" id="verdict" hidden>
+        <div id="group-result" hidden></div>
         <div class="v-head" id="v-head"></div>
         <p class="summary" id="v-sub"></p>
-        <div id="group-result" hidden></div>
+        <p id="index-bound" hidden></p>
+        <div class="pres-rels" id="pres-rels" aria-live="polite"></div>
         <div class="steps" id="step-list"></div>
     </section>
 

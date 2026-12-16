@@ -44,7 +44,7 @@ self.onmessage = async (ev) => {
             self.postMessage({ id, result: presentationReportBianchi(d, gens, { maxIndex, seconds }) });
             return;
         }
-        self.postMessage({ id, result: presentationReport(rows, S, { levels, C, maxIndex, seconds }) });
+        self.postMessage({ id, result: presentationReport(rows, S, { levels, expectedIndex: ev.data.expectedIndex, C, maxIndex, seconds }) });
     }
     catch (e) { self.postMessage({ id, error: e.message || String(e) }); }
 };

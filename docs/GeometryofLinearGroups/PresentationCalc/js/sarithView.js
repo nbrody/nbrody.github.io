@@ -617,7 +617,7 @@ export function presentationSection(P) {
             `So $[\\Lambda : \\Gamma] = ${C.classes.lambda / C.classes.gamma} \\cdot ${(C.ambient / C.image).toLocaleString()} = ${C.index.toLocaleString()}$, which is the size of the coset table.`,
         ].join(' '))}</p>`;
     } else if (C && !C.error && !C.agrees) {
-        html += para([`The congruence closure found has index $${C.index.toLocaleString()}$, not the coset table's $${Pr.index}$, because its levels were not certified deep enough.`]);
+        html += para([`The tested congruence preimage has index $${C.index.toLocaleString()}$. The subgroup index from the coset table is $${Pr.index}$.`]);
     }
     // Γ as a graph of groups on the tree of the last prime
     if (R.graph) html += graphSection(R.graph, R.S || []);
