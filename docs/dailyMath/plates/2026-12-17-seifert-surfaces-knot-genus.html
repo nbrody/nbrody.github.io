@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Seifert Surfaces &amp; Knot Genus · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+<style>
+  .dm-tex-label {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--dm-glass);
+    border: 1px solid var(--dm-line);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+</style>
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/space3d.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: Seifert's algorithm & watertight 3D surface mesh ---------- */
+
+const KNOT_SPECS = {
+  '3_1': {
+    key: '3_1',
+    name: 'Trefoil',
+    tex: '3_1',
+    braidTex: '\\sigma_1^3',
+    strands: 2,
+    radii: [0.44, 0.94],
+    crossings: [[0, 1], [0, 1], [0, 1]],
+    minGenus: 1,
+  },
+  '4_1': {
+    key: '4_1',
+    name: 'Figure-Eight',
+    tex: '4_1',
+    braidTex: '\\sigma_1\\sigma_2^{-1}\\sigma_1\\sigma_2^{-1}',
+    strands: 3,
+    radii: [0.36, 0.72, 1.08],
+    crossings: [[0, 1], [1, -1], [0, 1], [1, -1]],
+    minGenus: 1,
+  },
+  '5_1': {
+    key: '5_1',
+    name: 'Cinquefoil',
+    tex: '5_1',
+    braidTex: '\\sigma_1^5',
+    strands: 2,
+    radii: [0.44, 0.94],
+    crossings: [[0, 1], [0, 1], [0, 1], [0, 1], [0, 1]],
+    minGenus: 2,
+  },
+  '7_1': {
+    key: '7_1',
+    name: 'Septafoil',
+    tex: '7_1',
+    braidTex: '\\sigma_1^7',
+    strands: 2,
+    radii: [0.44, 0.94],
+    crossings: [[0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1]],
+    minGenus: 3,
+  },
+};
+
+function circlePt(r, y, theta) {
+  return [r * Math.sin(theta), y, r * Math.cos(theta)];
+}
+
+function bandPoint(r0, y0, r1, y1, thetaK, sign, dTheta0, dTheta1, u, v) {
+  const om = 1 - u;
+  const b0 = om * om * om;
+  const b1 = 3 * om * om * u;
+  const b2 = 3 * om * u * u;
+  const b3 = u * u * u;
+
+  const p0r = r0;
+  const p1r = r0 + 0.44 * (r1 - r0);
+  const p2r = r1 + 0.28;
+  const p3r = r1;
+
+  const r = b0 * p0r + b1 * p1r + b2 * p2r + b3 * p3r;
+  const y = (b0 + b1) * y0 + (b2 + b3) * y1;
+
+  const dr = 3 * (om * om * (p1r - p0r) + 2 * om * u * (p2r - p1r) + u * u * (p3r - p2r));
+  const dy = 6 * om * u * (y1 - y0);
+  const sp = Math.hypot(dr, dy) || 1;
+
+  const sinT = Math.sin(thetaK);
+  const cosT = Math.cos(thetaK);
+  // In (r sin theta, y, r cos theta), e_r x e_theta = +e_y
+  const ncR = -dy / sp;
+  const ncY = dr / sp;
+
+  const phi = sign * Math.PI * (3 * u * u - 2 * u * u * u);
+  const cPhi = Math.cos(phi);
+  const sPhi = Math.sin(phi);
+
+  const w0 = r0 * dTheta0;
+  const w1 = r1 * dTheta1;
+  const w = (1 - u) * w0 + u * w1;
+
+  const bx = cPhi * cosT + sPhi * ncR * sinT;
+  const by = sPhi * ncY;
+  const bz = -cPhi * sinT + sPhi * ncR * cosT;
+
+  let px = r * sinT + v * w * bx;
+  let py = y + v * w * by;
+  let pz = r * cosT + v * w * bz;
+
+  // Blend endpoints cleanly onto exact circular arcs on partial disks D_i and D_{i+1}
+  if (b0 > 1e-6) {
+    const arc0 = circlePt(r0, y0, thetaK + v * dTheta0);
+    const strip0 = [r0 * sinT + v * w0 * cosT, y0, r0 * cosT - v * w0 * sinT];
+    px += b0 * (arc0[0] - strip0[0]);
+    py += b0 * (arc0[1] - strip0[1]);
+    pz += b0 * (arc0[2] - strip0[2]);
+  }
+  if (b3 > 1e-6) {
+    const arc1 = circlePt(r1, y1, thetaK - v * dTheta1);
+    const strip1 = [r1 * sinT - v * w1 * cosT, y1, r1 * cosT + v * w1 * sinT];
+    px += b3 * (arc1[0] - strip1[0]);
+    py += b3 * (arc1[1] - strip1[1]);
+    pz += b3 * (arc1[2] - strip1[2]);
+  }
+
+  return [px, py, pz];
+}
+
+function buildSeifertMesh(spec, lift) {
+  const s = spec.strands;
+  const c = spec.crossings.length;
+  const Nv = 6;
+  const Nu = 26;
+  const Nr = 5;
+
+  const heights = Array.from({ length: s }, (_, j) => ((s - 1) * 0.5 - j) * lift);
+  const dThetas = spec.radii.map(r => Math.min(0.11 / r, 0.23 * ((2 * Math.PI) / c)));
+  const bandThetas = Array.from({ length: c }, (_, k) => (2 * Math.PI * k) / c);
+
+  const verts = [];
+  const tris = [];
+  const attachInner = Array.from({ length: c }, () => null);
+  const attachOuter = Array.from({ length: c }, () => null);
+  const diskBounds = [];
+  const ghostArcs = [];
+
+  for (let j = 0; j < s; j++) {
+    const rj = spec.radii[j];
+    const yj = heights[j];
+    const dj = dThetas[j];
+
+    // Crossings touching disk j
+    const touches = [];
+    for (let k = 0; k < c; k++) {
+      const [i] = spec.crossings[k];
+      if (i === j || i + 1 === j) {
+        touches.push({ k, role: i === j ? 'inner' : 'outer', th: bandThetas[k] });
+      }
+    }
+    touches.sort((a, b) => a.th - b.th);
+
+    const ringThetas = [];
+    const touchIdxLists = [];
+    for (let ti = 0; ti < touches.length; ti++) {
+      const cur = touches[ti];
+      const nxt = touches[(ti + 1) % touches.length];
+      const list = [];
+      for (let m = 0; m <= Nv; m++) {
+        const th = cur.th + (-1 + (2 * m) / Nv) * dj;
+        list.push(ringThetas.length);
+        ringThetas.push(th);
+      }
+      touchIdxLists.push({ cur, list });
+
+      // Ghost arc along the smoothed Seifert circle
+      const gPts = [];
+      for (let m = 0; m <= Nv; m++) {
+        gPts.push(circlePt(rj, yj, cur.th + (-1 + (2 * m) / Nv) * dj));
+      }
+      ghostArcs.push({ diskIdx: j, pts: gPts });
+
+      const a0 = cur.th + dj;
+      const a1 = (ti + 1 < touches.length ? nxt.th : nxt.th + 2 * Math.PI) - dj;
+      const span = a1 - a0;
+      const nFree = Math.max(2, Math.ceil(span / 0.14));
+      for (let f = 1; f < nFree; f++) {
+        ringThetas.push(a0 + (span * f) / nFree);
+      }
+    }
+
+    const M = ringThetas.length;
+    const centerIdx = verts.length;
+    verts.push([0, yj, 0]);
+
+    const rings = [];
+    for (let l = 1; l <= Nr; l++) {
+      const rl = (rj * l) / Nr;
+      const row = new Array(M);
+      for (let a = 0; a < M; a++) {
+        row[a] = verts.length;
+        verts.push(circlePt(rl, yj, ringThetas[a]));
+      }
+      rings.push(row);
+    }
+
+    // Center fan and concentric quad rings (oriented with +y normal)
+    const r0 = rings[0];
+    for (let a = 0; a < M; a++) {
+      const a1 = (a + 1) % M;
+      tris.push({ v: [centerIdx, r0[a], r0[a1]], part: 'disk', diskIdx: j });
+    }
+    for (let l = 0; l < Nr - 1; l++) {
+      const inner = rings[l];
+      const outer = rings[l + 1];
+      for (let a = 0; a < M; a++) {
+        const a1 = (a + 1) % M;
+        tris.push({ v: [inner[a], outer[a], outer[a1]], part: 'disk', diskIdx: j });
+        tris.push({ v: [inner[a], outer[a1], inner[a1]], part: 'disk', diskIdx: j });
+      }
+    }
+
+    const outerRing = rings[Nr - 1];
+    for (const { cur, list } of touchIdxLists) {
+      const mapped = list.map(idx => outerRing[idx]);
+      if (cur.role === 'inner') attachInner[cur.k] = mapped;
+      else attachOuter[cur.k] = mapped;
+    }
+
+    diskBounds.push({
+      diskIdx: j,
+      radius: rj,
+      y: yj,
+      ringPts: ringThetas.map(th => circlePt(rj, yj, th)),
+    });
+  }
+
+  // Half-twisted bands joining disk i to disk i+1
+  for (let k = 0; k < c; k++) {
+    const [i, sign] = spec.crossings[k];
+    const r0 = spec.radii[i], y0 = heights[i], d0 = dThetas[i];
+    const r1 = spec.radii[i + 1], y1 = heights[i + 1], d1 = dThetas[i + 1];
+    const thK = bandThetas[k];
+
+    const grid = new Array(Nu + 1);
+    grid[0] = attachInner[k];
+    // Reverse outer seam indices so v = -1 lands at +d1 and v = +1 lands at -d1
+    grid[Nu] = attachOuter[k].slice().reverse();
+
+    for (let iu = 1; iu < Nu; iu++) {
+      const u = iu / Nu;
+      const row = new Array(Nv + 1);
+      for (let m = 0; m <= Nv; m++) {
+        const v = -1 + (2 * m) / Nv;
+        row[m] = verts.length;
+        verts.push(bandPoint(r0, y0, r1, y1, thK, sign, d0, d1, u, v));
+      }
+      grid[iu] = row;
+    }
+
+    for (let iu = 0; iu < Nu; iu++) {
+      for (let m = 0; m < Nv; m++) {
+        const v00 = grid[iu][m];
+        const v10 = grid[iu + 1][m];
+        const v11 = grid[iu + 1][m + 1];
+        const v01 = grid[iu][m + 1];
+        tris.push({ v: [v00, v10, v11], part: 'band', bandIdx: k, sign });
+        tris.push({ v: [v00, v11, v01], part: 'band', bandIdx: k, sign });
+      }
+    }
+  }
+
+  const audit = auditSeifertMesh(verts, tris);
+  return {
+    verts,
+    tris,
+    diskBounds,
+    ghostArcs,
+    heights,
+    s,
+    c,
+    ...audit,
+  };
+}
+
+function auditSeifertMesh(verts, tris) {
+  const dirCount = new Map();
+  const undirEdges = new Set();
+
+  for (const t of tris) {
+    const [a, b, c] = t.v;
+    const pairs = [[a, b], [b, c], [c, a]];
+    for (const [p, q] of pairs) {
+      const dk = `${p},${q}`;
+      dirCount.set(dk, (dirCount.get(dk) || 0) + 1);
+      const uk = p < q ? `${p},${q}` : `${q},${p}`;
+      undirEdges.add(uk);
+    }
+  }
+
+  let manifoldOrientable = true;
+  const nextBoundary = new Map();
+  const boundaryVerts = [];
+
+  for (const [dk, cnt] of dirCount.entries()) {
+    if (cnt !== 1) {
+      manifoldOrientable = false;
+      continue;
+    }
+    const [pStr, qStr] = dk.split(',');
+    const p = Number(pStr);
+    const q = Number(qStr);
+    if (!dirCount.has(`${q},${p}`)) {
+      if (nextBoundary.has(p)) manifoldOrientable = false;
+      nextBoundary.set(p, q);
+      boundaryVerts.push(p);
+    }
+  }
+
+  // Trace closed boundary loops
+  const visited = new Set();
+  const boundaryLoops = [];
+  for (const start of boundaryVerts) {
+    if (visited.has(start)) continue;
+    const loop = [];
+    let cur = start;
+    while (cur !== undefined && !visited.has(cur)) {
+      visited.add(cur);
+      loop.push(cur);
+      cur = nextBoundary.get(cur);
+    }
+    if (cur !== start) manifoldOrientable = false;
+    boundaryLoops.push(loop);
+  }
+
+  const V = verts.length;
+  const E = undirEdges.size;
+  const F = tris.length;
+  const euler = V - E + F;
+  const genus = (2 - boundaryLoops.length - euler) / 2;
+
+  return {
+    V,
+    E,
+    F,
+    euler,
+    genus,
+    boundaryLoops,
+    manifoldOrientable,
+  };
+}
+
+/* ---------- state & shading ---------- */
+
+const INITIAL_CAM = { yaw: 0.56, pitch: 0.46, dist: 2.55 };
+
+let geom = { x: 0, y: 0, r: 140 };
+let cam = null;
+let labels = null;
+let cachedKey = '';
+let cachedMesh = null;
+
+function getMesh(knotKey, lift) {
+  const key = `${knotKey}:${lift.toFixed(4)}`;
+  if (key !== cachedKey) {
+    cachedKey = key;
+    cachedMesh = buildSeifertMesh(KNOT_SPECS[knotKey], lift);
+  }
+  return cachedMesh;
+}
+
+function viewRotate(pt, yaw, pitch) {
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+  const cpi = Math.cos(pitch), spi = Math.sin(pitch);
+  const x1 = cyw * pt[0] + syw * pt[2];
+  const z1 = -syw * pt[0] + cyw * pt[2];
+  const y2 = cpi * pt[1] - spi * z1;
+  const z2 = spi * pt[1] + cpi * z1;
+  return [x1, y2, z2];
+}
+
+function shadeSurface(nView, baseCol, P, isDark, frontFacing) {
+  const nx = frontFacing ? nView[0] : -nView[0];
+  const ny = frontFacing ? nView[1] : -nView[1];
+  const nz = frontFacing ? nView[2] : -nView[2];
+
+  const lx = -0.42, ly = 0.68, lz = 0.60;
+  const diff = Math.max(0, nx * lx + ny * ly + nz * lz);
+  const hx = lx, hy = ly, hz = lz + 1;
+  const hLen = Math.hypot(hx, hy, hz);
+  const ndh = Math.max(0, (nx * hx + ny * hy + nz * hz) / hLen);
+  const spec = Math.pow(ndh, 24);
+  const rim = Math.pow(1 - Math.max(0, nz), 2.1);
+
+  if (isDark) {
+    let rgb = DM.mix(P.bgAlt, baseCol, 0.42 + 0.58 * (0.28 + 0.72 * diff));
+    rgb = DM.mix(rgb, P.ink, Math.min(0.38, 0.20 * spec + 0.16 * rim));
+    return DM.rgba(rgb, 1);
+  }
+  let rgb = DM.mix(baseCol, P.ink, 0.18 * (1 - diff));
+  rgb = DM.mix(rgb, P.surface, Math.min(0.36, 0.18 * Math.pow(diff, 1.4) + 0.18 * spec));
+  return DM.rgba(rgb, 1);
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+  if (!cam) return;
+
+  const knotKey = app.get('knot');
+  const shadeMode = app.get('shade');
+  const lift = app.get('lift');
+  const spec = KNOT_SPECS[knotKey];
+  const mesh = getMesh(knotKey, lift);
+
+  const yaw = cam.yaw;
+  const pitch = cam.pitch;
+  const dist = cam.dist;
+
+  // Project all mesh vertices once
+  const nVerts = mesh.verts.length;
+  const viewVerts = new Array(nVerts);
+  const projVerts = new Array(nVerts);
+  for (let i = 0; i < nVerts; i++) {
+    const pt = mesh.verts[i];
+    viewVerts[i] = viewRotate(pt, yaw, pitch);
+    projVerts[i] = cam.project(pt, geom);
+  }
+
+  const drawItems = [];
+
+  // 1. Surface triangles
+  const diskPalette = [P.cobalt, P.verdigris, P.slate];
+  for (let ti = 0; ti < mesh.tris.length; ti++) {
+    const tri = mesh.tris[ti];
+    const [i0, i1, i2] = tri.v;
+    const s0 = projVerts[i0], s1 = projVerts[i1], s2 = projVerts[i2];
+    if (!s0 || !s1 || !s2) continue;
+
+    const v0 = viewVerts[i0], v1 = viewVerts[i1], v2 = viewVerts[i2];
+    const e1x = v1[0] - v0[0], e1y = v1[1] - v0[1], e1z = v1[2] - v0[2];
+    const e2x = v2[0] - v0[0], e2y = v2[1] - v0[1], e2z = v2[2] - v0[2];
+    let nx = e1y * e2z - e1z * e2y;
+    let ny = e1z * e2x - e1x * e2z;
+    let nz = e1x * e2y - e1y * e2x;
+    const nLen = Math.hypot(nx, ny, nz);
+    if (nLen < 1e-10) continue;
+    nx /= nLen; ny /= nLen; nz /= nLen;
+
+    const vx = (v0[0] + v1[0] + v2[0]) / 3;
+    const vy = (v0[1] + v1[1] + v2[1]) / 3;
+    const vz = (v0[2] + v1[2] + v2[2]) / 3;
+
+    const facing = -nx * vx - ny * vy + nz * (dist - vz);
+    const frontFacing = facing >= 0;
+
+    let baseCol;
+    if (shadeMode === 'oriented') {
+      baseCol = frontFacing ? P.cobalt : P.vermilion;
+    } else {
+      baseCol = tri.part === 'disk'
+        ? diskPalette[tri.diskIdx % diskPalette.length]
+        : (tri.sign > 0 ? P.ochre : P.vermilion);
+    }
+
+    const fill = shadeSurface([nx, ny, nz], baseCol, P, isDark, frontFacing);
+    drawItems.push({ kind: 'tri', z: vz, pts: [s0, s1, s2], fill });
+  }
+
+  // 2. Subtle concentric disk engravings & band centerlines + ghost Seifert arcs
+  const engraveCol = DM.rgba(P.ink, isDark ? 0.14 : 0.13);
+  for (let j = 0; j < mesh.diskBounds.length; j++) {
+    const db = mesh.diskBounds[j];
+    const rMid = db.radius * 0.62;
+    const nRing = 48;
+    for (let i = 0; i < nRing; i++) {
+      const a0 = (2 * Math.PI * i) / nRing;
+      const a1 = (2 * Math.PI * (i + 1)) / nRing;
+      const p0 = circlePt(rMid, db.y, a0), p1 = circlePt(rMid, db.y, a1);
+      const s0 = cam.project(p0, geom), s1 = cam.project(p1, geom);
+      if (!s0 || !s1) continue;
+      const v0 = viewRotate(p0, yaw, pitch), v1 = viewRotate(p1, yaw, pitch);
+      drawItems.push({ kind: 'seg', z: 0.5 * (v0[2] + v1[2]) + 0.008, s0, s1, color: engraveCol, width: 0.9 });
+    }
+  }
+
+  const ghostCol = DM.rgba(P.ink2, isDark ? 0.40 : 0.36);
+  for (const g of mesh.ghostArcs) {
+    for (let i = 0; i + 1 < g.pts.length; i++) {
+      const a = g.pts[i], b = g.pts[i + 1];
+      const s0 = cam.project(a, geom), s1 = cam.project(b, geom);
+      if (!s0 || !s1) continue;
+      const va = viewRotate(a, yaw, pitch), vb = viewRotate(b, yaw, pitch);
+      drawItems.push({
+        kind: 'seg',
+        z: 0.5 * (va[2] + vb[2]) + 0.012,
+        s0,
+        s1,
+        color: ghostCol,
+        width: 1.25,
+        dash: [3, 4],
+      });
+    }
+  }
+
+  // 3. Knot boundary loop K = dSigma (seamless halo + core tube separated in z)
+  const knotCore = P.ink;
+  const knotHalo = DM.rgba(P.bg, isDark ? 0.80 : 0.85);
+  const knotLineW = Math.max(2.7, geom.r * 0.018);
+
+  for (const loop of mesh.boundaryLoops) {
+    const nL = loop.length;
+    for (let i = 0; i < nL; i++) {
+      const ia = loop[i];
+      const ib = loop[(i + 1) % nL];
+      const s0 = projVerts[ia], s1 = projVerts[ib];
+      if (!s0 || !s1) continue;
+      const va = viewVerts[ia], vb = viewVerts[ib];
+      const zMid = 0.5 * (va[2] + vb[2]);
+      drawItems.push({
+        kind: 'segCap',
+        z: zMid - 0.018,
+        s0,
+        s1,
+        color: knotHalo,
+        width: knotLineW + 2.4,
+      });
+      drawItems.push({
+        kind: 'segCap',
+        z: zMid + 0.026,
+        s0,
+        s1,
+        color: knotCore,
+        width: knotLineW,
+      });
+    }
+  }
+
+  drawItems.sort((a, b) => a.z - b.z);
+
+  for (const it of drawItems) {
+    if (it.kind === 'tri') {
+      const [p0, p1, p2] = it.pts;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.closePath();
+      ctx.fillStyle = it.fill;
+      ctx.fill();
+      ctx.strokeStyle = it.fill;
+      ctx.lineWidth = 0.65;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    } else if (it.kind === 'seg') {
+      if (it.dash) DM.dashed(ctx, it.s0.x, it.s0.y, it.s1.x, it.s1.y, it.color, it.width, it.dash);
+      else DM.line(ctx, it.s0.x, it.s0.y, it.s1.x, it.s1.y, it.color, it.width);
+    } else if (it.kind === 'segCap') {
+      DM.line(ctx, it.s0.x, it.s0.y, it.s1.x, it.s1.y, it.color, it.width, { cap: 'round' });
+    }
+  }
+
+  // Pinned KaTeX labels for Seifert disks C_1, C_2, ...
+  if (labels) {
+    const lblList = [];
+    const diskCols = shadeMode === 'oriented'
+      ? [P.ink, P.ink, P.ink]
+      : [P.cobalt, P.verdigris, P.slate];
+    for (let j = 0; j < mesh.s; j++) {
+      const ang = -Math.PI * 0.42 + j * 0.22;
+      const anchor = circlePt(spec.radii[j], mesh.heights[j], ang);
+      const q = cam.project(anchor, geom);
+      if (q) {
+        lblList.push({
+          key: `c${j}`,
+          x: q.x - 14,
+          y: q.y,
+          tex: `C_{${j + 1}}`,
+          color: diskCols[j % diskCols.length],
+          size: 12.5,
+          align: 'right',
+        });
+      }
+    }
+    labels.set(lblList);
+  }
+
+  // Live topological readout & invariant verification
+  const expectedChi = mesh.s - mesh.c;
+  const expectedGenus = (1 - expectedChi) / 2;
+  const meshOk =
+    mesh.manifoldOrientable &&
+    mesh.boundaryLoops.length === 1 &&
+    mesh.euler === expectedChi &&
+    mesh.genus === expectedGenus;
+
+  app.readout(
+    `<span class="big">${DM.tex(`${spec.tex} = \\widehat{${spec.braidTex}}`)}</span> &nbsp; ` +
+    `${DM.check(meshOk, DM.tex(`g = ${mesh.genus}`))}<br>` +
+    `${DM.tex(`\\chi(\\Sigma) = s - c = ${mesh.s} - ${mesh.c} = ${mesh.euler}`)}<br>` +
+    `<small>${DM.tex(`V - E + F = ${mesh.euler}`)} <span style="opacity:.45;margin:0 4px">|</span> ${DM.tex(`b_0(\\partial\\Sigma) = ${mesh.boundaryLoops.length}`)}</small>`
+  );
+
+  if (shadeMode === 'oriented') {
+    app.legend([
+      { color: P.cobalt, label: `${DM.tex('+')} side` },
+      { color: P.vermilion, label: `${DM.tex('-')} side` },
+      { color: P.ink, label: DM.tex('K = \\partial\\Sigma'), line: true },
+    ]);
+  } else {
+    const items = [
+      { color: P.cobalt, label: `disks` },
+      { color: P.ochre, label: `${DM.tex('+\\pi')} twist` },
+    ];
+    if (spec.crossings.some(([, sg]) => sg < 0)) {
+      items.push({ color: P.vermilion, label: `${DM.tex('-\\pi')} twist` });
+    }
+    items.push({ color: P.ink, label: DM.tex('K = \\partial\\Sigma'), line: true });
+    app.legend(items);
+  }
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '030',
+  title: 'Seifert Surfaces & Knot Genus',
+  hook: 'Smoothing oriented crossings turns any knot diagram into disks joined by half-twisted bands.',
+  date: '2026-12-17',
+  defaultTheme: 'dark',
+  hint: 'drag to orbit in 3D · scroll to zoom',
+  posterStep: 1,
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'knot',
+      label: 'Knot diagram',
+      value: '3_1',
+      options: [
+        { value: '3_1', label: DM.tex('3_1') },
+        { value: '4_1', label: DM.tex('4_1') },
+        { value: '5_1', label: DM.tex('5_1') },
+        { value: '7_1', label: DM.tex('7_1') },
+      ],
+    },
+    {
+      type: 'segmented',
+      id: 'shade',
+      label: 'Surface shading',
+      value: 'parts',
+      options: [
+        { value: 'parts', label: 'Disks & Bands' },
+        { value: 'oriented', label: DM.tex('\\pm\\text{ Sides}') },
+      ],
+    },
+    {
+      type: 'slider',
+      id: 'lift',
+      label: 'Layer lift',
+      min: 0.14,
+      max: 0.78,
+      step: 0.01,
+      value: 0.48,
+      format: v => DM.fmt(v, 2),
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Trefoil $3_1$: smoothing crossings yields $s = 2$ nested Seifert circles joined by $c = 3$ half-twisted bands.'),
+      enter: a => {
+        a.pause();
+        a.set('knot', '3_1');
+        a.set('shade', 'parts');
+        a.set('lift', 0.48);
+        if (cam) cam.set(0.56, 0.46, 2.55);
+      },
+    },
+    {
+      text: DM.texify('Two-sided shading shows every band flipping cobalt $+$ and vermilion $-$, proving global orientability.'),
+      enter: a => {
+        a.set('knot', '3_1');
+        a.set('shade', 'oriented');
+        a.set('lift', 0.50);
+        if (cam) {
+          const y0 = cam.yaw, p0 = cam.pitch, d0 = cam.dist;
+          a.tween(620, u => cam.set(DM.lerp(y0, 1.38, u), DM.lerp(p0, 0.36, u), DM.lerp(d0, 2.45, u)), { key: 'cam' });
+        }
+        a.play();
+      },
+    },
+    {
+      text: DM.texify('Figure-eight $4_1$ uses $s = 3$ disks and $c = 4$ alternating twists, giving genus $g = 1$.'),
+      enter: a => {
+        a.pause();
+        a.pulse('knot');
+        a.set('knot', '4_1');
+        a.set('shade', 'parts');
+        a.set('lift', 0.48);
+        if (cam) {
+          const y0 = cam.yaw, p0 = cam.pitch, d0 = cam.dist;
+          a.tween(620, u => cam.set(DM.lerp(y0, 0.62, u), DM.lerp(p0, 0.46, u), DM.lerp(d0, 2.75, u)), { key: 'cam' });
+        }
+      },
+    },
+    {
+      text: DM.texify('For $(2, q)$ torus knots, $s = 2$ stays fixed while $c = q$ bands grow, raising genus $g$.'),
+      enter: a => {
+        a.set('knot', '7_1');
+        a.set('shade', 'oriented');
+        a.set('lift', 0.46);
+        if (cam) {
+          const y0 = cam.yaw, p0 = cam.pitch, d0 = cam.dist;
+          a.tween(620, u => cam.set(DM.lerp(y0, 0.48, u), DM.lerp(p0, 0.52, u), DM.lerp(d0, 2.55, u)), { key: 'cam' });
+        }
+        a.play();
+      },
+    },
+  ],
+  math: DM.texify(
+    `<p><b>Seifert’s algorithm</b> (Herbert Seifert, 1934) constructs a compact, orientable spanning surface $\\Sigma$ bounded by any oriented knot $K \\subset \\mathbb{R}^3$. Smoothing every crossing along strand orientation decomposes the diagram into $s$ disjoint <b>Seifert circles</b>, spanned by nested disks at distinct heights and rejoined across the $c$ crossings by half-twisted bands.</p>` +
+    `<p>Each disk carries a consistent normal and every half-twist preserves two-sidedness, so $\\Sigma$ is globally orientable with Euler characteristic $\\chi(\\Sigma) = s - c$ and genus $g(\\Sigma) = \\tfrac{1 - s + c}{2}$. For alternating diagrams, this constructive surface achieves the exact minimal knot genus.</p>`
+  ),
+  setup: a => {
+    cam = DM.orbit3d(a, { yaw: INITIAL_CAM.yaw, pitch: INITIAL_CAM.pitch, dist: INITIAL_CAM.dist, fov: 2.45 });
+    cam.attach();
+    labels = DM.texLabels(a);
+  },
+  step: dt => {
+    if (!cam) return;
+    cam.spin(dt * 0.24, 0);
+    cam.step(dt);
+  },
+  draw,
+});
+
+app.onResize(a => { geom = a.fitCircle(22); });
+
+/* ---------- self-tests ---------- */
+
+DM.test('every knot builds a watertight orientable 1-boundary manifold with exact V-E+F = s-c', () => {
+  for (const key of Object.keys(KNOT_SPECS)) {
+    const spec = KNOT_SPECS[key];
+    const m = buildSeifertMesh(spec, 0.48);
+    if (!m.manifoldOrientable) return `${key} failed manifold/orientability check`;
+    if (m.boundaryLoops.length !== 1) return `${key} boundary has ${m.boundaryLoops.length} components (expected 1)`;
+    const expectedChi = spec.strands - spec.crossings.length;
+    if (m.euler !== expectedChi) return `${key} Euler V-E+F=${m.euler} != s-c=${expectedChi}`;
+    if (m.genus !== spec.minGenus) return `${key} genus=${m.genus} != expected ${spec.minGenus}`;
+  }
+  return true;
+});
+
+DM.test('half-twisted band normals start and end cleanly at +y on both Seifert disks', () => {
+  const eps = 1e-4;
+  for (const sign of [1, -1]) {
+    for (const u of [0, 1]) {
+      const p0 = bandPoint(0.44, 0.24, 0.94, -0.24, 0.35, sign, 0.20, 0.12, u, 0);
+      const pu = bandPoint(0.44, 0.24, 0.94, -0.24, 0.35, sign, 0.20, 0.12, u === 0 ? eps : 1 - eps, 0);
+      const pv = bandPoint(0.44, 0.24, 0.94, -0.24, 0.35, sign, 0.20, 0.12, u, eps);
+      const du = u === 0
+        ? [pu[0] - p0[0], pu[1] - p0[1], pu[2] - p0[2]]
+        : [p0[0] - pu[0], p0[1] - pu[1], p0[2] - pu[2]];
+      const dv = [pv[0] - p0[0], pv[1] - p0[1], pv[2] - p0[2]];
+      const nx = du[1] * dv[2] - du[2] * dv[1];
+      const ny = du[2] * dv[0] - du[0] * dv[2];
+      const nz = du[0] * dv[1] - du[1] * dv[0];
+      const len = Math.hypot(nx, ny, nz);
+      if (!(ny / len > 0.99)) return `band normal ny=${ny / len} at u=${u}, sign=${sign}`;
+    }
+  }
+  return true;
+});
+</script>
+</body>
+</html>

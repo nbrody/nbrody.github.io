@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '030',
+      date: '2026-12-17',
+      file: '2026-12-17-seifert-surfaces-knot-genus.html',
+      title: 'Seifert Surfaces & Knot Genus',
+      hook: 'Smoothing oriented crossings turns any knot diagram into disks joined by half-twisted bands.',
+      topics: ['topology', 'geometry'],
+      defaultTheme: 'dark',
+      form: '3d',
+    },
+    {
       plate: '029',
       date: '2026-12-16',
       file: '2026-12-16-fenchel-nielsen-hyperbolic-pants.html',

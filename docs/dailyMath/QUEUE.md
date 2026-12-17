@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Seifert Surfaces & Knot Genus
-- topics: topology, geometry · form: 3D orientable spanning surface & twisted bands · theme: dark · modules: `space3d`, `draw`, `tex`
-- idea: smoothing every crossing of an oriented knot diagram yields disjoint Seifert circles connected by half-twisted bands, building a two-sided surface in $\mathbb{R}^3$ bounded by the knot.
-- gesture: drag to orbit the 3D Seifert surface, switch knot diagrams (trefoil, figure-eight, $(2,q)$ torus knots), or toggle checkerboard vs oriented band shading.
-- aha: the surface Euler characteristic $\chi = s - c$ immediately yields an upper bound on knot genus $g = \frac{1 - s + c}{2}$, matching the exact minimal genus for alternating knots.
-- live check: orientability of all band gluings and exact Euler-genus identity $2g = 1 - (s - c)$ (`DM.check`).
-- tour: trefoil Seifert circles and twisted bands -> orbit the 3D genus-1 surface -> switch to the figure-eight knot -> compare alternating $(2,q)$ torus knot genus growth.
-- math: Herbert Seifert (1934); Seifert's algorithm proves every tame knot bounds a compact orientable surface in $\mathbb{R}^3$, enabling Alexander invariants and Thurston norm bounds.
-
 ## Gromov $\delta$-Hyperbolic Thin Triangles & Dehn's Algorithm
 - topics: groups, hyperbolic · form: 2D hyperbolic geodesic triangles & Cayley word loop · theme: light · modules: `draw`, `math-complex`, `tex`
 - idea: in any $\delta$-hyperbolic metric space, every geodesic triangle is $\delta$-thin—each side stays within distance $\delta$ of the union of the other two—forcing closed word loops to contain short-cutting relators.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: eigenvalue product $\lambda_+ \lambda_- = \det(A) = 1$ and golden stretch factor $\lambda = \frac{3+\sqrt{5}}{2}$ for $A = \begin{pmatrix}2&1\\1&1\end{pmatrix}$ (`DM.check`).
 - tour: periodic elliptic rotation -> parabolic Dehn twist shearing vertical fibers -> hyperbolic pseudo-Anosov stretch along irrational eigen-leaves -> trace a suspended periodic orbit closing inside the mapping torus.
 - math: Jakob Nielsen (1927–1944) and William Thurston (1988); the Nielsen–Thurston classification links mapping class groups, measured foliations, and Thurston's hyperbolization of fibered 3-manifolds.
+
+## Minkowski’s Convex Body Theorem & Lattice Geometry
+- topics: numbers, geometry · form: panes+plot (symmetric convex body over $\mathbb{Z}^2$ lattice | area-to-determinant threshold $4\det\Lambda$) · theme: light · modules: `draw`, `plot`, `math-linalg`, `tex`
+- idea: any centrally symmetric convex region in $\mathbb{R}^n$ with volume exceeding $2^n \det\Lambda$ must trap at least one nonzero lattice point of $\Lambda$.
+- gesture: drag the lattice basis vectors or reshape the centrally symmetric ellipse/diamond to watch a lattice point enter the body as $\operatorname{Area}(K)$ crosses $4\det\Lambda$.
+- aha: halving $K$ creates translates $\frac{1}{2}K + v$ whose total area exceeds $\det\Lambda$, forcing two translates to overlap on the fundamental torus $\mathbb{R}^2/\Lambda$ by the pigeonhole principle.
+- live check: exact area bound $\operatorname{Area}(K) > 4\det\Lambda$ and nonzero trapped lattice point count (`DM.check`).
+- tour: sub-threshold ellipse avoiding all nonzero integer points -> expand area past $4$ to trap $(1,0)$ -> shear the lattice via $\mathrm{SL}_2(\mathbb{Z})$ preserving $\det\Lambda = 1$ -> overlap half-bodies on the torus.
+- math: Hermann Minkowski (1896); the geometry of numbers converts volumetric pigeonhole overlaps into existence of small nonzero lattice vectors, proving Fermat's two-square theorem and algebraic unit bounds.
