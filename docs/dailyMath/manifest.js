@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '031',
+      date: '2026-12-18',
+      file: '2026-12-18-gromov-thin-triangles-dehn.html',
+      title: 'Gromov Thin Triangles & Dehn’s Algorithm',
+      hook: 'Hyperbolic triangles hug an internal tripod, forcing closed group loops to admit greedy shortcuts.',
+      topics: ['groups', 'hyperbolic'],
+      defaultTheme: 'light',
+      form: '2d',
+    },
+    {
       plate: '030',
       date: '2026-12-17',
       file: '2026-12-17-seifert-surfaces-knot-genus.html',

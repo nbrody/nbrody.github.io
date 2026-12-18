@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Gromov Thin Triangles &amp; Dehn’s Algorithm · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-complex.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: Gromov thin triangles in H^2, E^2 comparison & {5,4} Dehn loop ---------- */
+
+const cx = DM.cx;
+const mob = DM.mob;
+const hyp = DM.hyp;
+
+const DELTA_H2 = Math.log(1 + Math.SQRT2);       // ln(1 + sqrt(2)) ~ 0.881373587
+const INRADIUS_CAP = 0.5 * Math.log(3);          // (1/2) ln 3 = atanh(1/2) ~ 0.549306144
+const MAX_HYP_R = 5.4;
+
+function wrapSignedPi(a) {
+  let x = (a + Math.PI) % (2 * Math.PI);
+  if (x < 0) x += 2 * Math.PI;
+  return x - Math.PI;
+}
+
+function polarToDisk(ang, hypR) {
+  const r = Math.tanh(DM.clamp(hypR, 0, MAX_HYP_R) * 0.5);
+  return [r * Math.cos(ang), r * Math.sin(ang)];
+}
+
+function diskToPolar(z) {
+  const r = Math.min(0.996, Math.hypot(z[0], z[1]));
+  return {
+    ang: Math.atan2(z[1], z[0]),
+    hypR: 2 * Math.atanh(r),
+  };
+}
+
+// Point on hyperbolic geodesic segment UV at hyperbolic distance t from U
+function geodesicPointAtDist(U, V, t) {
+  const invU = hyp.diskIsometry([-U[0], -U[1]], 0);
+  const fwdU = hyp.diskIsometry(U, 0);
+  const Vp = mob.apply(invU, V);
+  const len = Math.hypot(Vp[0], Vp[1]);
+  if (len < 1e-12) return [U[0], U[1]];
+  const rho = Math.min(len, Math.tanh(Math.max(0, t) * 0.5));
+  return mob.apply(fwdU, [(Vp[0] / len) * rho, (Vp[1] / len) * rho]);
+}
+
+// Uniformly sample N+1 points in hyperbolic arc length along geodesic UV
+function sampleGeodesic(U, V, n = 48) {
+  const invU = hyp.diskIsometry([-U[0], -U[1]], 0);
+  const fwdU = hyp.diskIsometry(U, 0);
+  const Vp = mob.apply(invU, V);
+  const len = Math.hypot(Vp[0], Vp[1]);
+  if (len < 1e-12) return [U, V];
+  const ux = Vp[0] / len, uy = Vp[1] / len;
+  const L = 2 * Math.atanh(Math.min(0.999999, len));
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const rho = Math.tanh((0.5 * L * i) / n);
+    pts.push(mob.apply(fwdU, [ux * rho, uy * rho]));
+  }
+  return pts;
+}
+
+// Exact closest point on hyperbolic geodesic segment UV to P, plus hyperbolic distance
+function closestOnGeodesicSegment(P, U, V) {
+  const invU = hyp.diskIsometry([-U[0], -U[1]], 0);
+  const fwdU = hyp.diskIsometry(U, 0);
+  const Vp = mob.apply(invU, V);
+  const rV = Math.hypot(Vp[0], Vp[1]);
+  if (rV < 1e-12) return { pt: [U[0], U[1]], dist: hyp.diskDist(P, U) };
+
+  const ux = Vp[0] / rV, uy = Vp[1] / rV;
+  const Pp = mob.apply(invU, P);
+  // Rotate Pp into frame where U'=0 and V'=[rV, 0]
+  const u = Pp[0] * ux + Pp[1] * uy;
+  const v = -Pp[0] * uy + Pp[1] * ux;
+
+  let x0 = 0;
+  if (Math.abs(u) >= 1e-12) {
+    const c = (1 + u * u + v * v) / (2 * u);
+    x0 = c - Math.sign(c) * Math.sqrt(Math.max(0, c * c - 1));
+  }
+  const xStar = DM.clamp(x0, 0, rV);
+  const q = mob.apply(fwdU, [xStar * ux, xStar * uy]);
+  return { pt: q, dist: hyp.diskDist(P, q) };
+}
+
+// Exact hyperbolic delta-neighborhood polygon around geodesic segment UV
+function geodesicTubePolygon(U, V, delta = DELTA_H2, nSeg = 26, nCap = 14) {
+  const invU = hyp.diskIsometry([-U[0], -U[1]], 0);
+  const fwdU = hyp.diskIsometry(U, 0);
+  const Vp = mob.apply(invU, V);
+  const rV = Math.hypot(Vp[0], Vp[1]);
+  if (rV < 1e-11) {
+    const rho = Math.tanh(delta * 0.5);
+    const ring = [];
+    for (let i = 0; i < 32; i++) {
+      const a = (2 * Math.PI * i) / 32;
+      ring.push(mob.apply(fwdU, [rho * Math.cos(a), rho * Math.sin(a)]));
+    }
+    return ring;
+  }
+
+  const L = 2 * Math.atanh(Math.min(0.999999, rV));
+  const ux = Vp[0] / rV, uy = Vp[1] / rV;
+  const rotFwd = mob.of([ux, uy], [0, 0], [0, 0], [1, 0], false);
+  const toWorld = mob.mul(fwdU, rotFwd);
+
+  const tanD = Math.tanh(delta * 0.5);
+  const top = [];
+  const bot = [];
+
+  for (let i = 0; i <= nSeg; i++) {
+    const t = (L * i) / nSeg;
+    const x = Math.tanh(t * 0.5);
+    const T = mob.of([1, 0], [x, 0], [x, 0], [1, 0], false);
+    const map = mob.mul(toWorld, T);
+    top.push(mob.apply(map, [0, tanD]));
+    bot.push(mob.apply(map, [0, -tanD]));
+  }
+
+  // Semicircular endcap at V (right end, angles pi/2 down to -pi/2)
+  const TV = mob.of([1, 0], [rV, 0], [rV, 0], [1, 0], false);
+  const mapV = mob.mul(toWorld, TV);
+  const capV = [];
+  for (let i = 1; i < nCap; i++) {
+    const a = Math.PI * 0.5 - (Math.PI * i) / nCap;
+    capV.push(mob.apply(mapV, [tanD * Math.cos(a), tanD * Math.sin(a)]));
+  }
+
+  // Semicircular endcap at U (left end, angles -pi/2 down to -3pi/2)
+  const capU = [];
+  for (let i = 1; i < nCap; i++) {
+    const a = -Math.PI * 0.5 - (Math.PI * i) / nCap;
+    capU.push(mob.apply(toWorld, [tanD * Math.cos(a), tanD * Math.sin(a)]));
+  }
+
+  return top.concat(capV, bot.reverse(), capU);
+}
+
+// Complete exact hyperbolic triangle analysis in D^2
+function analyzeHyperbolicTriangle(A, B, C) {
+  const a = hyp.diskDist(B, C);
+  const b = hyp.diskDist(C, A);
+  const c = hyp.diskDist(A, B);
+  const s = 0.5 * (a + b + c);
+  const gA = Math.max(0, 0.5 * (b + c - a));
+  const gB = Math.max(0, 0.5 * (a + c - b));
+  const gC = Math.max(0, 0.5 * (a + b - c));
+
+  const Pa = geodesicPointAtDist(B, C, gB);
+  const Pb = geodesicPointAtDist(C, A, gC);
+  const Pc = geodesicPointAtDist(A, B, gA);
+
+  const invA = hyp.diskIsometry([-A[0], -A[1]], 0);
+  const fwdA = hyp.diskIsometry(A, 0);
+  const Bp = mob.apply(invA, B);
+  const Cp = mob.apply(invA, C);
+  const angB = Math.atan2(Bp[1], Bp[0]);
+  const angC = Math.atan2(Cp[1], Cp[0]);
+  const dAng = wrapSignedPi(angC - angB);
+  const alpha = Math.abs(dAng);
+
+  let r = 0, I = Pa, incircle = { center: I, r: 0 };
+  if (alpha > 1e-5 && Math.PI - alpha > 1e-5 && gA > 1e-7) {
+    const tanhR = Math.min(0.999999, Math.sinh(gA) * Math.tan(alpha * 0.5));
+    r = Math.atanh(tanhR);
+    const tanhH = Math.min(0.999999, Math.tanh(gA) / Math.cos(alpha * 0.5));
+    const h = Math.atanh(tanhH);
+    const rhoI = Math.tanh(h * 0.5);
+    const bis = angB + 0.5 * dAng;
+    I = mob.apply(fwdA, [rhoI * Math.cos(bis), rhoI * Math.sin(bis)]);
+    const img = mob.circleImage(hyp.diskIsometry(I, 0), { center: [0, 0], r: Math.tanh(r * 0.5) });
+    incircle = img.kind === 'circle' ? { center: img.center, r: img.r } : { center: I, r: 0 };
+  }
+
+  // Exact worst-case witness on side BC -> CA U AB, plus global thinness over all 3 sides
+  function sideWorst(U, V, X1, Y1, X2, Y2, midAnchor) {
+    const samples = sampleGeodesic(U, V, 56);
+    if (midAnchor) samples.push(midAnchor);
+    let best = { dist: -1, p: U, q: U };
+    for (const p of samples) {
+      const c1 = closestOnGeodesicSegment(p, X1, Y1);
+      const c2 = closestOnGeodesicSegment(p, X2, Y2);
+      const nearest = c1.dist <= c2.dist ? c1 : c2;
+      if (nearest.dist > best.dist) best = { dist: nearest.dist, p, q: nearest.pt };
+    }
+    return best;
+  }
+
+  const wBC = sideWorst(B, C, C, A, A, B, Pa);
+  const wCA = sideWorst(C, A, A, B, B, C, Pb);
+  const wAB = sideWorst(A, B, B, C, C, A, Pc);
+  const thinness = Math.max(wBC.dist, wCA.dist, wAB.dist);
+
+  return {
+    A, B, C,
+    a, b, c, s,
+    gA, gB, gC,
+    Pa, Pb, Pc,
+    I, r, incircle,
+    witnessBC: wBC,
+    thinness,
+  };
+}
+
+// Euclidean triangle analysis in R^2
+function analyzeEuclideanTriangle(A, B, C) {
+  const a = Math.hypot(B[0] - C[0], B[1] - C[1]);
+  const b = Math.hypot(C[0] - A[0], C[1] - A[1]);
+  const c = Math.hypot(A[0] - B[0], A[1] - B[1]);
+  const perim = a + b + c;
+  const s = 0.5 * perim;
+  const gA = Math.max(0, s - a);
+  const gB = Math.max(0, s - b);
+  const gC = Math.max(0, s - c);
+
+  const area2 = Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]));
+  const area = 0.5 * area2;
+  const r = perim > 1e-12 ? area / s : 0;
+  const I = perim > 1e-12
+    ? [(a * A[0] + b * B[0] + c * C[0]) / perim, (a * A[1] + b * B[1] + c * C[1]) / perim]
+    : [A[0], A[1]];
+
+  const lerpPt = (U, V, t) => [U[0] + (V[0] - U[0]) * t, U[1] + (V[1] - U[1]) * t];
+  const Pa = a > 1e-12 ? lerpPt(B, C, gB / a) : B;
+  const Pb = b > 1e-12 ? lerpPt(C, A, gC / b) : C;
+  const Pc = c > 1e-12 ? lerpPt(A, B, gA / c) : A;
+
+  function closestSeg(P, U, V) {
+    const dx = V[0] - U[0], dy = V[1] - U[1];
+    const l2 = dx * dx + dy * dy;
+    if (l2 < 1e-14) return { pt: U, dist: Math.hypot(P[0] - U[0], P[1] - U[1]) };
+    const t = DM.clamp(((P[0] - U[0]) * dx + (P[1] - U[1]) * dy) / l2, 0, 1);
+    const q = [U[0] + t * dx, U[1] + t * dy];
+    return { pt: q, dist: Math.hypot(P[0] - q[0], P[1] - q[1]) };
+  }
+
+  let witnessBC = { dist: 0, p: Pa, q: Pb };
+  for (let i = 0; i <= 40; i++) {
+    const p = lerpPt(B, C, i / 40);
+    const c1 = closestSeg(p, C, A);
+    const c2 = closestSeg(p, A, B);
+    const best = c1.dist <= c2.dist ? c1 : c2;
+    if (best.dist > witnessBC.dist) witnessBC = { dist: best.dist, p, q: best.pt };
+  }
+
+  return { A, B, C, a, b, c, s, area, gA, gB, gC, Pa, Pb, Pc, I, r, witnessBC };
+}
+
+/* ---------- {5,4} hyperbolic pentagon tiling & Dehn's greedy loop-shortening algorithm ---------- */
+
+function reflectAcrossGeodesic(z, P, Q) {
+  const g = hyp.diskGeodesic(P, Q);
+  if (g.kind === 'line') {
+    const dx = Q[0] - P[0], dy = Q[1] - P[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const dot = z[0] * ux + z[1] * uy;
+    return [2 * dot * ux - z[0], 2 * dot * uy - z[1]];
+  }
+  const dx = z[0] - g.cx, dy = z[1] - g.cy;
+  const d2 = dx * dx + dy * dy;
+  if (d2 < 1e-16) return [z[0], z[1]];
+  const s = (g.r * g.r) / d2;
+  return [g.cx + s * dx, g.cy + s * dy];
+}
+
+function buildTiling54(maxTiles = 46) {
+  const coshR = 1 / Math.tan(Math.PI / 5);
+  const rV = Math.sqrt((coshR - 1) / (coshR + 1));
+
+  const ptKey = p => `${Math.round(p[0] * 1e5)},${Math.round(p[1] * 1e5)}`;
+  const verts = [];
+  const vertMap = new Map();
+  function addVert(p) {
+    const k = ptKey(p);
+    if (vertMap.has(k)) return vertMap.get(k);
+    const id = verts.length;
+    verts.push(p);
+    vertMap.set(k, id);
+    return id;
+  }
+
+  const rootPoly = [];
+  for (let i = 0; i < 5; i++) {
+    const a = (2 * Math.PI * i) / 5 - Math.PI / 2;
+    rootPoly.push(addVert([rV * Math.cos(a), rV * Math.sin(a)]));
+  }
+
+  const faces = [{ verts: rootPoly, center: [0, 0], depth: 0 }];
+  const faceMap = new Map([[ptKey([0, 0]), 0]]);
+  const queue = [0];
+
+  while (queue.length && faces.length < maxTiles) {
+    const fi = queue.shift();
+    const f = faces[fi];
+    if (f.depth >= 2) continue;
+    for (let e = 0; e < 5; e++) {
+      if (faces.length >= maxTiles) break;
+      const u = verts[f.verts[e]];
+      const v = verts[f.verts[(e + 1) % 5]];
+      const nc = reflectAcrossGeodesic(f.center, u, v);
+      const ck = ptKey(nc);
+      if (faceMap.has(ck)) continue;
+      // Reflect all 5 vertices in reverse order to preserve orientation
+      const nVerts = [];
+      for (let k = 0; k < 5; k++) {
+        const rv = reflectAcrossGeodesic(verts[f.verts[k]], u, v);
+        nVerts.push(addVert(rv));
+      }
+      nVerts.reverse();
+      const nf = faces.length;
+      faces.push({ verts: nVerts, center: nc, depth: f.depth + 1 });
+      faceMap.set(ck, nf);
+      queue.push(nf);
+    }
+  }
+
+  // Unique edges & face adjacency
+  const edgeSet = new Map();
+  const edges = [];
+  const edgeFaces = new Map();
+  const ek = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+  faces.forEach((f, fi) => {
+    for (let i = 0; i < 5; i++) {
+      const a = f.verts[i], b = f.verts[(i + 1) % 5];
+      const key = ek(a, b);
+      if (!edgeSet.has(key)) {
+        edgeSet.set(key, edges.length);
+        edges.push([a, b]);
+        edgeFaces.set(key, []);
+      }
+      edgeFaces.get(key).push(fi);
+    }
+  });
+
+  // Neighbors per face
+  const adj = faces.map((f, fi) => {
+    const nb = [];
+    for (let i = 0; i < 5; i++) {
+      const key = ek(f.verts[i], f.verts[(i + 1) % 5]);
+      for (const other of edgeFaces.get(key)) {
+        if (other !== fi) nb.push(other);
+      }
+    }
+    return nb;
+  });
+
+  return { verts, edges, faces, adj, rV };
+}
+
+// Extract the outer boundary cycle of a simply-connected cluster of faces in {5,4}
+function boundaryLoopOfFaces(tiling, faceIds) {
+  const chosen = new Set(faceIds);
+  const directedNext = new Map();
+  for (const fi of faceIds) {
+    const fv = tiling.faces[fi].verts;
+    for (let i = 0; i < 5; i++) {
+      const a = fv[i], b = fv[(i + 1) % 5];
+      // Check if twin edge (b,a) belongs to another chosen face
+      let shared = false;
+      for (const fj of tiling.adj[fi]) {
+        if (!chosen.has(fj)) continue;
+        const ov = tiling.faces[fj].verts;
+        for (let j = 0; j < 5; j++) {
+          if (ov[j] === b && ov[(j + 1) % 5] === a) { shared = true; break; }
+        }
+        if (shared) break;
+      }
+      if (!shared) directedNext.set(a, b);
+    }
+  }
+  const start = directedNext.keys().next().value;
+  if (start === undefined) return [];
+  const loop = [start];
+  let cur = directedNext.get(start);
+  while (cur !== undefined && cur !== start && loop.length <= directedNext.size + 2) {
+    loop.push(cur);
+    cur = directedNext.get(cur);
+  }
+  return loop;
+}
+
+function reduceLoopSpurs(loop) {
+  let arr = loop.slice();
+  let changed = true;
+  while (changed && arr.length >= 2) {
+    changed = false;
+    for (let i = 0; i < arr.length; i++) {
+      const prev = (i - 1 + arr.length) % arr.length;
+      const next = (i + 1) % arr.length;
+      if (arr.length >= 2 && arr[i] === arr[next]) {
+        arr.splice(i, 1);
+        changed = true;
+        break;
+      }
+      if (arr.length >= 3 && arr[prev] === arr[next]) {
+        // Remove i and next (handle wrap carefully)
+        const hi = Math.max(i, next), lo = Math.min(i, next);
+        arr.splice(hi, 1);
+        arr.splice(lo, 1);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return arr;
+}
+
+// Find a Dehn greedy shortcut (>= 3 consecutive edges of a pentagon face, or spur)
+function findDehnShortcut(loop, tiling) {
+  if (loop.length === 0) return null;
+  if (loop.length <= 2) return { kind: 'spur', nextLoop: [], removedLen: loop.length, addedLen: 0, oldPath: loop.concat([loop[0]]), newPath: [] };
+
+  // Check for backtracking spur first
+  for (let i = 0; i < loop.length; i++) {
+    const prev = (i - 1 + loop.length) % loop.length;
+    const next = (i + 1) % loop.length;
+    if (loop[prev] === loop[next]) {
+      const oldPath = [loop[prev], loop[i], loop[next]];
+      const nl = reduceLoopSpurs(loop);
+      return { kind: 'spur', nextLoop: nl, removedLen: 2, addedLen: 0, oldPath, newPath: [loop[prev]] };
+    }
+  }
+
+  let best = null;
+  const n = loop.length;
+  const maxK = n === 5 ? 5 : 4;
+  for (let fi = 0; fi < tiling.faces.length; fi++) {
+    const fv = tiling.faces[fi].verts;
+    for (const dir of [1, -1]) {
+      const cyc = dir === 1 ? fv : fv.slice().reverse();
+      for (let fs = 0; fs < 5; fs++) {
+        for (let k = maxK; k >= 3; k--) {
+          if (k > n) continue;
+          // Match k edges -> k+1 vertices (or k vertices when k === 5 and n === 5)
+          const seq = [];
+          for (let j = 0; j < (k === 5 ? 5 : k + 1); j++) {
+            seq.push(cyc[(fs + j) % 5]);
+          }
+          for (let ls = 0; ls < n; ls++) {
+            let ok = true;
+            for (let j = 0; j < seq.length; j++) {
+              if (loop[(ls + j) % n] !== seq[j]) { ok = false; break; }
+            }
+            if (!ok) continue;
+            if (best && k <= best.k) continue;
+
+            if (k === 5 && n === 5) {
+              best = {
+                kind: 'face',
+                faceIdx: fi,
+                k: 5,
+                removedLen: 5,
+                addedLen: 0,
+                oldPath: seq.concat([seq[0]]),
+                newPath: [],
+                nextLoop: [],
+              };
+            } else {
+              // Complementary path from seq[0] to seq[k] on cyc
+              const comp = [];
+              const remEdges = 5 - k;
+              for (let j = 0; j <= remEdges; j++) {
+                comp.push(cyc[(fs - j + 5) % 5]);
+              }
+              // Build nextLoop by replacing loop[ls .. ls+k] with comp
+              const rotated = [];
+              for (let j = 0; j < n; j++) rotated.push(loop[(ls + j) % n]);
+              const rawNext = comp.concat(rotated.slice(k + 1));
+              const nextLoop = reduceLoopSpurs(rawNext);
+              best = {
+                kind: 'face',
+                faceIdx: fi,
+                k,
+                removedLen: k,
+                addedLen: remEdges,
+                oldPath: seq,
+                newPath: comp,
+                nextLoop,
+              };
+            }
+          }
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/* ---------- state ---------- */
+
+const TILING = buildTiling54(46);
+const INITIAL_LOOP = boundaryLoopOfFaces(TILING, [0, 1, 2, 8]);
+
+const PRESETS = [
+  // [ang, baseHypDist] at scale = 1.45
+  [
+    { ang: 0.42, baseR: 0.92 },
+    { ang: 2.38, baseR: 1.05 },
+    { ang: -1.42, baseR: 0.98 },
+  ],
+  [
+    { ang: 0.18, baseR: 1.45 },
+    { ang: 2.08, baseR: 1.25 },
+    { ang: -1.75, baseR: 1.38 },
+  ],
+  [
+    { ang: 0.95, baseR: 0.65 },
+    { ang: 2.90, baseR: 1.55 },
+    { ang: -0.68, baseR: 1.40 },
+  ],
+  [
+    { ang: 0.65, baseR: 1.85 },
+    { ang: 2.75, baseR: 1.85 },
+    { ang: -1.45, baseR: 1.85 },
+  ],
+];
+
+let presetIdx = 0;
+let baseVerts = PRESETS[0].map(v => ({ ...v }));
+let dehnLoop = INITIAL_LOOP.slice();
+let dehnHistory = [];
+let dehnAnim = 0;
+let geom = { x: 0, y: 0, r: 100 };
+let hoverIdx = -1;
+let dragIdx = -1;
+let texLabels = null;
+let dehnStepAccum = 0;
+
+function getTriangleVertices(scale) {
+  return baseVerts.map(v => polarToDisk(v.ang, v.baseR * scale));
+}
+
+function getEuclideanVertices(scale) {
+  return baseVerts.map(v => {
+    const d = Math.min(4.6, v.baseR * scale);
+    return [d * Math.cos(v.ang), d * Math.sin(v.ang)];
+  });
+}
+
+function diskToScreen(z, zoom = 1) {
+  return [geom.x + geom.r * zoom * z[0], geom.y - geom.r * zoom * z[1]];
+}
+
+function screenToDisk(px, py, zoom = 1) {
+  return [(px - geom.x) / (geom.r * zoom), -(py - geom.y) / (geom.r * zoom)];
+}
+
+function drawGeodesicArc(ctx, U, V, color, width, opts = {}, zoom = 1) {
+  const g = hyp.diskGeodesic(U, V);
+  if (g.kind === 'line') {
+    const p1 = diskToScreen(g.p1, zoom);
+    const p2 = diskToScreen(g.p2, zoom);
+    DM.line(ctx, p1[0], p1[1], p2[0], p2[1], color, width, opts);
+  } else {
+    const c = diskToScreen([g.cx, g.cy], zoom);
+    const r = g.r * geom.r * zoom;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(c[0], c[1], r, -g.a1, -g.a2, !g.ccw);
+    if (opts.dash) ctx.setLineDash(opts.dash);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const mode = app.get('mode');
+  const scale = app.get('scale');
+  const showTube = app.get('tube');
+  const isDark = app.theme === 'dark';
+
+  DM.clear(app);
+
+  if (mode === 'hyp') {
+    drawHyperbolicMode(app, ctx, P, scale, showTube, isDark);
+  } else if (mode === 'euc') {
+    drawEuclideanMode(app, ctx, P, scale, showTube, isDark);
+  } else {
+    drawDehnMode(app, ctx, P, scale, showTube, isDark);
+  }
+}
+
+function drawDiskGround(ctx, P, isDark, zoom = 1) {
+  // Ground disk
+  DM.circle(ctx, geom.x, geom.y, geom.r, P.hairlineStrong, 1.4, {
+    fill: DM.rgba(P.surface, isDark ? 0.85 : 0.92),
+  });
+
+  // Subtle hyperbolic compass rings at d = 1, 2, 3
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(geom.x, geom.y, geom.r, 0, Math.PI * 2);
+  ctx.clip();
+  for (const d of [1, 2, 3]) {
+    const rr = Math.tanh(d * 0.5) * geom.r * zoom;
+    if (rr < geom.r - 2) {
+      DM.ring(ctx, geom.x, geom.y, rr, P.hairline, 0.8, { dash: [3, 4] });
+    }
+  }
+  ctx.restore();
+}
+
+function drawHyperbolicMode(app, ctx, P, scale, showTube, isDark) {
+  drawDiskGround(ctx, P, isDark, 1);
+
+  const [A, B, C] = getTriangleVertices(scale);
+  const tri = analyzeHyperbolicTriangle(A, B, C);
+
+  // Clip interior features strictly to D^2
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(geom.x, geom.y, geom.r - 0.5, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Delta-band around sides b = CA and c = AB
+  if (showTube) {
+    const tubeCol = DM.rgba(P.cobalt, isDark ? 0.14 : 0.10);
+    const tubeStroke = DM.rgba(P.cobalt, isDark ? 0.34 : 0.25);
+    for (const [U, V] of [[C, A], [A, B]]) {
+      const poly = geodesicTubePolygon(U, V, DELTA_H2).map(p => diskToScreen(p));
+      DM.polygon(ctx, poly, tubeCol, tubeStroke, 0.9, { dash: [4, 3] });
+    }
+  }
+
+  // Geodesic triangle fill
+  const sAB = sampleGeodesic(A, B, 28);
+  const sBC = sampleGeodesic(B, C, 28);
+  const sCA = sampleGeodesic(C, A, 28);
+  const polyPts = sAB.concat(sBC.slice(1), sCA.slice(1, -1)).map(p => diskToScreen(p));
+  DM.polygon(ctx, polyPts, DM.rgba(P.cobalt, isDark ? 0.09 : 0.06), null, 0);
+
+  // Inscribed circle (exact hyperbolic circle!)
+  if (tri.incircle.r * geom.r > 1) {
+    const ic = diskToScreen(tri.incircle.center);
+    DM.circle(ctx, ic[0], ic[1], tri.incircle.r * geom.r, P.verdigris, 1.5, {
+      fill: DM.rgba(P.verdigris, isDark ? 0.18 : 0.12),
+    });
+  }
+
+  // Internal tripod spokes I -> Pa, Pb, Pc
+  const Iscr = diskToScreen(tri.I);
+  for (const T of [tri.Pa, tri.Pb, tri.Pc]) {
+    drawGeodesicArc(ctx, tri.I, T, P.verdigris, 1.6);
+    const Ts = diskToScreen(T);
+    DM.dot(ctx, Ts[0], Ts[1], 3.3, P.verdigris, { stroke: P.surface, strokeWidth: 1 });
+  }
+  DM.dot(ctx, Iscr[0], Iscr[1], 4.2, P.verdigris, { stroke: P.surface, strokeWidth: 1.2 });
+
+  // Geodesic sides: b (CA) & c (AB) in cobalt; a (BC) in vermilion
+  drawGeodesicArc(ctx, C, A, P.cobalt, 2.2);
+  drawGeodesicArc(ctx, A, B, P.cobalt, 2.2);
+  drawGeodesicArc(ctx, B, C, P.vermilion, 2.4);
+
+  // Worst-case thinness bridge from p* on BC to b U c
+  const wp = diskToScreen(tri.witnessBC.p);
+  const wq = diskToScreen(tri.witnessBC.q);
+  const bridgeLen = Math.hypot(wp[0] - wq[0], wp[1] - wq[1]);
+  if (bridgeLen > 2) {
+    drawGeodesicArc(ctx, tri.witnessBC.p, tri.witnessBC.q, P.ochre, 2.0, { dash: [4, 3] });
+    DM.dot(ctx, wp[0], wp[1], 3.4, P.ochre, { stroke: P.surface, strokeWidth: 1 });
+    DM.dot(ctx, wq[0], wq[1], 3.0, P.ochre);
+  }
+
+  ctx.restore();
+
+  // Draggable vertices
+  const names = ['A', 'B', 'C'];
+  const vCols = [P.cobalt, P.vermilion, P.vermilion];
+  const scrVerts = [A, B, C].map(p => diskToScreen(p));
+  scrVerts.forEach(([x, y], i) => {
+    const active = i === dragIdx || i === hoverIdx;
+    DM.dot(ctx, x, y, active ? 7.2 : 5.6, vCols[i], {
+      stroke: P.surface,
+      strokeWidth: 1.8,
+      glow: active ? 6 : 0,
+    });
+  });
+
+  // Pinned KaTeX labels
+  const cxTri = (scrVerts[0][0] + scrVerts[1][0] + scrVerts[2][0]) / 3;
+  const cyTri = (scrVerts[0][1] + scrVerts[1][1] + scrVerts[2][1]) / 3;
+  const labels = scrVerts.map(([x, y], i) => {
+    const dx = x - cxTri, dy = y - cyTri;
+    const len = Math.hypot(dx, dy) || 1;
+    const push = 16;
+    return {
+      key: 'v' + i,
+      tex: names[i],
+      x: x + (dx / len) * push,
+      y: y + (dy / len) * push,
+      color: vCols[i],
+      size: 14,
+    };
+  });
+
+  if (tri.incircle.r * geom.r > 20) {
+    labels.push({
+      key: 'inc',
+      tex: 'r',
+      x: Iscr[0] + 13,
+      y: Iscr[1] - 13,
+      color: P.verdigris,
+      size: 13,
+    });
+  }
+  if (bridgeLen > 16) {
+    const mx = 0.5 * (wp[0] + wq[0]);
+    const my = 0.5 * (wp[1] + wq[1]);
+    let bdx = -(wq[1] - wp[1]) / bridgeLen;
+    let bdy = (wq[0] - wp[0]) / bridgeLen;
+    // Push label away from incenter so it never collides with r
+    if ((mx + bdx * 15 - Iscr[0]) ** 2 + (my + bdy * 15 - Iscr[1]) ** 2 <
+        (mx - bdx * 15 - Iscr[0]) ** 2 + (my - bdy * 15 - Iscr[1]) ** 2) {
+      bdx = -bdx;
+      bdy = -bdy;
+    }
+    labels.push({
+      key: 'wit',
+      tex: '\\delta_\\triangle',
+      x: mx + bdx * 15,
+      y: my + bdy * 15,
+      color: P.ochre,
+      size: 12.5,
+    });
+  }
+  texLabels.set(labels);
+
+  app.legend([
+    { color: P.vermilion, label: 'Side ' + DM.tex('a'), line: true },
+    { color: P.cobalt, label: DM.tex('\\delta') + '-band of ' + DM.tex('b\\cup c'), line: true },
+    { color: P.verdigris, label: 'Incircle & tripod' },
+  ]);
+
+  app.readout(
+    `<span class="big">${DM.tex(`r = ${DM.fmt(tri.r, 3)} \\le \\tfrac{1}{2}\\ln 3`)}</span> ${DM.check(tri.r <= INRADIUS_CAP + 1e-8, 'bounded')}<br>` +
+    `${DM.tex(`\\delta_\\triangle = ${DM.fmt(tri.thinness, 3)} \\le \\ln(1+\\sqrt{2})`)} ${DM.check(tri.thinness <= DELTA_H2 + 1e-8, DM.tex('\\delta') + '-thin')}`
+  );
+}
+
+function drawEuclideanMode(app, ctx, P, scale, showTube, isDark) {
+  const safe = app.safeRect();
+  const rect = safe.fitRect(1.15, app.W <= 560 ? 12 : 20);
+  const worldR = 4.9;
+  const cam = DM.camera(rect, { xmin: -worldR, xmax: worldR, ymin: -worldR, ymax: worldR });
+
+  // Subtle architectural Euclidean frame & radial scale rings
+  DM.polygon(ctx, [
+    [rect.x, rect.y], [rect.x + rect.w, rect.y],
+    [rect.x + rect.w, rect.y + rect.h], [rect.x, rect.y + rect.h],
+  ], DM.rgba(P.surface, isDark ? 0.55 : 0.65), P.hairlineStrong, 1);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(rect.x, rect.y, rect.w, rect.h);
+  ctx.clip();
+
+  const origin = cam.toScreen(0, 0);
+  for (const rRing of [1, 2, 3, 4]) {
+    DM.ring(ctx, origin[0], origin[1], rRing * cam.scale, P.hairline, 0.8, { dash: [3, 4] });
+  }
+
+  const [A, B, C] = getEuclideanVertices(scale);
+  const euc = analyzeEuclideanTriangle(A, B, C);
+  const sA = cam.toScreen(A[0], A[1]);
+  const sB = cam.toScreen(B[0], B[1]);
+  const sC = cam.toScreen(C[0], C[1]);
+  const sI = cam.toScreen(euc.I[0], euc.I[1]);
+
+  // Euclidean delta-band around b U c (showing side a escapes it!)
+  if (showTube) {
+    const bandCol = DM.rgba(P.cobalt, isDark ? 0.13 : 0.09);
+    const bandStroke = DM.rgba(P.cobalt, isDark ? 0.30 : 0.24);
+    for (const [U, V] of [[C, A], [A, B]]) {
+      const dx = V[0] - U[0], dy = V[1] - U[1];
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = (-dy / len) * DELTA_H2, ny = (dx / len) * DELTA_H2;
+      const poly = [];
+      for (let i = 0; i <= 12; i++) {
+        const a = Math.atan2(dy, dx) + Math.PI * 0.5 + (Math.PI * i) / 12;
+        poly.push(cam.toScreen(U[0] + DELTA_H2 * Math.cos(a), U[1] + DELTA_H2 * Math.sin(a)));
+      }
+      for (let i = 0; i <= 12; i++) {
+        const a = Math.atan2(dy, dx) - Math.PI * 0.5 + (Math.PI * i) / 12;
+        poly.push(cam.toScreen(V[0] + DELTA_H2 * Math.cos(a), V[1] + DELTA_H2 * Math.sin(a)));
+      }
+      DM.polygon(ctx, poly, bandCol, bandStroke, 0.9, { dash: [4, 3] });
+    }
+  }
+
+  DM.polygon(ctx, [sA, sB, sC], DM.rgba(P.cobalt, isDark ? 0.09 : 0.06), null, 0);
+
+  // Euclidean incircle (grows unboundedly!)
+  DM.circle(ctx, sI[0], sI[1], euc.r * cam.scale, P.verdigris, 1.8, {
+    fill: DM.rgba(P.verdigris, isDark ? 0.16 : 0.11),
+  });
+
+  // Reference universal hyperbolic inradius cap (1/2) ln 3 centered at I
+  DM.ring(ctx, sI[0], sI[1], INRADIUS_CAP * cam.scale, P.ochre, 1.8, { dash: [4, 3] });
+
+  // Tripod spokes
+  for (const T of [euc.Pa, euc.Pb, euc.Pc]) {
+    const sT = cam.toScreen(T[0], T[1]);
+    DM.line(ctx, sI[0], sI[1], sT[0], sT[1], P.verdigris, 1.5);
+    DM.dot(ctx, sT[0], sT[1], 3.2, P.verdigris, { stroke: P.surface, strokeWidth: 1 });
+  }
+  DM.dot(ctx, sI[0], sI[1], 4.2, P.verdigris, { stroke: P.surface, strokeWidth: 1.2 });
+
+  // Sides
+  DM.line(ctx, sC[0], sC[1], sA[0], sA[1], P.cobalt, 2.2);
+  DM.line(ctx, sA[0], sA[1], sB[0], sB[1], P.cobalt, 2.2);
+  DM.line(ctx, sB[0], sB[1], sC[0], sC[1], P.vermilion, 2.4);
+
+  // Worst-case Euclidean witness bridge (exceeds delta!)
+  const sWp = cam.toScreen(euc.witnessBC.p[0], euc.witnessBC.p[1]);
+  const sWq = cam.toScreen(euc.witnessBC.q[0], euc.witnessBC.q[1]);
+  DM.dashed(ctx, sWp[0], sWp[1], sWq[0], sWq[1], P.ochre, 2.0, [4, 3]);
+  DM.dot(ctx, sWp[0], sWp[1], 3.3, P.ochre);
+
+  ctx.restore();
+
+  const names = ['A', 'B', 'C'];
+  const vCols = [P.cobalt, P.vermilion, P.vermilion];
+  const scrVerts = [sA, sB, sC];
+  scrVerts.forEach(([x, y], i) => {
+    const active = i === dragIdx || i === hoverIdx;
+    DM.dot(ctx, x, y, active ? 7.2 : 5.6, vCols[i], {
+      stroke: P.surface, strokeWidth: 1.8, glow: active ? 6 : 0,
+    });
+  });
+
+  const cxTri = (sA[0] + sB[0] + sC[0]) / 3;
+  const cyTri = (sA[1] + sB[1] + sC[1]) / 3;
+  const labels = scrVerts.map(([x, y], i) => {
+    const dx = x - cxTri, dy = y - cyTri;
+    const len = Math.hypot(dx, dy) || 1;
+    return {
+      key: 'ev' + i,
+      tex: names[i],
+      x: DM.clamp(x + (dx / len) * 16, rect.x + 12, rect.x + rect.w - 12),
+      y: DM.clamp(y + (dy / len) * 16, rect.y + 12, rect.y + rect.h - 12),
+      color: vCols[i],
+      size: 14,
+    };
+  });
+  if (euc.r * cam.scale > 16) {
+    labels.push({ key: 'er', tex: 'r_{\\mathbb{E}}', x: sI[0] + 15, y: sI[1] - 15, color: P.verdigris, size: 13 });
+  }
+  if (euc.r > INRADIUS_CAP * 1.4 && INRADIUS_CAP * cam.scale > 16) {
+    labels.push({
+      key: 'ecap',
+      tex: 'r_{\\max}',
+      x: sI[0],
+      y: sI[1] + INRADIUS_CAP * cam.scale + 12,
+      color: P.ochre,
+      size: 11.5,
+    });
+  }
+  texLabels.set(labels);
+
+  app.legend([
+    { color: P.verdigris, label: 'Euclidean ' + DM.tex('r_{\\mathbb{E}}') },
+    { color: P.ochre, label: DM.tex('\\mathbb{H}^2') + ' cap ' + DM.tex('\\tfrac{1}{2}\\ln 3'), line: true },
+    { color: P.vermilion, label: 'Side ' + DM.tex('a'), line: true },
+  ]);
+
+  const ratio = euc.r / INRADIUS_CAP;
+  const exactInradius = euc.s > 1e-9 && Math.abs(euc.r - euc.area / euc.s) < 1e-9;
+  app.readout(
+    `<span class="big">${DM.tex(`r_{\\mathbb{E}} = ${DM.fmt(euc.r, 2)}`)}</span> <small>&nbsp;(${DM.fmt(ratio, 2)}× ${DM.tex('r_{\\max}')})</small><br>` +
+    `${DM.tex(`d(p^*, b\\cup c) = ${DM.fmt(euc.witnessBC.dist, 2)}`)} ${DM.check(exactInradius, 'unbounded in ' + DM.tex('\\mathbb{E}^2'))}`
+  );
+}
+
+function drawDehnMode(app, ctx, P, scale, showTube, isDark) {
+  const zoom = 0.85 + 0.35 * ((scale - 0.4) / 3.2);
+  drawDiskGround(ctx, P, isDark, zoom);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(geom.x, geom.y, geom.r - 0.5, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Draw {5,4} tiling edges
+  for (const [u, v] of TILING.edges) {
+    drawGeodesicArc(ctx, TILING.verts[u], TILING.verts[v], P.hairlineStrong, 0.9, {}, zoom);
+  }
+
+  const shortcut = findDehnShortcut(dehnLoop, TILING);
+
+  // Highlight active pentagon face if shortcut is a face reduction
+  if (shortcut && shortcut.kind === 'face') {
+    const fv = TILING.faces[shortcut.faceIdx].verts;
+    const facePts = [];
+    for (let i = 0; i < 5; i++) {
+      const seg = sampleGeodesic(TILING.verts[fv[i]], TILING.verts[fv[(i + 1) % 5]], 10);
+      facePts.push(...seg.slice(0, -1).map(p => diskToScreen(p, zoom)));
+    }
+    DM.polygon(ctx, facePts, DM.rgba(P.ochre, isDark ? 0.16 : 0.13), null, 0);
+  }
+
+  // Optional geodesic triangulation from basepoint v0 showing delta-thin triangles
+  if (showTube && dehnLoop.length >= 3) {
+    const v0 = TILING.verts[dehnLoop[0]];
+    for (let i = 2; i < dehnLoop.length - 1; i++) {
+      drawGeodesicArc(ctx, v0, TILING.verts[dehnLoop[i]], DM.rgba(P.plum, isDark ? 0.32 : 0.24), 1.0, { dash: [3, 3] }, zoom);
+    }
+  }
+
+  // Draw closed loop
+  if (dehnLoop.length >= 2) {
+    for (let i = 0; i < dehnLoop.length; i++) {
+      const u = TILING.verts[dehnLoop[i]];
+      const v = TILING.verts[dehnLoop[(i + 1) % dehnLoop.length]];
+      drawGeodesicArc(ctx, u, v, P.cobalt, 2.7, {}, zoom);
+    }
+  }
+
+  // Highlight the Dehn shortcut: old edges in vermilion, shorter replacement in dashed verdigris
+  if (shortcut) {
+    for (let i = 0; i < shortcut.oldPath.length - 1; i++) {
+      const u = TILING.verts[shortcut.oldPath[i]];
+      const v = TILING.verts[shortcut.oldPath[i + 1]];
+      drawGeodesicArc(ctx, u, v, P.vermilion, 3.6, {}, zoom);
+    }
+    for (let i = 0; i < shortcut.newPath.length - 1; i++) {
+      const u = TILING.verts[shortcut.newPath[i]];
+      const v = TILING.verts[shortcut.newPath[i + 1]];
+      drawGeodesicArc(ctx, u, v, P.verdigris, 2.8, { dash: [5, 4] }, zoom);
+    }
+  }
+
+  // Loop vertices + basepoint
+  const labels = [];
+  if (dehnLoop.length >= 1) {
+    for (let i = 0; i < dehnLoop.length; i++) {
+      const s = diskToScreen(TILING.verts[dehnLoop[i]], zoom);
+      const isBase = i === 0;
+      DM.dot(ctx, s[0], s[1], isBase ? 5.8 : 3.4, isBase ? P.plum : P.cobalt, {
+        stroke: P.surface, strokeWidth: isBase ? 1.6 : 1,
+      });
+      if (isBase) {
+        labels.push({ key: 'base', tex: 'v_0', x: s[0] - 12, y: s[1] - 12, color: P.plum, size: 13 });
+      }
+    }
+  } else {
+    const s = diskToScreen([0, 0], zoom);
+    DM.dot(ctx, s[0], s[1], 6, P.verdigris, { stroke: P.surface, strokeWidth: 1.6 });
+    labels.push({ key: 'id', tex: 'e', x: s[0] + 14, y: s[1] - 12, color: P.verdigris, size: 14 });
+  }
+  texLabels.set(labels);
+  ctx.restore();
+
+  app.legend([
+    { color: P.cobalt, label: 'Word loop ' + DM.tex('w'), line: true },
+    { color: P.vermilion, label: 'Relator arc ' + DM.tex('\\ge 3'), line: true },
+    { color: P.verdigris, label: 'Dehn shortcut', line: true },
+  ]);
+
+  const len = dehnLoop.length;
+  const scText = shortcut
+    ? (shortcut.kind === 'face' ? `${shortcut.removedLen} \\to ${shortcut.addedLen}` : '2 \\to 0')
+    : '0';
+  app.readout(
+    `<span class="big">${DM.tex(`|w| = ${len}`)} ${len === 0 ? DM.tex('= e') : 'edges'}</span><br>` +
+    `${len > 0 ? DM.tex(`\\text{shortcut } ${scText}`) : DM.tex('\\text{reduced to } e')} ` +
+    `${DM.check(len === 0 || !!shortcut, len === 0 ? 'trivial word' : 'greedy drop')}`
+  );
+}
+
+function advanceDehnOrReset() {
+  const sc = findDehnShortcut(dehnLoop, TILING);
+  if (sc) {
+    dehnHistory.push(dehnLoop);
+    dehnLoop = sc.nextLoop;
+  } else {
+    dehnLoop = INITIAL_LOOP.slice();
+    dehnHistory = [];
+  }
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '031',
+  title: 'Gromov Thin Triangles & Dehn’s Algorithm',
+  hook: 'Hyperbolic triangles hug an internal tripod, forcing closed group loops to admit greedy shortcuts.',
+  date: '2026-12-18',
+  defaultTheme: 'light',
+  hint: 'drag vertices · tap shortcut in loop',
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'mode',
+      label: 'Space',
+      value: 'hyp',
+      options: [
+        { label: 'Hyperbolic', value: 'hyp' },
+        { label: 'Euclidean', value: 'euc' },
+        { label: 'Dehn Loop', value: 'dehn' },
+      ],
+    },
+    { type: 'slider', id: 'scale', label: 'scale', min: 0.4, max: 3.6, step: 0.05, value: 1.45, format: v => DM.fmt(v, 2) },
+    { type: 'toggle', id: 'tube', label: DM.tex('\\delta\\text{-band}'), value: true },
+    {
+      type: 'button',
+      id: 'shuffle',
+      icon: 'shuffle',
+      title: 'Cycle triangle preset or step Dehn reduction',
+      onClick: a => {
+        if (a.get('mode') === 'dehn') {
+          advanceDehnOrReset();
+        } else {
+          presetIdx = (presetIdx + 1) % PRESETS.length;
+          baseVerts = PRESETS[presetIdx].map(v => ({ ...v }));
+        }
+      },
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Drag $A, B, C$ inside $\\mathbb{D}^2$: every geodesic triangle hugs its internal tripod and inscribed circle.'),
+      enter: a => {
+        a.pause();
+        a.set('mode', 'hyp', { silent: true });
+        a.set('tube', true, { silent: true });
+        a.set('scale', 1.45, { silent: true });
+        presetIdx = 0;
+        baseVerts = PRESETS[0].map(v => ({ ...v }));
+      },
+    },
+    {
+      text: DM.texify('Push vertices toward $\\partial\\mathbb{D}$: side lengths diverge, yet $r \\le \\tfrac{1}{2}\\ln 3$ and $\\delta_\\triangle \\le \\ln(1+\\sqrt{2}).$'),
+      enter: a => {
+        a.pause();
+        a.set('mode', 'hyp', { silent: true });
+        a.set('tube', true, { silent: true });
+        presetIdx = 3;
+        baseVerts = PRESETS[3].map(v => ({ ...v }));
+        const s0 = a.get('scale');
+        a.pulse('scale');
+        a.tween(950, u => a.set('scale', DM.lerp(s0, 2.75, u), { silent: true }), { key: 'ideal' });
+      },
+    },
+    {
+      text: DM.texify('In flat $\\mathbb{E}^2$, scaling the same triangle inflates its Euclidean incircle without bound past $\\delta.$'),
+      enter: a => {
+        a.pause();
+        a.set('mode', 'euc', { silent: true });
+        a.set('tube', true, { silent: true });
+        a.set('scale', 2.05, { silent: true });
+        presetIdx = 3;
+        baseVerts = PRESETS[3].map(v => ({ ...v }));
+        a.pulse('mode');
+      },
+    },
+    {
+      text: DM.texify('In a $\\{5,4\\}$ loop, $\\delta$-thin triangles force a $\\ge 3$-edge pentagon shortcut; tap to shorten greedily.'),
+      enter: a => {
+        a.pause();
+        a.set('mode', 'dehn', { silent: true });
+        a.set('tube', true, { silent: true });
+        a.set('scale', 1.45, { silent: true });
+        dehnLoop = INITIAL_LOOP.slice();
+        dehnHistory = [];
+        a.pulse('mode');
+      },
+    },
+  ],
+  math: DM.texify(
+    `<p><b>Mikhail Gromov (1987)</b> defined a geodesic space to be <b>$\\delta$-hyperbolic</b> when every triangle $\\triangle ABC$ is $\\delta$-thin: each side lies within distance $\\delta$ of the other two, collapsing onto a metric tripod via Gromov products $(B\\mid C)_A = \\frac{1}{2}(b+c-a)$.</p>` +
+    `<p>In $\\mathbb{H}^2$, every triangle satisfies $r \\le \\frac{1}{2}\\ln 3 \\approx 0.549$ and sharp thinness $\\delta = \\ln(1+\\sqrt{2}) \\approx 0.881$, whereas Euclidean triangles scale without bound. <b>Max Dehn (1911)</b> showed that $\\delta$-thinness forces any closed loop in a hyperbolic Cayley graph to share over half a relator, solving the word problem in linear time.</p>` +
+    `<p class="ref">Plate 031 · Daily Math Atelier · Geometric Group Theory &amp; Hyperbolic Geometry.</p>`
+  ),
+  setup: a => {
+    texLabels = DM.texLabels(a);
+  },
+  step: (dt, a) => {
+    const mode = a.get('mode');
+    if (mode === 'dehn') {
+      dehnStepAccum += dt;
+      if (dehnStepAccum > 0.9) {
+        dehnStepAccum = 0;
+        advanceDehnOrReset();
+      }
+    } else {
+      const s = a.get('scale');
+      const next = 1.9 + 1.15 * Math.sin(performance.now() * 0.0011);
+      a.set('scale', DM.clamp(next, 0.4, 3.6), { silent: true });
+    }
+  },
+  draw,
+});
+
+app.onResize(a => {
+  geom = a.fitCircle(a.W <= 560 ? 22 : 34);
+});
+
+function hitVertex(p) {
+  const mode = app.get('mode');
+  const scale = app.get('scale');
+  if (mode === 'hyp') {
+    const verts = getTriangleVertices(scale);
+    let best = -1, bd = 22;
+    verts.forEach((v, i) => {
+      const s = diskToScreen(v);
+      const d = Math.hypot(s[0] - p.x, s[1] - p.y);
+      if (d < bd) { bd = d; best = i; }
+    });
+    return best;
+  }
+  if (mode === 'euc') {
+    const rect = app.safeRect().fitRect(1.15, app.W <= 560 ? 12 : 20);
+    const cam = DM.camera(rect, { xmin: -4.9, xmax: 4.9, ymin: -4.9, ymax: 4.9 });
+    const verts = getEuclideanVertices(scale);
+    let best = -1, bd = 22;
+    verts.forEach((v, i) => {
+      const s = cam.toScreen(v[0], v[1]);
+      const d = Math.hypot(s[0] - p.x, s[1] - p.y);
+      if (d < bd) { bd = d; best = i; }
+    });
+    return best;
+  }
+  return -1;
+}
+
+app.pointer({
+  hover(p) {
+    const h = hitVertex(p);
+    if (h !== hoverIdx) {
+      hoverIdx = h;
+      app.cursor(h >= 0 ? 'grab' : (app.get('mode') === 'dehn' ? 'pointer' : ''));
+      app.redraw();
+    } else if (app.get('mode') === 'dehn') {
+      app.cursor('pointer');
+    }
+  },
+  leave() {
+    if (hoverIdx >= 0) {
+      hoverIdx = -1;
+      app.cursor('');
+      app.redraw();
+    }
+  },
+  down(p) {
+    dragIdx = hitVertex(p);
+    if (dragIdx >= 0) app.cursor('grabbing');
+  },
+  drag(p) {
+    if (dragIdx < 0) return;
+    const mode = app.get('mode');
+    const scale = app.get('scale');
+    if (mode === 'hyp') {
+      let w = screenToDisk(p.x, p.y);
+      const r = Math.hypot(w[0], w[1]);
+      if (r > 0.992) w = [(w[0] / r) * 0.992, (w[1] / r) * 0.992];
+      const pol = diskToPolar(w);
+      baseVerts[dragIdx] = { ang: pol.ang, baseR: Math.max(0.08, pol.hypR / scale) };
+    } else if (mode === 'euc') {
+      const rect = app.safeRect().fitRect(1.15, app.W <= 560 ? 12 : 20);
+      const cam = DM.camera(rect, { xmin: -4.9, xmax: 4.9, ymin: -4.9, ymax: 4.9 });
+      const [wx, wy] = cam.toWorld(p.x, p.y);
+      const r = DM.clamp(Math.hypot(wx, wy), 0.15, 4.5);
+      baseVerts[dragIdx] = { ang: Math.atan2(wy, wx), baseR: r / scale };
+    }
+  },
+  tap(p) {
+    if (app.get('mode') === 'dehn') {
+      advanceDehnOrReset();
+    }
+  },
+  up() {
+    dragIdx = -1;
+    app.cursor(hoverIdx >= 0 ? 'grab' : '');
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('hyperbolic inradius obeys exact tanh^2 formula and universal cap (1/2) ln 3', () => {
+  const triples = [
+    [[0.2, 0.1], [-0.4, 0.3], [0.1, -0.5]],
+    [[0.85, 0.2], [-0.7, 0.55], [0.1, -0.88]],
+    [[0.985, 0.0], [-0.49, 0.85], [-0.49, -0.85]],
+  ];
+  for (const [A, B, C] of triples) {
+    const t = analyzeHyperbolicTriangle(A, B, C);
+    const rhs = (Math.sinh(t.s - t.a) * Math.sinh(t.s - t.b) * Math.sinh(t.s - t.c)) / Math.sinh(t.s);
+    const lhs = Math.tanh(t.r) ** 2;
+    if (Math.abs(lhs - rhs) > 1e-8) return `inradius identity mismatch: ${lhs} vs ${rhs}`;
+    if (t.r > INRADIUS_CAP + 1e-9) return `inradius exceeded (1/2)ln(3): ${t.r}`;
+  }
+  return true;
+});
+
+DM.test('Gromov delta-thinness holds with sharp universal constant ln(1 + sqrt(2))', () => {
+  const cases = [
+    [polarToDisk(0.1, 1.2), polarToDisk(2.2, 1.4), polarToDisk(-1.5, 1.3)],
+    [polarToDisk(0.0, 4.6), polarToDisk(2.094, 4.6), polarToDisk(-2.094, 4.6)],
+    [polarToDisk(0.4, 3.8), polarToDisk(0.85, 4.1), polarToDisk(-1.8, 3.9)],
+  ];
+  for (const [A, B, C] of cases) {
+    const t = analyzeHyperbolicTriangle(A, B, C);
+    if (t.thinness > DELTA_H2 + 1e-8) return `thinness ${t.thinness} exceeded delta=${DELTA_H2}`;
+  }
+  // Near-ideal symmetric triangle should approach delta tightly
+  const ideal = analyzeHyperbolicTriangle(
+    polarToDisk(0.0, 5.1),
+    polarToDisk((2 * Math.PI) / 3, 5.1),
+    polarToDisk(-(2 * Math.PI) / 3, 5.1)
+  );
+  if (Math.abs(ideal.thinness - DELTA_H2) > 0.02) {
+    return `near-ideal thinness ${ideal.thinness} did not approach ${DELTA_H2}`;
+  }
+  return true;
+});
+
+DM.test('exact orthogonal geodesic projection matches dense brute-force minimization', () => {
+  const U = [-0.45, 0.35], V = [0.62, -0.28], P = [0.15, 0.72];
+  const exact = closestOnGeodesicSegment(P, U, V);
+  const dense = sampleGeodesic(U, V, 2000);
+  let minD = Infinity;
+  for (const q of dense) minD = Math.min(minD, hyp.diskDist(P, q));
+  if (Math.abs(exact.dist - minD) > 1e-5) return `projection mismatch: ${exact.dist} vs ${minD}`;
+  return true;
+});
+
+DM.test('Dehn greedy algorithm reduces {5,4} boundary loop strictly to trivial word', () => {
+  let loop = INITIAL_LOOP.slice();
+  if (loop.length < 10) return `initial loop unexpectedly short: ${loop.length}`;
+  let steps = 0;
+  while (loop.length > 0 && steps < 40) {
+    const sc = findDehnShortcut(loop, TILING);
+    if (!sc) return `stuck at length ${loop.length}`;
+    if (sc.nextLoop.length >= loop.length) return `not strictly shortening at step ${steps}`;
+    loop = sc.nextLoop;
+    steps++;
+  }
+  return loop.length === 0;
+});
+</script>
+</body>
+</html>

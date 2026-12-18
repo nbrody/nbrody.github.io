@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Gromov $\delta$-Hyperbolic Thin Triangles & Dehn's Algorithm
-- topics: groups, hyperbolic · form: 2D hyperbolic geodesic triangles & Cayley word loop · theme: light · modules: `draw`, `math-complex`, `tex`
-- idea: in any $\delta$-hyperbolic metric space, every geodesic triangle is $\delta$-thin—each side stays within distance $\delta$ of the union of the other two—forcing closed word loops to contain short-cutting relators.
-- gesture: drag the three vertices of a geodesic triangle across $\mathbb{D}^2$ or compare Euclidean vs hyperbolic triangle fatness.
-- aha: while large Euclidean triangles grow arbitrarily fat in their inradius, hyperbolic triangles collapse toward an ideal tripod bounded universally by $\delta = \ln(1 + \sqrt{2})$.
-- live check: exact hyperbolic incircle radius $r \le \ln(1 + \sqrt{2})$ and side-proximity thinness $\max d(p, b \cup c) \le \delta$ (`DM.check`).
-- tour: drag a triangle in the Poincaré disk -> witness the internal tripod and inscribed circle -> expand vertices to the ideal boundary -> compare Euclidean scale-invariance against the universal $\delta$ cap.
-- math: Mikhail Gromov (1987) and Max Dehn (1911); $\delta$-thin triangles characterize hyperbolic groups geometrically and guarantee linear-time word problem solvability via Dehn's greedy shortening algorithm.
-
 ## Courant's Nodal Domain Theorem & Drum Eigenmodes
 - topics: linear, geometry · form: webgl2 (Chladni nodal domains on square/disk membranes) · theme: dark · modules: `gl`, `draw`, `math-linalg`, `tex`
 - idea: ordering the Dirichlet eigenfunctions $u_1, u_2, \dots, u_k$ of a vibrating membrane by eigenvalue $\lambda_1 \le \lambda_2 \le \dots \le \lambda_k$, the zero set $\{u_k = 0\}$ splits the domain into at most $k$ connected nodal domains.
@@ -24,14 +15,14 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - tour: fundamental mode $u_1$ with a single positive domain -> degenerate modes $(1,2)$ and $(2,1)$ -> sweep blend angle $\alpha$ through $45^\circ$ diagonal nodal lines -> inspect high mode $(3,4)$ obeying $\nu \le k$.
 - math: Richard Courant (1923) and Ernst Chladni (1787); Courant's nodal domain theorem generalizes Sturm–Liouville zero-counting to higher-dimensional Laplacian eigenfunctions.
 
-## Braid Groups & the Burau Representation
-- topics: groups, topology · form: panes+plot (interactive $B_3$/$B_4$ braid diagram & closure | complex eigenvalues of the reduced Burau matrix) · theme: light · modules: `draw`, `plot`, `math-complex`, `tex`
-- idea: composing Artin generators $\sigma_i^{\pm 1}$ weaves $n$ strands into a braid whose reduced Burau representation $\rho_t: B_n \to \mathrm{GL}_{n-1}(\mathbb{Z}[t,t^{-1}])$ turns topological crossings into Laurent-polynomial matrices.
-- gesture: click braid crossings to append $\sigma_1, \sigma_2$ or their inverses, slide the parameter $t = e^{i\theta}$ around the unit circle, or toggle Artin braid simplification.
-- aha: the two distinct words $\sigma_1 \sigma_2 \sigma_1$ and $\sigma_2 \sigma_1 \sigma_2$ produce identical Burau matrices and trace invariants while tracing different crossing diagrams.
-- live check: exact Yang–Baxter braid identity $\rho_t(\sigma_1\sigma_2\sigma_1) = \rho_t(\sigma_2\sigma_1\sigma_2)$ and Alexander polynomial $\Delta(t) = \det(I - \rho_t(\beta))$ (`DM.check`).
-- tour: weave a single generator $\sigma_1$ -> test the braid relation $\sigma_1\sigma_2\sigma_1 = \sigma_2\sigma_1\sigma_2$ -> close the 3-braid into a trefoil or figure-eight knot -> sweep $t$ on $S^1$ to track eigenvalues and $\Delta(t)$.
-- math: Emil Artin (1925) and Werner Burau (1936); the Burau representation bridges braid groups, mapping class groups of punctured disks, and Alexander knot polynomials.
+## The Nielsen–Schreier Theorem & Covering Graphs
+- topics: groups, topology · form: panes+plot (covering graph of the rose $R_n$ with spanning tree | subgroup rank vs index plot) · theme: light · modules: `draw`, `plot`, `tex`
+- idea: every subgroup $H \le F_n$ corresponds to a connected covering graph of the $n$-petal rose $R_n$; contracting a spanning tree leaves a rose whose petals freely generate $H$.
+- gesture: toggle or switch finite-index Schreier coset graphs ($[F_2:H] = 2, 3, 4, 6$) and tap edges to rebuild the spanning tree and watch remaining chords turn into free generators.
+- aha: every covering graph has $V = [F_n:H]$ vertices and $E = nV$ edges, so contracting any spanning tree of $V - 1$ edges leaves exactly $1 + [F_n:H](n-1)$ independent generator loops.
+- live check: exact Euler-characteristic rank $\operatorname{rank}(H) = E - V + 1 = 1 + [F_n:H](n-1)$ (`DM.check`).
+- tour: base rose $R_2$ of rank $2$ -> lift to a $3$-sheeted Schreier cover -> highlight a spanning tree and watch $4$ unpicked edges form free generators -> compare normal vs non-normal covers.
+- math: Jakob Nielsen (1921) and Otto Schreier (1927); Stallings foldings and covering-space theory prove that every subgroup of a free group is free with exact index-rank formula.
 
 ## Sperner’s Lemma & Brouwer Fixed Points
 - topics: combinatorics, topology · form: 2D barycentric subdivision & 3-coloring · theme: dark · modules: `draw`, `tex`
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: exact area bound $\operatorname{Area}(K) > 4\det\Lambda$ and nonzero trapped lattice point count (`DM.check`).
 - tour: sub-threshold ellipse avoiding all nonzero integer points -> expand area past $4$ to trap $(1,0)$ -> shear the lattice via $\mathrm{SL}_2(\mathbb{Z})$ preserving $\det\Lambda = 1$ -> overlap half-bodies on the torus.
 - math: Hermann Minkowski (1896); the geometry of numbers converts volumetric pigeonhole overlaps into existence of small nonzero lattice vectors, proving Fermat's two-square theorem and algebraic unit bounds.
+
+## Whitehead’s Algorithm & Free-Group Automorphisms
+- topics: groups, topology · form: 2D Whitehead graph & cyclic word reduction · theme: dark · modules: `draw`, `tex`
+- idea: a cyclic word $w$ in a free group $F_n$ has minimal length in its $\operatorname{Aut}(F_n)$-orbit precisely when its Whitehead graph admits no cut-partition strictly lowering edge count.
+- gesture: toggle or compose Whitehead automorphisms $(A, a)$ on a cyclic word $w \in F_3$ or pick a cut-circle in the $6$-vertex Whitehead graph to shorten $w$ greedily.
+- aha: cutting the Whitehead graph along a minimal partition acts as a surgical handle-slide on the $3$-manifold $\#^n(S^1 \times S^2)$, strictly shrinking the word until no shorter representative exists.
+- live check: exact cut-degree count $\Delta |w| = \deg(A) - |\delta(A)| < 0$ and invariance of the abelianization vector (`DM.check`).
+- tour: inspect a bloated cyclic word and its tangled Whitehead graph -> slice a cut-circle containing vertex $a$ to drop length -> iterate peak reduction to minimal form -> test two words in the same $\operatorname{Aut}(F_n)$ orbit.
+- math: J. H. C. Whitehead (1936); Whitehead's peak-reduction theorem solves the orbit equivalence problem in free groups via 3-manifold cut spheres and outer space geometry.
