@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '032',
+      date: '2026-12-19',
+      file: '2026-12-19-courant-nodal-domains.html',
+      title: 'Courant’s Nodal Domains & Drum Eigenmodes',
+      hook: 'Eigenfunctions of a vibrating membrane partition it into at most k connected nodal domains.',
+      topics: ['linear', 'geometry'],
+      defaultTheme: 'dark',
+      form: 'webgl2',
+    },
+    {
       plate: '031',
       date: '2026-12-18',
       file: '2026-12-18-gromov-thin-triangles-dehn.html',

@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Courant’s Nodal Domains &amp; Drum Eigenmodes · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+<style>.dm-tex-label{font-weight:500;text-shadow:0 0 6px var(--dm-bg),0 0 3px var(--dm-bg);}</style>
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/gl.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: Dirichlet eigenmodes, Bessel zeros & nodal components ---------- */
+
+const SQUARE_MODES = [
+  { m: 1, n: 1, kMin: 1,  mult: 1 },
+  { m: 1, n: 2, kMin: 2,  mult: 2 },
+  { m: 2, n: 2, kMin: 4,  mult: 1 },
+  { m: 1, n: 3, kMin: 5,  mult: 2 },
+  { m: 2, n: 3, kMin: 7,  mult: 2 },
+  { m: 1, n: 4, kMin: 9,  mult: 2 },
+  { m: 3, n: 3, kMin: 11, mult: 1 },
+  { m: 2, n: 4, kMin: 12, mult: 2 },
+  { m: 3, n: 4, kMin: 14, mult: 2 },
+];
+
+function besselJ(m, x) {
+  const half = 0.5 * x;
+  const half2 = half * half;
+  let factM = 1;
+  for (let i = 2; i <= m; i++) factM *= i;
+  let term = Math.pow(half, m) / factM;
+  let sum = term;
+  for (let s = 1; s <= 32; s++) {
+    term *= -half2 / (s * (m + s));
+    sum += term;
+    if (Math.abs(term) < 1e-16 * Math.max(1, Math.abs(sum))) break;
+  }
+  return sum;
+}
+
+function findBesselRoots(m, count) {
+  const roots = [];
+  let xPrev = 0.25;
+  let yPrev = besselJ(m, xPrev);
+  for (let x = 0.30; x <= 14.0 && roots.length < count; x += 0.05) {
+    const y = besselJ(m, x);
+    if (y === 0) {
+      roots.push(x);
+    } else if (yPrev * y < 0) {
+      let lo = xPrev, hi = x, yLo = yPrev;
+      for (let it = 0; it < 56; it++) {
+        const mid = 0.5 * (lo + hi);
+        const yMid = besselJ(m, mid);
+        if (yMid === 0) { lo = hi = mid; break; }
+        if (yLo * yMid < 0) { hi = mid; }
+        else { lo = mid; yLo = yMid; }
+      }
+      roots.push(0.5 * (lo + hi));
+    }
+    xPrev = x;
+    yPrev = y;
+  }
+  return roots;
+}
+
+const DISK_MODES = (() => {
+  const all = [];
+  for (let m = 0; m <= 4; m++) {
+    const roots = findBesselRoots(m, 3);
+    for (let p = 1; p <= roots.length; p++) {
+      all.push({ m, p, root: roots[p - 1], mult: m === 0 ? 1 : 2 });
+    }
+  }
+  all.sort((a, b) => a.root - b.root);
+  let rank = 1;
+  const out = [];
+  for (let i = 0; i < 9; i++) {
+    const item = all[i];
+    const rList = findBesselRoots(item.m, item.p);
+    out.push({
+      m: item.m,
+      p: item.p,
+      root: item.root,
+      roots: rList,
+      kMin: rank,
+      mult: item.mult,
+    });
+    rank += item.mult;
+  }
+  return out;
+})();
+
+function evalSquare(x, y, m, n, alphaRad) {
+  const smx = Math.sin(m * Math.PI * x);
+  const sny = Math.sin(n * Math.PI * y);
+  if (m === n) return smx * sny;
+  const snx = Math.sin(n * Math.PI * x);
+  const smy = Math.sin(m * Math.PI * y);
+  return Math.cos(alphaRad) * smx * sny + Math.sin(alphaRad) * snx * smy;
+}
+
+function evalDisk(x, y, m, root, alphaRad) {
+  const r = Math.hypot(x, y);
+  if (r >= 1) return 0;
+  const theta = Math.atan2(y, x);
+  return besselJ(m, root * r) * (m === 0 ? 1 : Math.cos(m * theta - alphaRad));
+}
+
+function rayleighSquare(m, n, alphaRad, N = 64) {
+  const c = m === n ? 1 : Math.cos(alphaRad);
+  const s = m === n ? 0 : Math.sin(alphaRad);
+  let num = 0, den = 0;
+  for (let j = 0; j < N; j++) {
+    const y = (j + 0.5) / N;
+    const smy = Math.sin(m * Math.PI * y), cmy = m * Math.PI * Math.cos(m * Math.PI * y);
+    const sny = Math.sin(n * Math.PI * y), cny = n * Math.PI * Math.cos(n * Math.PI * y);
+    for (let i = 0; i < N; i++) {
+      const x = (i + 0.5) / N;
+      const smx = Math.sin(m * Math.PI * x), cmx = m * Math.PI * Math.cos(m * Math.PI * x);
+      const snx = Math.sin(n * Math.PI * x), cnx = n * Math.PI * Math.cos(n * Math.PI * x);
+      const u = c * smx * sny + s * snx * smy;
+      const ux = c * cmx * sny + s * cnx * smy;
+      const uy = c * smx * cny + s * snx * cmy;
+      num += ux * ux + uy * uy;
+      den += u * u;
+    }
+  }
+  return num / den;
+}
+
+function rayleighDisk(m, root, alphaRad, Nr = 120, Nt = 72) {
+  const dr = 1 / Nr;
+  const dt = (2 * Math.PI) / Nt;
+  let num = 0, den = 0;
+  for (let ir = 0; ir < Nr; ir++) {
+    const r = (ir + 0.5) * dr;
+    const J = besselJ(m, root * r);
+    const dJ = (m === 0 ? -besselJ(1, root * r) : 0.5 * (besselJ(m - 1, root * r) - besselJ(m + 1, root * r))) * root;
+    for (let it = 0; it < Nt; it++) {
+      const th = (it + 0.5) * dt;
+      const ang = m === 0 ? 1 : Math.cos(m * th - alphaRad);
+      const dAng = m === 0 ? 0 : -m * Math.sin(m * th - alphaRad);
+      const u = J * ang;
+      const ur = dJ * ang;
+      const uThOverR = (J * dAng) / r;
+      num += (ur * ur + uThOverR * uThOverR) * r;
+      den += u * u * r;
+    }
+  }
+  return num / den;
+}
+
+/* ---------- connected nodal domain solver & label placement ---------- */
+
+const GRID_N = 192;
+const RADIAL_N = 512;
+
+function analyzeSquareNodal(m, n, alphaDeg) {
+  const N = GRID_N;
+  const a = (alphaDeg * Math.PI) / 180;
+  const c = m === n ? 1 : Math.cos(a);
+  const s = m === n ? 0 : Math.sin(a);
+
+  const smx = new Float64Array(N), snx = new Float64Array(N);
+  const smy = new Float64Array(N), sny = new Float64Array(N);
+  for (let k = 0; k < N; k++) {
+    const t = (k + 0.5) / N;
+    smx[k] = Math.sin(m * Math.PI * t);
+    smy[k] = smx[k];
+    snx[k] = Math.sin(n * Math.PI * t);
+    sny[k] = snx[k];
+  }
+
+  const u = new Float32Array(N * N);
+  let uMax = 0;
+  for (let j = 0; j < N; j++) {
+    const row = j * N;
+    const my = smy[j], ny = sny[j];
+    for (let i = 0; i < N; i++) {
+      const val = c * smx[i] * ny + s * snx[i] * my;
+      u[row + i] = val;
+      const av = Math.abs(val);
+      if (av > uMax) uMax = av;
+    }
+  }
+
+  const eps = 1e-7 * Math.max(uMax, 1e-12);
+  const sign = new Int8Array(N * N);
+  for (let idx = 0; idx < N * N; idx++) {
+    const val = u[idx];
+    sign[idx] = val > eps ? 1 : val < -eps ? -1 : 0;
+  }
+
+  const rawCid = new Int32Array(N * N);
+  const queue = new Int32Array(N * N);
+  const compCells = [];
+  const compSign = [];
+  let rawCount = 0;
+
+  for (let start = 0; start < N * N; start++) {
+    const sgn = sign[start];
+    if (sgn === 0 || rawCid[start] !== 0) continue;
+    rawCount++;
+    let head = 0, tail = 0;
+    queue[tail++] = start;
+    rawCid[start] = rawCount;
+    const list = [];
+    while (head < tail) {
+      const cur = queue[head++];
+      list.push(cur);
+      const cx = cur % N;
+      const cy = (cur - cx) / N;
+      if (cx > 0) {
+        const nb = cur - 1;
+        if (rawCid[nb] === 0 && sign[nb] === sgn) { rawCid[nb] = rawCount; queue[tail++] = nb; }
+      }
+      if (cx + 1 < N) {
+        const nb = cur + 1;
+        if (rawCid[nb] === 0 && sign[nb] === sgn) { rawCid[nb] = rawCount; queue[tail++] = nb; }
+      }
+      if (cy > 0) {
+        const nb = cur - N;
+        if (rawCid[nb] === 0 && sign[nb] === sgn) { rawCid[nb] = rawCount; queue[tail++] = nb; }
+      }
+      if (cy + 1 < N) {
+        const nb = cur + N;
+        if (rawCid[nb] === 0 && sign[nb] === sgn) { rawCid[nb] = rawCount; queue[tail++] = nb; }
+      }
+    }
+    compCells.push(list);
+    compSign.push(sgn);
+  }
+
+  // Filter out < 4-cell boundary numerical slivers and re-index 1..nu
+  const remap = new Int32Array(rawCount + 1);
+  const domains = [];
+  for (let r = 0; r < rawCount; r++) {
+    if (compCells[r].length < 4) continue;
+    const id = domains.length + 1;
+    remap[r + 1] = id;
+    domains.push({ id, sign: compSign[r], count: compCells[r].length, x: 0.5, y: 0.5 });
+  }
+
+  const cid = new Uint8Array(N * N);
+  for (let idx = 0; idx < N * N; idx++) cid[idx] = remap[rawCid[idx]];
+
+  // Multi-source BFS distance transform from outer edges, nodal cells, AND any neighbor-cid boundary
+  const dist = new Int16Array(N * N);
+  dist.fill(-1);
+  let qh = 0, qt = 0;
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const idx = j * N + i;
+      const c = cid[idx];
+      const onEdge = (i === 0 || i === N - 1 || j === 0 || j === N - 1);
+      const diffNb = !onEdge && (
+        cid[idx - 1] !== c || cid[idx + 1] !== c ||
+        cid[idx - N] !== c || cid[idx + N] !== c
+      );
+      if (c === 0 || onEdge || diffNb) {
+        dist[idx] = 0;
+        queue[qt++] = idx;
+      }
+    }
+  }
+  while (qh < qt) {
+    const cur = queue[qh++];
+    const cx = cur % N;
+    const cy = (cur - cx) / N;
+    const nd = dist[cur] + 1;
+    if (cx > 0 && dist[cur - 1] === -1) { dist[cur - 1] = nd; queue[qt++] = cur - 1; }
+    if (cx + 1 < N && dist[cur + 1] === -1) { dist[cur + 1] = nd; queue[qt++] = cur + 1; }
+    if (cy > 0 && dist[cur - N] === -1) { dist[cur - N] = nd; queue[qt++] = cur - N; }
+    if (cy + 1 < N && dist[cur + N] === -1) { dist[cur + N] = nd; queue[qt++] = cur + N; }
+  }
+
+  const bestDist = new Int16Array(domains.length + 1);
+  bestDist.fill(-1);
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const idx = j * N + i;
+      const dId = cid[idx];
+      if (dId > 0 && dist[idx] > bestDist[dId]) {
+        bestDist[dId] = dist[idx];
+        domains[dId - 1].x = (i + 0.5) / N;
+        domains[dId - 1].y = (j + 0.5) / N;
+      }
+    }
+  }
+
+  // Assign per-sign color slot so first + is cobalt and first - is vermilion
+  let posSlot = 0, negSlot = 0;
+  const domainSlot = new Uint8Array(domains.length + 1);
+  for (const d of domains) {
+    domainSlot[d.id] = d.sign > 0 ? (posSlot++ % 3) : (negSlot++ % 3);
+  }
+
+  const rgba = new Uint8Array(N * N * 4);
+  for (let idx = 0; idx < N * N; idx++) {
+    const base = idx * 4;
+    const dId = cid[idx];
+    rgba[base] = dId;
+    rgba[base + 1] = sign[idx] > 0 ? 255 : sign[idx] < 0 ? 0 : 128;
+    rgba[base + 2] = dId > 0 ? domainSlot[dId] : 0;
+    rgba[base + 3] = 255;
+  }
+
+  return { nu: domains.length, domains, cid, uMax, rgba };
+}
+
+function analyzeDiskNodal(mode, alphaDeg) {
+  const { m, p, root, roots } = mode;
+  const a = (alphaDeg * Math.PI) / 180;
+  const sectors = m === 0 ? 1 : 2 * m;
+  const nu = p * sectors;
+
+  // Radial J_m(root * r) normalized to [-1, 1] encoded in 16-bit RG + radial ring index in B
+  const vals = new Float64Array(RADIAL_N);
+  let rMax = 0;
+  for (let i = 0; i < RADIAL_N; i++) {
+    const r = i / (RADIAL_N - 1);
+    const v = besselJ(m, root * r);
+    vals[i] = v;
+    if (Math.abs(v) > rMax) rMax = Math.abs(v);
+  }
+  const rNorms = roots.map(rt => rt / root);
+  const rgba = new Uint8Array(RADIAL_N * 4);
+  for (let i = 0; i < RADIAL_N; i++) {
+    const r = i / (RADIAL_N - 1);
+    let ring = 0;
+    while (ring + 1 < p && r >= rNorms[ring]) ring++;
+    const norm = Math.max(-1, Math.min(1, vals[i] / Math.max(rMax, 1e-9)));
+    const q16 = Math.round((norm * 0.5 + 0.5) * 65535);
+    const base = i * 4;
+    rgba[base] = (q16 >> 8) & 255;
+    rgba[base + 1] = q16 & 255;
+    rgba[base + 2] = ring;
+    rgba[base + 3] = 255;
+  }
+
+  const domains = [];
+  for (let ir = 0; ir < p; ir++) {
+    const rLo = ir === 0 ? 0 : rNorms[ir - 1];
+    const rHi = rNorms[ir];
+    const rMid = (ir === 0 && m === 0) ? 0 : 0.5 * (rLo + rHi);
+    const radialSign = (ir % 2 === 0) ? 1 : -1;
+    for (let isec = 0; isec < sectors; isec++) {
+      const id = ir * sectors + isec + 1;
+      const th = m === 0 ? 0 : (a + isec * Math.PI) / m;
+      const sgn = m === 0 ? radialSign : (isec % 2 === 0 ? radialSign : -radialSign);
+      domains.push({
+        id,
+        sign: sgn,
+        x: 0.5 + 0.5 * rMid * Math.cos(th),
+        y: 0.5 + 0.5 * rMid * Math.sin(th),
+      });
+    }
+  }
+
+  return { nu, domains, uMax: rMax, radialRgba: rgba, rNorms };
+}
+
+/* ---------- WebGL2 shader ---------- */
+
+const FRAG = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+
+uniform vec2 u_res;
+uniform vec4 u_rect;       // x, y, w, h in CSS px (y from top)
+uniform float u_domain;    // 0 = square, 1 = disk
+uniform float u_view;      // 0 = domains, 1 = chladni
+uniform float u_m;
+uniform float u_n;
+uniform float u_p;
+uniform float u_alpha;     // radians
+uniform float u_uMax;
+uniform float u_selected;  // 0 = none, 1..nu
+uniform sampler2D u_compTex;
+uniform sampler2D u_radialTex;
+//#DM_PALETTE
+
+const float PI = 3.14159265358979323846;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float decodeRadial(float r, out float ring) {
+  float x = clamp(r, 0.0, 1.0) * 511.0;
+  float i0 = floor(x);
+  float i1 = min(i0 + 1.0, 511.0);
+  float f = x - i0;
+  vec4 t0 = texture(u_radialTex, vec2((i0 + 0.5) / 512.0, 0.5));
+  vec4 t1 = texture(u_radialTex, vec2((i1 + 0.5) / 512.0, 0.5));
+  float v0 = (t0.r * 255.0 * 256.0 + t0.g * 255.0) / 65535.0 * 2.0 - 1.0;
+  float v1 = (t1.r * 255.0 * 256.0 + t1.g * 255.0) / 65535.0 * 2.0 - 1.0;
+  ring = floor((f < 0.5 ? t0.b : t1.b) * 255.0 + 0.5);
+  return mix(v0, v1, f);
+}
+
+float lookupSquareCid(vec2 uv, float sgn, out float slot) {
+  vec4 c = texture(u_compTex, uv);
+  float id = floor(c.r * 255.0 + 0.5);
+  float cSgn = c.g > 0.55 ? 1.0 : (c.g < 0.45 ? -1.0 : 0.0);
+  if (id > 0.5 && cSgn == sgn) {
+    slot = floor(c.b * 255.0 + 0.5);
+    return id;
+  }
+  vec2 stepUv = vec2(1.0 / 192.0);
+  vec2 offs[4] = vec2[4](vec2(stepUv.x, 0.0), vec2(-stepUv.x, 0.0), vec2(0.0, stepUv.y), vec2(0.0, -stepUv.y));
+  for (int i = 0; i < 4; i++) {
+    vec4 nb = texture(u_compTex, clamp(uv + offs[i], 0.002, 0.998));
+    float nId = floor(nb.r * 255.0 + 0.5);
+    float nSgn = nb.g > 0.55 ? 1.0 : (nb.g < 0.45 ? -1.0 : 0.0);
+    if (nId > 0.5 && nSgn == sgn) {
+      slot = floor(nb.b * 255.0 + 0.5);
+      return nId;
+    }
+  }
+  slot = floor(c.b * 255.0 + 0.5);
+  return id;
+}
+
+vec3 domainColor(float slotF, float sgn, float uAbs, vec3 bg, vec3 bgAlt) {
+  // Positive domains: cobalt / verdigris / slate-blue; Negative domains: vermilion / ochre / plum
+  int slot = int(mod(max(slotF, 0.0), 3.0));
+  vec3 tint;
+  if (sgn >= 0.0) {
+    tint = (slot == 0) ? dm_cobalt()
+         : (slot == 1) ? dm_verdigris()
+         : mix(dm_cobalt(), dm_verdigris(), 0.5);
+  } else {
+    tint = (slot == 0) ? dm_vermilion()
+         : (slot == 1) ? dm_ochre()
+         : dm_plum();
+  }
+  float baseAmt = mix(0.24, 0.34, u_dark);
+  float peakAmt = mix(0.48, 0.60, u_dark);
+  float fill = mix(baseAmt, peakAmt, pow(clamp(uAbs, 0.0, 1.0), 0.72));
+  return mix(mix(bg, bgAlt, 0.35), tint, fill);
+}
+
+void main() {
+  vec2 px = vec2(v_uv.x * u_res.x, (1.0 - v_uv.y) * u_res.y);
+  float bgT = clamp(length((px - vec2(u_res.x * 0.5, u_res.y * 0.44)) / (length(u_res) * 0.62)), 0.0, 1.0);
+  vec3 bg = dm_bg();
+  vec3 bgAlt = dm_bg_alt();
+  vec3 ground = mix(bg, bgAlt, bgT);
+
+  vec2 local = (px - u_rect.xy) / u_rect.zw;
+  vec2 uv = vec2(local.x, 1.0 - local.y);
+
+  float u = 0.0;
+  float cid = 0.0;
+  float slotF = 0.0;
+  float mask = 1.0;
+  float distPx = 1e4;
+  float bdyDistPx = 1e4;
+
+  if (u_domain < 0.5) {
+    vec2 dBox = abs(uv - 0.5) - 0.5;
+    float boxDist = max(dBox.x, dBox.y) * u_rect.z;
+    mask = 1.0 - smoothstep(-0.7, 0.7, boxDist);
+    bdyDistPx = max(0.0, -boxDist);
+    vec2 uvc = clamp(uv, 0.0, 1.0);
+    float smx = sin(u_m * PI * uvc.x);
+    float sny = sin(u_n * PI * uvc.y);
+    if (abs(u_m - u_n) < 0.5) {
+      u = smx * sny;
+    } else {
+      float snx = sin(u_n * PI * uvc.x);
+      float smy = sin(u_m * PI * uvc.y);
+      u = cos(u_alpha) * smx * sny + sin(u_alpha) * snx * smy;
+    }
+    u /= max(u_uMax, 1e-4);
+    float sgn = u >= 0.0 ? 1.0 : -1.0;
+    cid = lookupSquareCid(uvc, sgn, slotF);
+    float grad = max(length(vec2(dFdx(u), dFdy(u))), 0.0018);
+    distPx = abs(u) / grad;
+  } else {
+    vec2 p = uv * 2.0 - 1.0;
+    float r = length(p);
+    float pixPerR = 0.5 * u_rect.z;
+    mask = 1.0 - smoothstep(-0.75, 0.75, (r - 1.0) * pixPerR);
+    bdyDistPx = max(0.0, (1.0 - r) * pixPerR);
+    float theta = atan(p.y, p.x);
+    float ring = 0.0;
+    float rad = decodeRadial(min(r, 1.0), ring);
+    float ang = (u_m < 0.5) ? 1.0 : cos(u_m * theta - u_alpha);
+    u = rad * ang;
+
+    // Separate radial and angular nodal distances to avoid center r^m zero-gradient star artifacts
+    float gradR = max(length(vec2(dFdx(rad), dFdy(rad))), 0.002);
+    float distRadPx = (u_p < 1.5 || (u_m > 0.5 && r < 0.22)) ? 1e4 : (abs(rad) / gradR);
+    float distAngPx = (u_m < 0.5) ? 1e4 : ((r * pixPerR) * abs(ang) / u_m);
+    distPx = min(distRadPx, distAngPx);
+
+    if (u_m < 0.5) {
+      cid = ring + 1.0;
+      slotF = mod(ring, 2.0);
+    } else {
+      float shifted = mod(u_m * theta - u_alpha + 0.5 * PI, 2.0 * PI);
+      float sec = floor(shifted / PI);
+      cid = ring * (2.0 * u_m) + sec + 1.0;
+      slotF = mod(ring + floor(sec * 0.5), 3.0);
+    }
+  }
+
+  if (mask <= 0.001) {
+    fragColor = vec4(ground, 1.0);
+    return;
+  }
+
+  // Suppress interior nodal glow right on the Dirichlet outer frame
+  float interiorFade = smoothstep(1.2, 3.8, bdyDistPx);
+  float sgn = u >= 0.0 ? 1.0 : -1.0;
+  float uAbs = clamp(abs(u), 0.0, 1.0);
+
+  vec3 col;
+  if (u_view < 0.5) {
+    col = domainColor(slotF, sgn, uAbs, bg, bgAlt);
+
+    // Subtle amplitude iso-contours inside domains
+    float iso = abs(fract(uAbs * 4.0) - 0.5) * 2.0;
+    float isoLine = 1.0 - smoothstep(0.90, 0.99, iso);
+    col = mix(col, mix(dm_ink(), bg, 0.55), isoLine * mix(0.11, 0.16, u_dark));
+
+    // Selected domain emphasis
+    if (u_selected > 0.5) {
+      if (abs(cid - u_selected) < 0.25) {
+        col = mix(col, sgn > 0.0 ? dm_cobalt() : dm_ochre(), 0.24);
+      } else {
+        col = mix(col, ground, 0.36);
+      }
+    }
+
+    // Crisp pixel-accurate nodal zero curve {u = 0}
+    float nodal = (1.0 - smoothstep(0.55, 1.85, distPx)) * interiorFade;
+    vec3 nodalCol = mix(dm_ink(), vec3(0.96, 0.94, 0.88), u_dark);
+    col = mix(col, nodalCol, nodal * mix(0.92, 0.95, u_dark));
+  } else {
+    // Chladni acoustic plate & crystalline nodal sand
+    vec3 plate = mix(bg, bgAlt, mix(0.45, 0.60, u_dark));
+    vec3 ampTint = sgn > 0.0 ? dm_cobalt() : dm_vermilion();
+    col = mix(plate, ampTint, uAbs * mix(0.12, 0.18, u_dark));
+
+    float iso = abs(fract(uAbs * 6.0) - 0.5) * 2.0;
+    float isoLine = 1.0 - smoothstep(0.92, 1.0, iso);
+    col = mix(col, dm_ink(), isoLine * 0.05);
+
+    float grain = hash21(floor(px * 1.15));
+    float sandHalo = exp(-distPx * distPx / 13.0) * smoothstep(0.28, 0.92, grain);
+    float sandCore = 1.0 - smoothstep(0.45, 1.65, distPx);
+    vec3 sandCol = mix(dm_ink(), mix(dm_ochre(), vec3(0.97, 0.95, 0.90), 0.55), u_dark);
+    col = mix(col, sandCol, clamp((sandCore * 0.92 + sandHalo * 0.78) * interiorFade, 0.0, 1.0));
+  }
+
+  fragColor = vec4(mix(ground, col, mask), 1.0);
+}`;
+
+/* ---------- state & GPU cache ---------- */
+
+let prog = null, quad = null, compTex = null, radialTex = null, labels = null;
+let fieldRect = { x: 40, y: 40, w: 400, h: 400 };
+let selectedDomain = 0;
+let draggingAlpha = false;
+let dragStartX = 0, dragStartAlpha = 0, dragMoved = false;
+
+let lastAnalysisKey = '';
+let cachedAnalysis = null;
+
+function currentAnalysis(domain, shellIdx, alphaDeg) {
+  const key = `${domain}|${shellIdx}|${alphaDeg.toFixed(2)}`;
+  if (key === lastAnalysisKey && cachedAnalysis) return cachedAnalysis;
+  lastAnalysisKey = key;
+  if (domain === 'square') {
+    const mode = SQUARE_MODES[shellIdx];
+    cachedAnalysis = { domain: 'square', mode, ...analyzeSquareNodal(mode.m, mode.n, alphaDeg) };
+  } else {
+    const mode = DISK_MODES[shellIdx];
+    cachedAnalysis = { domain: 'disk', mode, ...analyzeDiskNodal(mode, alphaDeg) };
+  }
+  return cachedAnalysis;
+}
+
+function uploadTextures(gl, analysis) {
+  if (!gl) return;
+  if (analysis.domain === 'square' && compTex) {
+    gl.bindTexture(gl.TEXTURE_2D, compTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GRID_N, GRID_N, 0, gl.RGBA, gl.UNSIGNED_BYTE, analysis.rgba);
+  } else if (analysis.domain === 'disk' && radialTex) {
+    gl.bindTexture(gl.TEXTURE_2D, radialTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, RADIAL_N, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, analysis.radialRgba);
+  }
+}
+
+function modeSliderText(v, a) {
+  const idx = Math.round(v);
+  const dom = (a && a.get && a.get('domain')) || 'square';
+  if (dom === 'square') {
+    const md = SQUARE_MODES[idx] || SQUARE_MODES[0];
+    return DM.tex(`(${md.m},${md.n})`);
+  }
+  const md = DISK_MODES[idx] || DISK_MODES[0];
+  return DM.tex(`J_{${md.m},${md.p}}`);
+}
+
+function screenFromMembrane(nx, ny) {
+  return [
+    fieldRect.x + nx * fieldRect.w,
+    fieldRect.y + (1 - ny) * fieldRect.h,
+  ];
+}
+
+function membraneFromScreen(px, py) {
+  return [
+    (px - fieldRect.x) / fieldRect.w,
+    1 - (py - fieldRect.y) / fieldRect.h,
+  ];
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const gl = app.gl;
+  const ctx = app.octx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+
+  const domain = app.get('domain') || 'square';
+  const view = app.get('view') || 'domains';
+  const shellIdx = Math.round(app.get('shell') ?? 3);
+  const alphaDeg = app.get('alpha') ?? 26;
+  const alphaRad = (alphaDeg * Math.PI) / 180;
+
+  const analysis = currentAnalysis(domain, shellIdx, alphaDeg);
+  if (selectedDomain > analysis.nu) selectedDomain = 0;
+
+  if (gl && prog && quad) {
+    uploadTextures(gl, analysis);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0, 0, Math.round(app.W * app.dpr), Math.round(app.H * app.dpr));
+    prog.use(app);
+    prog.f2('u_res', app.W, app.H);
+    prog.f4('u_rect', fieldRect.x, fieldRect.y, fieldRect.w, fieldRect.h);
+    prog.f1('u_domain', domain === 'disk' ? 1 : 0);
+    prog.f1('u_view', view === 'chladni' ? 1 : 0);
+    prog.f1('u_m', analysis.mode.m);
+    prog.f1('u_n', domain === 'square' ? analysis.mode.n : analysis.mode.m);
+    prog.f1('u_p', domain === 'disk' ? analysis.mode.p : 1);
+    prog.f1('u_alpha', alphaRad);
+    prog.f1('u_uMax', analysis.uMax);
+    prog.f1('u_selected', selectedDomain);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, compTex);
+    prog.i1('u_compTex', 0);
+
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, radialTex);
+    prog.i1('u_radialTex', 1);
+
+    quad.draw();
+  }
+
+  ctx.clearRect(0, 0, app.W, app.H);
+
+  // Outer Dirichlet boundary (u = 0) & engraving tick marks
+  if (domain === 'square') {
+    DM.polygon(
+      ctx,
+      [
+        [fieldRect.x, fieldRect.y],
+        [fieldRect.x + fieldRect.w, fieldRect.y],
+        [fieldRect.x + fieldRect.w, fieldRect.y + fieldRect.h],
+        [fieldRect.x, fieldRect.y + fieldRect.h],
+      ],
+      null,
+      P.hairlineStrong,
+      1.5
+    );
+    for (const t of [0.25, 0.5, 0.75]) {
+      const tx = fieldRect.x + t * fieldRect.w;
+      const ty = fieldRect.y + (1 - t) * fieldRect.h;
+      DM.line(ctx, tx, fieldRect.y + fieldRect.h, tx, fieldRect.y + fieldRect.h + 4, P.muted, 1);
+      DM.line(ctx, fieldRect.x - 4, ty, fieldRect.x, ty, P.muted, 1);
+    }
+  } else {
+    const cx = fieldRect.x + fieldRect.w * 0.5;
+    const cy = fieldRect.y + fieldRect.h * 0.5;
+    const r = fieldRect.w * 0.5;
+    DM.ring(ctx, cx, cy, r, P.hairlineStrong, 1.5);
+    for (let k = 0; k < 8; k++) {
+      const th = (k * Math.PI) / 4;
+      DM.line(
+        ctx,
+        cx + (r - 1) * Math.cos(th), cy + (r - 1) * Math.sin(th),
+        cx + (r + 5) * Math.cos(th), cy + (r + 5) * Math.sin(th),
+        P.muted, 1
+      );
+    }
+  }
+
+  // Domain count numerals placed at each component's deepest interior anchor
+  if (view === 'domains') {
+    ctx.save();
+    ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const d of analysis.domains) {
+      const [sx, sy] = screenFromMembrane(d.x, d.y);
+      const isSel = d.id === selectedDomain;
+      const badgeR = isSel ? 10 : 8.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, badgeR, 0, Math.PI * 2);
+      ctx.fillStyle = DM.rgba(P.surface, isSel ? 0.94 : (isDark ? 0.78 : 0.84));
+      ctx.fill();
+      ctx.lineWidth = isSel ? 1.5 : 0.9;
+      ctx.strokeStyle = isSel ? (d.sign > 0 ? P.cobalt : P.vermilion) : P.hairlineStrong;
+      ctx.stroke();
+      ctx.fillStyle = P.ink;
+      ctx.fillText(String(d.id), sx, sy + 0.5);
+    }
+    ctx.restore();
+  }
+
+  // Pinned KaTeX Dirichlet boundary label
+  if (labels) {
+    const isSq = domain === 'square';
+    const [bx, by] = isSq
+      ? [fieldRect.x + fieldRect.w, fieldRect.y - 8]
+      : [fieldRect.x + fieldRect.w * 0.89, fieldRect.y + fieldRect.h * 0.11];
+    labels.set([
+      {
+        key: 'bdy', x: bx, y: by,
+        tex: 'u|_{\\partial\\Omega}=0', color: P.muted, size: 12,
+        align: isSq ? 'right' : 'left', valign: 'bottom',
+      },
+    ]);
+  }
+
+  // Live Courant inequality & Rayleigh quotient check
+  const { m, kMin } = analysis.mode;
+  const nu = analysis.nu;
+  const courantOk = nu <= kMin;
+  const sharp = nu === kMin;
+
+  let modeTex, lambdaTex, rayleighErr;
+  if (domain === 'square') {
+    const n = analysis.mode.n;
+    const lamExact = Math.PI * Math.PI * (m * m + n * n);
+    const lamNum = rayleighSquare(m, n, alphaRad, 48);
+    rayleighErr = Math.abs(lamNum - lamExact) / lamExact;
+    modeTex = m === n
+      ? `\\phi_{${m},${n}}`
+      : `\\cos\\alpha\\,\\phi_{${m},${n}} + \\sin\\alpha\\,\\phi_{${n},${m}}`;
+    lambdaTex = `${m * m + n * n}\\pi^2`;
+  } else {
+    const { p, root } = analysis.mode;
+    const lamExact = root * root;
+    const lamNum = rayleighDisk(m, root, alphaRad, 80, 48);
+    rayleighErr = Math.abs(lamNum - lamExact) / lamExact;
+    modeTex = m === 0
+      ? `J_0(j_{0,${p}} r)`
+      : `J_${m}(j_{${m},${p}} r)\\cos(${m}\\theta - \\alpha)`;
+    lambdaTex = `${DM.fmt(lamExact, 2)}`;
+  }
+
+  app.readout(
+    `<span class="big">${DM.tex(`\\nu(u_{${kMin}}) = ${nu} ${sharp ? '=' : '\\le'} ${kMin}`)}</span>` +
+    ` &nbsp; ${DM.check(courantOk, sharp ? 'Courant-sharp' : 'Courant bound')}<br>` +
+    `<small>${DM.tex(modeTex)} <span style="opacity:.45;margin:0 5px">|</span> ` +
+    `${DM.tex(`\\lambda = ${lambdaTex}`)} &nbsp; ${DM.check(rayleighErr < 0.015, DM.tex('\\mathcal{R}=\\lambda'))}</small>`
+  );
+
+  app.legend([
+    { color: P.cobalt, label: DM.tex('u > 0') },
+    { color: P.vermilion, label: DM.tex('u < 0') },
+    { color: P.ink, label: 'nodal set ' + DM.tex('\\{u=0\\}'), line: true },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '032',
+  title: 'Courant’s Nodal Domains & Drum Eigenmodes',
+  hook: 'Eigenfunctions of a vibrating membrane partition it into at most k connected nodal domains.',
+  date: '2026-12-19',
+  defaultTheme: 'dark',
+  hint: 'drag across the drum to sweep α, or tap a domain',
+  stage: 'webgl2',
+  overlay: true,
+  controls: [
+    { type: 'play' },
+    {
+      type: 'slider',
+      id: 'shell',
+      label: 'mode',
+      min: 0,
+      max: 8,
+      step: 1,
+      value: 3,
+      format: (v, a) => modeSliderText(v, a),
+    },
+    {
+      type: 'slider',
+      id: 'alpha',
+      label: DM.tex('\\alpha'),
+      min: -90,
+      max: 90,
+      step: 0.5,
+      value: 26,
+      format: v => DM.tex(`${DM.fmt(v, 1)}^\\circ`),
+    },
+    {
+      type: 'segmented',
+      id: 'domain',
+      label: 'Membrane',
+      value: 'square',
+      options: [
+        { value: 'square', label: 'Square' },
+        { value: 'disk', label: 'Disk' },
+      ],
+      onChange: () => {
+        selectedDomain = 0;
+        app.set('shell', app.get('shell'), { silent: true });
+      },
+    },
+    {
+      type: 'segmented',
+      id: 'view',
+      label: 'View',
+      value: 'domains',
+      options: [
+        { value: 'domains', label: 'Domains' },
+        { value: 'chladni', label: 'Chladni' },
+      ],
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Blending degenerate modes $(1,3)$ and $(3,1)$ curves the nodal set while keeping $\\nu \\le k = 5$.'),
+      enter: a => {
+        a.pause();
+        selectedDomain = 0;
+        a.set('domain', 'square', { silent: true });
+        a.set('view', 'domains', { silent: true });
+        a.set('shell', 3, { silent: true });
+        a.set('alpha', 26, { silent: true });
+      },
+    },
+    {
+      text: DM.texify('Rare Courant-sharp modes like $(2,2)$ at $k = 4$ saturate equality $\\nu(u_4) = 4$.'),
+      enter: a => {
+        a.pause();
+        selectedDomain = 0;
+        a.set('domain', 'square', { silent: true });
+        a.set('view', 'domains', { silent: true });
+        a.set('shell', 2, { silent: true });
+      },
+    },
+    {
+      text: DM.texify('Sweep $\\alpha$ past $-45^\\circ$: diagonal crossings ($\\nu = 4$) resolve into avoided hyperbolas ($\\nu = 3$).'),
+      enter: a => {
+        a.pause();
+        selectedDomain = 0;
+        a.set('domain', 'square', { silent: true });
+        a.set('view', 'domains', { silent: true });
+        a.set('shell', 3, { silent: true });
+        a.pulse('alpha');
+        a.tween(1300, u => a.set('alpha', DM.lerp(-28, -56, u), { silent: true }), { key: 'alpha' });
+      },
+    },
+    {
+      text: DM.texify('Higher mode $(3,4)$ at $k = 14$ weaves intricate Chladni lines, still strictly obeying $\\nu \\le 14$.'),
+      enter: a => {
+        a.pause();
+        selectedDomain = 0;
+        a.set('domain', 'square', { silent: true });
+        a.set('view', 'chladni', { silent: true });
+        a.set('shell', 8, { silent: true });
+        a.set('alpha', 34, { silent: true });
+      },
+    },
+    {
+      text: DM.texify('On a disk, Bessel modes $J_m(j_{m,p}r)$ rotate rigidly with $\\alpha$ without reconnecting.'),
+      enter: a => {
+        selectedDomain = 0;
+        a.set('domain', 'disk', { silent: true });
+        a.set('view', 'domains', { silent: true });
+        a.set('shell', 4, { silent: true });
+        a.play();
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>Richard Courant (1923)</b> proved that when Dirichlet eigenfunctions $-\\Delta u_k = \\lambda_k u_k$ on a bounded domain $\\Omega$ are ordered by $0 < \\lambda_1 < \\lambda_2 \\le \\cdots$, the zero set $\\{u_k = 0\\}$ partitions $\\Omega$ into at most $k$ connected nodal domains: <b>$\\nu(u_k) \\le k$</b>.</p>
+    <p>On the square $[0,1]^2$, degenerate combinations $\\cos\\alpha\\,\\phi_{m,n} + \\sin\\alpha\\,\\phi_{n,m}$ share $\\lambda = \\pi^2(m^2+n^2)$ while reconnecting across avoided crossings, honoring the acoustic sand figures of <b>Ernst Chladni (1787)</b>. By Pleijel’s theorem (1956), equality $\\nu(u_k) = k$ holds for only finitely many $k$.</p>
+    <p class="ref">Plate 032 · Daily Math Atelier · Spectral Geometry &amp; PDEs.</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+    const gl = a.gl;
+    if (gl) {
+      prog = DM.gl.program(gl, FRAG);
+      quad = DM.gl.quad(gl);
+
+      compTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, compTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 128, 0, 255]));
+
+      radialTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, radialTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 0, 0, 255]));
+    }
+  },
+  step: (dt, a) => {
+    if (!draggingAlpha) {
+      let next = (a.get('alpha') ?? 0) + dt * 24;
+      if (next > 90) next -= 180;
+      a.set('alpha', next, { silent: true });
+    }
+  },
+  draw,
+});
+
+app.onResize(a => {
+  fieldRect = a.fitRect(1.0, 24);
+});
+
+app.pointer({
+  down(p) {
+    if (!fieldRect.contains(p)) {
+      selectedDomain = 0;
+      app.redraw();
+      return;
+    }
+    draggingAlpha = true;
+    dragMoved = false;
+    dragStartX = p.x;
+    dragStartAlpha = app.get('alpha') ?? 0;
+    app.cursor('ew-resize');
+  },
+  drag(p) {
+    if (!draggingAlpha) return;
+    const dx = p.x - dragStartX;
+    if (Math.abs(dx) > 4) {
+      dragMoved = true;
+      app.pause();
+    }
+    let next = dragStartAlpha + (dx / Math.max(120, fieldRect.w)) * 180;
+    while (next > 90) next -= 180;
+    while (next < -90) next += 180;
+    app.set('alpha', Math.round(next * 2) / 2, { silent: true });
+  },
+  up(p) {
+    if (draggingAlpha && !dragMoved && fieldRect.contains(p)) {
+      const [nx, ny] = membraneFromScreen(p.x, p.y);
+      const domain = app.get('domain') || 'square';
+      const shellIdx = Math.round(app.get('shell') ?? 3);
+      const alphaDeg = app.get('alpha') ?? 26;
+      const analysis = currentAnalysis(domain, shellIdx, alphaDeg);
+      let hit = 0;
+      if (domain === 'square') {
+        const i = Math.min(GRID_N - 1, Math.max(0, Math.floor(nx * GRID_N)));
+        const j = Math.min(GRID_N - 1, Math.max(0, Math.floor(ny * GRID_N)));
+        hit = analysis.cid[j * GRID_N + i];
+      } else {
+        const px = nx * 2 - 1, py = ny * 2 - 1;
+        const r = Math.hypot(px, py);
+        if (r < 1) {
+          const { m, p: pCount, rNorms } = analysis.mode;
+          let ir = 0;
+          while (ir + 1 < pCount && r >= rNorms[ir]) ir++;
+          if (m === 0) hit = ir + 1;
+          else {
+            const th = Math.atan2(py, px);
+            const a = (alphaDeg * Math.PI) / 180;
+            const sh = (((m * th - a + 0.5 * Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+            const isec = Math.floor(sh / Math.PI);
+            hit = ir * (2 * m) + isec + 1;
+          }
+        }
+      }
+      selectedDomain = (hit > 0 && hit !== selectedDomain) ? hit : 0;
+      app.redraw();
+    }
+    draggingAlpha = false;
+    app.cursor('');
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('Courant nodal domain bound nu(u_k) <= k holds across all square modes and blend angles', () => {
+  const angles = [-90, -45, -40, -15, 0, 22, 45, 72];
+  for (const mode of SQUARE_MODES) {
+    for (const alpha of angles) {
+      const res = analyzeSquareNodal(mode.m, mode.n, alpha);
+      if (res.nu < 1 || res.nu > mode.kMin) {
+        return `Violation at (${mode.m},${mode.n}) alpha=${alpha}: nu=${res.nu} > k=${mode.kMin}`;
+      }
+    }
+  }
+  // Verify exact Courant-sharp equality for (1,1) at k=1 and (2,2) at k=4
+  if (analyzeSquareNodal(1, 1, 0).nu !== 1) return 'Expected nu=1 for (1,1)';
+  if (analyzeSquareNodal(2, 2, 0).nu !== 4) return 'Expected nu=4 for (2,2)';
+  // Verify avoided-crossing topology change on (1,3): 4 at -45 deg, 3 at -35 deg, 2 at +45 deg
+  const nCross = analyzeSquareNodal(1, 3, -45).nu;
+  const nAvoid = analyzeSquareNodal(1, 3, -35).nu;
+  const nOval = analyzeSquareNodal(1, 3, 45).nu;
+  if (nCross !== 4 || nAvoid !== 3 || nOval !== 2) {
+    return `Unexpected (1,3) counts: cross=${nCross}, avoid=${nAvoid}, oval=${nOval}`;
+  }
+  return true;
+});
+
+DM.test('Bessel roots, disk Courant bounds, and Rayleigh quotients match exact eigenvalues', () => {
+  for (const mode of DISK_MODES) {
+    if (Math.abs(besselJ(mode.m, mode.root)) > 1e-12) {
+      return `Bessel root residual too large at (${mode.m},${mode.p})`;
+    }
+    const res = analyzeDiskNodal(mode, 18);
+    if (res.nu > mode.kMin) {
+      return `Disk Courant violation at (${mode.m},${mode.p}): nu=${res.nu} > k=${mode.kMin}`;
+    }
+  }
+  // Rayleigh quotient on square mode (3,4) at alpha = 37 deg must equal 25 * pi^2
+  const rqSq = rayleighSquare(3, 4, (37 * Math.PI) / 180, 72);
+  const exSq = 25 * Math.PI * Math.PI;
+  if (Math.abs(rqSq - exSq) / exSq > 2e-3) return `Square Rayleigh mismatch: ${rqSq} vs ${exSq}`;
+  // Rayleigh quotient on disk mode (2,1) must equal j_{2,1}^2
+  const dm = DISK_MODES[2];
+  const rqDk = rayleighDisk(dm.m, dm.root, 0.4, 140, 64);
+  const exDk = dm.root * dm.root;
+  if (Math.abs(rqDk - exDk) / exDk > 5e-3) return `Disk Rayleigh mismatch: ${rqDk} vs ${exDk}`;
+  return true;
+});
+</script>
+</body>
+</html>

@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Courant's Nodal Domain Theorem & Drum Eigenmodes
-- topics: linear, geometry · form: webgl2 (Chladni nodal domains on square/disk membranes) · theme: dark · modules: `gl`, `draw`, `math-linalg`, `tex`
-- idea: ordering the Dirichlet eigenfunctions $u_1, u_2, \dots, u_k$ of a vibrating membrane by eigenvalue $\lambda_1 \le \lambda_2 \le \dots \le \lambda_k$, the zero set $\{u_k = 0\}$ splits the domain into at most $k$ connected nodal domains.
-- gesture: step through eigenmode rank $k$ or blend degenerate square eigenmodes $(m, n)$ and $(n, m)$ continuously to watch Chladni nodal curves reconnect.
-- aha: crossing nodal lines on a square drum never force $> k$ regions; perturbing the blend angle $\alpha$ resolves crossings via avoided-crossing hyperbolas while preserving $\nu(u_k) \le k$.
-- live check: exact connected-component nodal count $\nu(u_k) \le k$ and Rayleigh quotient $\lambda = \pi^2(m^2+n^2)$ (`DM.check`).
-- tour: fundamental mode $u_1$ with a single positive domain -> degenerate modes $(1,2)$ and $(2,1)$ -> sweep blend angle $\alpha$ through $45^\circ$ diagonal nodal lines -> inspect high mode $(3,4)$ obeying $\nu \le k$.
-- math: Richard Courant (1923) and Ernst Chladni (1787); Courant's nodal domain theorem generalizes Sturm–Liouville zero-counting to higher-dimensional Laplacian eigenfunctions.
-
 ## The Nielsen–Schreier Theorem & Covering Graphs
 - topics: groups, topology · form: panes+plot (covering graph of the rose $R_n$ with spanning tree | subgroup rank vs index plot) · theme: light · modules: `draw`, `plot`, `tex`
 - idea: every subgroup $H \le F_n$ corresponds to a connected covering graph of the $n$-petal rose $R_n$; contracting a spanning tree leaves a rose whose petals freely generate $H$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: exact cut-degree count $\Delta |w| = \deg(A) - |\delta(A)| < 0$ and invariance of the abelianization vector (`DM.check`).
 - tour: inspect a bloated cyclic word and its tangled Whitehead graph -> slice a cut-circle containing vertex $a$ to drop length -> iterate peak reduction to minimal form -> test two words in the same $\operatorname{Aut}(F_n)$ orbit.
 - math: J. H. C. Whitehead (1936); Whitehead's peak-reduction theorem solves the orbit equivalence problem in free groups via 3-manifold cut spheres and outer space geometry.
+
+## Hilbert’s Third Problem & the Dehn Invariant
+- topics: geometry, numbers · form: 3d (cube vs regular tetrahedron dihedral decompositions in $\mathbb{R}^3$) · theme: light · modules: `space3d`, `math-exact`, `draw`, `tex`
+- idea: two polyhedra of equal volume are scissors-congruent if and only if their Dehn invariants $\sum_e \ell(e) \otimes (\theta(e)/\pi) \in \mathbb{R} \otimes_{\mathbb{Z}} (\mathbb{R}/\pi\mathbb{Z})$ match; a regular tetrahedron has nonzero Dehn invariant and cannot be cut and reassembled into a cube.
+- gesture: orbit the 3D cube, regular tetrahedron, and Hill's special scissors-congruent tetrahedra, or slice polyhedra along dihedral decomposition planes.
+- aha: cutting a polyhedron and gluing pieces along new edges adds dihedral angles summing to $\pi$ or $2\pi$, leaving the tensor sum $\sum \ell \otimes \theta \pmod{\pi}$ strictly invariant while $\arccos(1/3)/\pi$ is irrational.
+- live check: irrationality check $\arccos(1/3)/\pi \notin \mathbb{Q}$ and nonzero Dehn invariant $\Delta(T) \ne 0 = \Delta(C)$ (`DM.check`).
+- tour: unit cube with right dihedral angles ($\Delta = 0$) -> equal-volume regular tetrahedron with angle $\arccos(1/3)$ -> slice and inspect why new cut-edges cancel mod $\pi$ -> Hill's tetrahedral dissection with $\Delta = 0$.
+- math: Max Dehn (1900) and David Hilbert (1900); the first solved Hilbert problem proved that volume alone does not determine 3D equidecomposability.
