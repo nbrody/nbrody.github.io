@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## The Nielsen–Schreier Theorem & Covering Graphs
-- topics: groups, topology · form: panes+plot (covering graph of the rose $R_n$ with spanning tree | subgroup rank vs index plot) · theme: light · modules: `draw`, `plot`, `tex`
-- idea: every subgroup $H \le F_n$ corresponds to a connected covering graph of the $n$-petal rose $R_n$; contracting a spanning tree leaves a rose whose petals freely generate $H$.
-- gesture: toggle or switch finite-index Schreier coset graphs ($[F_2:H] = 2, 3, 4, 6$) and tap edges to rebuild the spanning tree and watch remaining chords turn into free generators.
-- aha: every covering graph has $V = [F_n:H]$ vertices and $E = nV$ edges, so contracting any spanning tree of $V - 1$ edges leaves exactly $1 + [F_n:H](n-1)$ independent generator loops.
-- live check: exact Euler-characteristic rank $\operatorname{rank}(H) = E - V + 1 = 1 + [F_n:H](n-1)$ (`DM.check`).
-- tour: base rose $R_2$ of rank $2$ -> lift to a $3$-sheeted Schreier cover -> highlight a spanning tree and watch $4$ unpicked edges form free generators -> compare normal vs non-normal covers.
-- math: Jakob Nielsen (1921) and Otto Schreier (1927); Stallings foldings and covering-space theory prove that every subgroup of a free group is free with exact index-rank formula.
-
 ## Sperner’s Lemma & Brouwer Fixed Points
 - topics: combinatorics, topology · form: 2D barycentric subdivision & 3-coloring · theme: dark · modules: `draw`, `tex`
 - idea: any proper 3-coloring of a triangulated triangle forces an odd number of rainbow subtriangles carrying all three colors, proving Brouwer’s fixed-point theorem.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: irrationality check $\arccos(1/3)/\pi \notin \mathbb{Q}$ and nonzero Dehn invariant $\Delta(T) \ne 0 = \Delta(C)$ (`DM.check`).
 - tour: unit cube with right dihedral angles ($\Delta = 0$) -> equal-volume regular tetrahedron with angle $\arccos(1/3)$ -> slice and inspect why new cut-edges cancel mod $\pi$ -> Hill's tetrahedral dissection with $\Delta = 0$.
 - math: Max Dehn (1900) and David Hilbert (1900); the first solved Hilbert problem proved that volume alone does not determine 3D equidecomposability.
+
+## The Maskit Slice & Punctured-Torus Groups
+- topics: hyperbolic, groups · form: webgl2 (Maskit parameter plane $\mu \in \mathbb{C}$ & limit set / pleating rays) · theme: dark · modules: `gl`, `math-complex`, `draw`, `tex`
+- idea: two Möbius maps $A(\mu) = \begin{pmatrix}-i\mu & -i\\ -i & 0\end{pmatrix}$ and $B = \begin{pmatrix}1 & 2\\ 0 & 1\end{pmatrix}$ generate a discrete punctured-torus Kleinian group on a fractal boundary above $\operatorname{Im}(\mu) > 0$.
+- gesture: drag $\mu$ across the Maskit plane to cross pleating rays and watch the upper half-plane fundamental domain pinch off into fractal cusps.
+- aha: rational slopes $p/q$ on the punctured torus trace Keen–Series pleating rays in parameter space whose endpoints pinch the corresponding simple closed curve into an accidental parabolic.
+- live check: parabolic commutator trace $\operatorname{tr}([A, B]) = -2$ and cusp trace $\operatorname{tr}(A) = -i\mu$ (`DM.check`).
+- tour: interior discrete punctured-torus group -> glide along a rational $p/q$ pleating ray -> pinch a cusp at the fractal Maskit boundary -> enter non-discrete territory below the boundary.
+- math: Bernard Maskit (1970) and Linda Keen & Caroline Series (1993); the Maskit embedding slices Bers's Teichmüller boundary of once-punctured tori by pleating coordinates.

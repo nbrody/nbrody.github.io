@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '033',
+      date: '2026-12-21',
+      file: '2026-12-21-nielsen-schreier-covering-graphs.html',
+      title: 'The Nielsen–Schreier Theorem & Covering Graphs',
+      hook: 'Contracting a spanning tree of a covering graph reveals a subgroup’s exact free basis.',
+      topics: ['groups', 'topology'],
+      defaultTheme: 'light',
+      form: 'panes',
+    },
+    {
       plate: '032',
       date: '2026-12-19',
       file: '2026-12-19-courant-nodal-domains.html',

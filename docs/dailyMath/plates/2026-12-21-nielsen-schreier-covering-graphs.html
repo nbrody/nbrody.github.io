@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>The Nielsen–Schreier Theorem &amp; Covering Graphs · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/plot.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: covering graphs of R_n & Schreier bases ---------- */
+
+const GENS = ['a', 'b', 'c'];
+
+function mulPerm(p, q) {
+  // Right action composition: (p * q)[i] = q[p[i]] so applying p then q equals (p * q)
+  const out = new Array(p.length);
+  for (let i = 0; i < p.length; i++) out[i] = q[p[i]];
+  return out;
+}
+
+function buildS3Elements() {
+  const elems = [[0, 1, 2]];
+  const gens = [[1, 0, 2], [1, 2, 0], [0, 2, 1]];
+  const seen = new Map([['0,1,2', 0]]);
+  for (let head = 0; head < elems.length; head++) {
+    const g = elems[head];
+    for (const s of gens) {
+      const nxt = mulPerm(g, s);
+      const k = nxt.join(',');
+      if (!seen.has(k)) {
+        seen.set(k, elems.length);
+        elems.push(nxt);
+      }
+    }
+  }
+  const rightMult = s => elems.map(g => seen.get(mulPerm(g, s).join(',')));
+  return {
+    a: rightMult([1, 0, 2]),   // 3 transpositions
+    b: rightMult([1, 2, 0]),   // two 3-cycles (planar triangular prism for R_2!)
+    c: rightMult([0, 2, 1]),   // remaining involutions
+    elems,
+  };
+}
+
+const S3_RIGHT = buildS3Elements();
+
+const COVERS = {
+  idx2: {
+    id: 'idx2',
+    d: 2,
+    normal: true,
+    groupName: 'C_2',
+    perms: {
+      a: [1, 0],
+      b: [1, 0],
+      c: [0, 1],
+    },
+    layout: [[-0.82, 0.04], [0.82, 0.04]],
+  },
+  idx3n: {
+    id: 'idx3n',
+    d: 3,
+    normal: true,
+    groupName: 'C_3',
+    perms: {
+      a: [1, 2, 0],
+      b: [2, 0, 1],
+      c: [0, 1, 2],
+    },
+    layout: [
+      [0, 0.88],
+      [-0.84, -0.56],
+      [0.84, -0.56],
+    ],
+  },
+  idx3s: {
+    id: 'idx3s',
+    d: 3,
+    normal: false,
+    groupName: 'S_3/C_2',
+    perms: {
+      a: [1, 0, 2],
+      b: [0, 2, 1],
+      c: [2, 1, 0],
+    },
+    layout: [
+      [0, 0.88],
+      [-0.84, -0.56],
+      [0.84, -0.56],
+    ],
+  },
+  idx6: {
+    id: 'idx6',
+    d: 6,
+    normal: true,
+    groupName: 'S_3',
+    perms: {
+      a: S3_RIGHT.a,
+      b: S3_RIGHT.b,
+      c: S3_RIGHT.c,
+    },
+    layout: (() => {
+      // Orbit of id under b = (0,1,2) on outer triangle; its a-partners on inner triangle
+      const pts = new Array(6);
+      const b = S3_RIGHT.b;
+      const a = S3_RIGHT.a;
+      let v = 0;
+      for (let k = 0; k < 3; k++) {
+        const ang = Math.PI / 2 + (2 * Math.PI * k) / 3;
+        pts[v] = [1.06 * Math.cos(ang), 1.06 * Math.sin(ang)];
+        pts[a[v]] = [0.46 * Math.cos(ang), 0.46 * Math.sin(ang)];
+        v = b[v];
+      }
+      return pts;
+    })(),
+  },
+};
+
+function buildCoveringGraph(coverKey, rank) {
+  const spec = COVERS[coverKey] || COVERS.idx3n;
+  const d = spec.d;
+  const gens = GENS.slice(0, rank);
+  const edges = [];
+  for (let u = 0; u < d; u++) {
+    for (let gIdx = 0; gIdx < gens.length; gIdx++) {
+      const g = gens[gIdx];
+      const v = spec.perms[g][u];
+      edges.push({ id: edges.length, u, v, g, gIdx });
+    }
+  }
+  return { spec, d, rank, gens, edges };
+}
+
+function buildSpanningTree(graph, variant) {
+  const { d, edges } = graph;
+  const adj = Array.from({ length: d }, () => []);
+  edges.forEach((e, idx) => {
+    if (e.u === e.v) return;
+    adj[e.u].push({ to: e.v, edgeIdx: idx });
+    adj[e.v].push({ to: e.u, edgeIdx: idx });
+  });
+
+  // Deterministic spanning tree variants (BFS, DFS, or rotated-order BFS)
+  const treeSet = new Set();
+  const vis = new Uint8Array(d);
+  vis[0] = 1;
+
+  if (variant % 3 === 1) {
+    // DFS tree favoring deeper branches
+    const stack = [0];
+    while (stack.length) {
+      const u = stack.pop();
+      const list = adj[u].slice().reverse();
+      for (const item of list) {
+        if (!vis[item.to]) {
+          vis[item.to] = 1;
+          treeSet.add(item.edgeIdx);
+          stack.push(item.to);
+        }
+      }
+    }
+  } else {
+    // BFS tree with variant-shifted neighbor order
+    const shift = variant;
+    const queue = [0];
+    for (let head = 0; head < queue.length; head++) {
+      const u = queue[head];
+      const list = adj[u];
+      const m = list.length;
+      for (let k = 0; k < m; k++) {
+        const item = list[(k + shift) % m];
+        if (!vis[item.to]) {
+          vis[item.to] = 1;
+          treeSet.add(item.edgeIdx);
+          queue.push(item.to);
+        }
+      }
+    }
+  }
+  return treeSet;
+}
+
+function verifySpanningTree(graph, treeSet) {
+  const { d, edges } = graph;
+  if (treeSet.size !== d - 1) return false;
+  const parent = Array.from({ length: d }, (_, i) => i);
+  const find = x => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+  for (const idx of treeSet) {
+    const e = edges[idx];
+    if (!e || e.u === e.v) return false;
+    const ru = find(e.u), rv = find(e.v);
+    if (ru === rv) return false;
+    parent[ru] = rv;
+  }
+  const r0 = find(0);
+  for (let i = 1; i < d; i++) {
+    if (find(i) !== r0) return false;
+  }
+  return true;
+}
+
+// Compute rooted tree paths from coset 0 to every vertex v
+function treeRootData(graph, treeSet) {
+  const { d, edges } = graph;
+  const treeAdj = Array.from({ length: d }, () => []);
+  for (const idx of treeSet) {
+    const e = edges[idx];
+    treeAdj[e.u].push({ to: e.v, edgeIdx: idx, dir: 1, sym: e.g });
+    treeAdj[e.v].push({ to: e.u, edgeIdx: idx, dir: -1, sym: e.g + '^{-1}' });
+  }
+  const parent = new Int32Array(d).fill(-1);
+  const parentEdge = new Int32Array(d).fill(-1);
+  const depth = new Int32Array(d).fill(0);
+  const pathTokens = Array.from({ length: d }, () => []);
+  const queue = [0];
+  const seen = new Uint8Array(d);
+  seen[0] = 1;
+
+  for (let head = 0; head < queue.length; head++) {
+    const u = queue[head];
+    for (const step of treeAdj[u]) {
+      if (seen[step.to]) continue;
+      seen[step.to] = 1;
+      parent[step.to] = u;
+      parentEdge[step.to] = step.edgeIdx;
+      depth[step.to] = depth[u] + 1;
+      pathTokens[step.to] = pathTokens[u].concat([{
+        g: edges[step.edgeIdx].g,
+        dir: step.dir,
+        edgeIdx: step.edgeIdx,
+        from: u,
+        to: step.to,
+      }]);
+      queue.push(step.to);
+    }
+  }
+  return { parent, parentEdge, depth, pathTokens };
+}
+
+function invertTokens(tokens) {
+  const out = [];
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    out.push({ g: tokens[i].g, dir: -tokens[i].dir, edgeIdx: tokens[i].edgeIdx });
+  }
+  return out;
+}
+
+function reduceWordTokens(tokens) {
+  const st = [];
+  for (const tk of tokens) {
+    if (st.length && st[st.length - 1].g === tk.g && st[st.length - 1].dir === -tk.dir) {
+      st.pop();
+    } else {
+      st.push({ g: tk.g, dir: tk.dir });
+    }
+  }
+  return st;
+}
+
+function tokensToTex(tokens) {
+  if (!tokens.length) return '1';
+  const grouped = [];
+  for (const tk of tokens) {
+    const last = grouped[grouped.length - 1];
+    if (last && last.g === tk.g && Math.sign(last.pow) === Math.sign(tk.dir)) {
+      last.pow += tk.dir;
+    } else {
+      grouped.push({ g: tk.g, pow: tk.dir });
+    }
+  }
+  return grouped.map(item => {
+    if (item.pow === 1) return item.g;
+    return `${item.g}^{${item.pow}}`;
+  }).join('');
+}
+
+function traceWordSheet(spec, tokens, start = 0) {
+  let cur = start;
+  for (const tk of tokens) {
+    const perm = spec.perms[tk.g];
+    if (tk.dir === 1) {
+      cur = perm[cur];
+    } else {
+      cur = perm.indexOf(cur);
+    }
+  }
+  return cur;
+}
+
+function schreierGenerator(graph, treeData, edge) {
+  const pu = treeData.pathTokens[edge.u];
+  const pvInv = invertTokens(treeData.pathTokens[edge.v]);
+  const raw = pu.concat([{ g: edge.g, dir: 1, edgeIdx: edge.id }], pvInv);
+  const reduced = reduceWordTokens(raw);
+  return {
+    raw,
+    reduced,
+    tex: tokensToTex(reduced),
+    treeForward: pu,
+    treeBack: pvInv,
+  };
+}
+
+// Toggle edge membership in spanning tree T while preserving a valid spanning tree
+function toggleEdgeInTree(graph, treeSet, edgeIdx) {
+  const e = graph.edges[edgeIdx];
+  if (!e || e.u === e.v) return treeSet; // self-loops can never belong to a tree
+  const next = new Set(treeSet);
+
+  if (!next.has(edgeIdx)) {
+    // Chord -> Tree: find unique path between u and v in T, drop deepest edge on cycle
+    const { d, edges } = graph;
+    const treeAdj = Array.from({ length: d }, () => []);
+    for (const idx of next) {
+      const te = edges[idx];
+      treeAdj[te.u].push({ to: te.v, edgeIdx: idx });
+      treeAdj[te.v].push({ to: te.u, edgeIdx: idx });
+    }
+    const prevEdge = new Int32Array(d).fill(-1);
+    const prevNode = new Int32Array(d).fill(-1);
+    const queue = [e.u];
+    const seen = new Uint8Array(d);
+    seen[e.u] = 1;
+    for (let head = 0; head < queue.length; head++) {
+      const cur = queue[head];
+      if (cur === e.v) break;
+      for (const st of treeAdj[cur]) {
+        if (!seen[st.to]) {
+          seen[st.to] = 1;
+          prevNode[st.to] = cur;
+          prevEdge[st.to] = st.edgeIdx;
+          queue.push(st.to);
+        }
+      }
+    }
+    const cycleEdges = [];
+    for (let cur = e.v; cur !== e.u && cur !== -1; cur = prevNode[cur]) {
+      cycleEdges.push(prevEdge[cur]);
+    }
+    if (cycleEdges.length) {
+      next.add(edgeIdx);
+      next.delete(cycleEdges[0]);
+    }
+    return next;
+  }
+
+  // Tree edge -> Chord: removing edgeIdx splits T into two components; pick first crossing chord
+  next.delete(edgeIdx);
+  const compA = new Set([e.u]);
+  const treeAdj = Array.from({ length: graph.d }, () => []);
+  for (const idx of next) {
+    const te = graph.edges[idx];
+    treeAdj[te.u].push(te.v);
+    treeAdj[te.v].push(te.u);
+  }
+  const q = [e.u];
+  for (let head = 0; head < q.length; head++) {
+    for (const nb of treeAdj[q[head]]) {
+      if (!compA.has(nb)) {
+        compA.add(nb);
+        q.push(nb);
+      }
+    }
+  }
+  for (const cand of graph.edges) {
+    if (cand.id === edgeIdx || cand.u === cand.v) continue;
+    const inA_u = compA.has(cand.u);
+    const inA_v = compA.has(cand.v);
+    if (inA_u !== inA_v) {
+      next.add(cand.id);
+      return next;
+    }
+  }
+  return treeSet;
+}
+
+function isCoverNormal(graph) {
+  const { d, gens, spec } = graph;
+  for (let target = 1; target < d; target++) {
+    // Try to extend phi(0) = target to a label-preserving bijection
+    const map = new Int32Array(d).fill(-1);
+    map[0] = target;
+    const q = [0];
+    let ok = true;
+    for (let head = 0; head < q.length && ok; head++) {
+      const u = q[head];
+      for (const g of gens) {
+        const nu = spec.perms[g][u];
+        const nt = spec.perms[g][map[u]];
+        if (map[nu] === -1) {
+          map[nu] = nt;
+          q.push(nu);
+        } else if (map[nu] !== nt) {
+          ok = false;
+          break;
+        }
+      }
+    }
+    if (!ok) return false;
+    const imgs = new Set(map);
+    if (imgs.size !== d) return false;
+  }
+  return true;
+}
+
+/* ---------- state & geometry helpers ---------- */
+
+let treeVariant = 0;
+let currentKey = '';
+let activeTree = new Set();
+let selectedChordIdx = -1;
+let hoveredEdgeIdx = -1;
+let edgeHits = [];
+let labels = null;
+let playDir = 1;
+
+function ensureState(coverKey, rank) {
+  const key = `${coverKey}:${rank}`;
+  const graph = buildCoveringGraph(coverKey, rank);
+  if (key !== currentKey) {
+    currentKey = key;
+    activeTree = buildSpanningTree(graph, treeVariant);
+    selectedChordIdx = graph.edges.find(e => !activeTree.has(e.id))?.id ?? -1;
+    hoveredEdgeIdx = -1;
+  }
+  if (!graph.edges.some(e => e.id === selectedChordIdx && !activeTree.has(e.id))) {
+    selectedChordIdx = graph.edges.find(e => !activeTree.has(e.id))?.id ?? -1;
+  }
+  return graph;
+}
+
+function cubicPoint(p0, p1, p2, p3, t) {
+  const m = 1 - t;
+  return [
+    m * m * m * p0[0] + 3 * m * m * t * p1[0] + 3 * m * t * t * p2[0] + t * t * t * p3[0],
+    m * m * m * p0[1] + 3 * m * m * t * p1[1] + 3 * m * t * t * p2[1] + t * t * t * p3[1],
+  ];
+}
+
+function cubicTangent(p0, p1, p2, p3, t) {
+  const m = 1 - t;
+  return [
+    3 * m * m * (p1[0] - p0[0]) + 6 * m * t * (p2[0] - p1[0]) + 3 * t * t * (p3[0] - p2[0]),
+    3 * m * m * (p1[1] - p0[1]) + 6 * m * t * (p2[1] - p1[1]) + 3 * t * t * (p3[1] - p2[1]),
+  ];
+}
+
+function drawPaneSurface(ctx, pane, P, isDark) {
+  DM.polygon(
+    ctx,
+    [
+      [pane.x + 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + 2],
+      [pane.x + pane.w - 2, pane.y + pane.h - 2],
+      [pane.x + 2, pane.y + pane.h - 2],
+    ],
+    DM.rgba(P.surface, isDark ? 0.64 : 0.78),
+    P.hairline,
+    1
+  );
+}
+
+function drawArrowHead(ctx, x, y, ang, color, size = 7) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x + size * 0.55 * Math.cos(ang), y + size * 0.55 * Math.sin(ang));
+  ctx.lineTo(x - size * 0.65 * Math.cos(ang - 0.5), y - size * 0.65 * Math.sin(ang - 0.5));
+  ctx.lineTo(x - size * 0.65 * Math.cos(ang + 0.5), y - size * 0.65 * Math.sin(ang + 0.5));
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawBaseRoseInset(ctx, pane, graph, P, genColors, isDark, texItems) {
+  if (pane.w < 190 || pane.h < 180) return;
+  const compact = pane.w < 420 || pane.h < 280;
+  const rMed = compact
+    ? Math.min(24, Math.max(18, Math.min(pane.w, pane.h) * 0.07))
+    : Math.min(34, Math.max(24, Math.min(pane.w, pane.h) * 0.082));
+  const cx = pane.x + rMed + (compact ? 12 : 18);
+  const cy = pane.y + pane.h - rMed - (compact ? 12 : 18);
+
+  DM.circle(ctx, cx, cy, rMed + (compact ? 7 : 10), P.hairline, 0.9, {
+    fill: DM.rgba(P.bg, isDark ? 0.82 : 0.90),
+  });
+
+  const angles = graph.rank === 2
+    ? [-Math.PI * 0.76, -Math.PI * 0.24]
+    : [-Math.PI * 0.83, -Math.PI * 0.5, -Math.PI * 0.17];
+
+  for (let i = 0; i < graph.rank; i++) {
+    const ang = angles[i];
+    const loopLen = rMed * 0.88;
+    const spread = 0.44;
+    const c1 = [cx + loopLen * Math.cos(ang - spread), cy + loopLen * Math.sin(ang - spread)];
+    const c2 = [cx + loopLen * Math.cos(ang + spread), cy + loopLen * Math.sin(ang + spread)];
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], cx, cy);
+    ctx.strokeStyle = genColors[i];
+    ctx.lineWidth = 1.65;
+    ctx.stroke();
+    ctx.restore();
+    const tip = cubicPoint([cx, cy], c1, c2, [cx, cy], 0.5);
+    const tang = cubicTangent([cx, cy], c1, c2, [cx, cy], 0.5);
+    drawArrowHead(ctx, tip[0], tip[1], Math.atan2(tang[1], tang[0]), genColors[i], 5);
+  }
+  DM.dot(ctx, cx, cy, 3.4, P.ink, { stroke: P.bg, strokeWidth: 1.3 });
+
+  texItems.push({
+    key: 'base-rose',
+    tex: `R_${graph.rank}`,
+    x: cx,
+    y: cy + rMed * 0.56,
+    color: P.muted,
+    size: 11.5,
+  });
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  DM.clear(app);
+
+  const coverKey = app.get('cover');
+  const rank = Number(app.get('rank'));
+  const contract = DM.clamp(Number(app.get('contract')), 0, 1);
+  const graph = ensureState(coverKey, rank);
+  const treeData = treeRootData(graph, activeTree);
+
+  const genColors = [P.cobalt, P.vermilion, P.verdigris];
+  const coverPane = app.pane('cover');
+  const rankPane = app.pane('rank');
+  const texItems = [];
+  edgeHits = [];
+
+  if (coverPane) {
+    drawPaneSurface(ctx, coverPane, P, isDark);
+    app.clip(coverPane, () => {
+      const padTop = 32;
+      const padSide = 22;
+      const compact = coverPane.w < 420 || coverPane.h < 280;
+      const usableRect = {
+        x: coverPane.x + padSide + (compact ? 12 : 0),
+        y: coverPane.y + padTop,
+        w: Math.max(80, coverPane.w - 2 * padSide - (compact ? 12 : 0)),
+        h: Math.max(80, coverPane.h - padTop - (compact ? 26 : 22)),
+      };
+      const cam = DM.camera(usableRect, { xmin: -1.55, xmax: 1.55, ymin: -1.55, ymax: 1.4 });
+
+      const basePts = graph.spec.layout.map(([wx, wy]) => cam.toScreen(wx, wy));
+      const rootPos = basePts[0];
+      const centerPos = cam.toScreen(0, 0);
+      const easeC = DM.ease(contract);
+      const anchor = [
+        DM.lerp(rootPos[0], centerPos[0], easeC),
+        DM.lerp(rootPos[1], centerPos[1], easeC),
+      ];
+
+      // Contract vertices smoothly along their rooted tree position toward the merged rose basepoint
+      const curPts = basePts.map((pt, idx) => {
+        if (idx === 0) return anchor;
+        const depthScale = Math.min(1, easeC * (1 + 0.14 * treeData.depth[idx]));
+        const blended = [
+          DM.lerp(pt[0], rootPos[0], depthScale),
+          DM.lerp(pt[1], rootPos[1], depthScale),
+        ];
+        return [
+          blended[0] + (anchor[0] - rootPos[0]) * easeC,
+          blended[1] + (anchor[1] - rootPos[1]) * easeC,
+        ];
+      });
+
+      // Group edges by undirected vertex pair so parallel/opposite arcs fan cleanly
+      const pairGroups = new Map();
+      for (const e of graph.edges) {
+        const a = Math.min(e.u, e.v), b = Math.max(e.u, e.v);
+        const k = `${a}-${b}`;
+        if (!pairGroups.has(k)) pairGroups.set(k, []);
+        pairGroups.get(k).push(e);
+      }
+
+      const chordList = graph.edges.filter(e => !activeTree.has(e.id));
+      const chordPosMap = new Map(chordList.map((e, idx) => [e.id, idx]));
+      const petalRadius = Math.min(usableRect.w, usableRect.h) * 0.36;
+
+      // Active Schreier cycle edges to emphasize on hover / selection (when not fully contracted)
+      const activeId = hoveredEdgeIdx >= 0 ? hoveredEdgeIdx : selectedChordIdx;
+      const activeEdge = graph.edges[activeId];
+      const activeInfo = activeEdge && !activeTree.has(activeEdge.id)
+        ? schreierGenerator(graph, treeData, activeEdge)
+        : null;
+      const cycleTreeSet = new Set();
+      if (activeInfo) {
+        for (const tk of activeInfo.treeForward) cycleTreeSet.add(tk.edgeIdx);
+        for (const tk of activeInfo.treeBack) cycleTreeSet.add(tk.edgeIdx);
+      }
+
+      // Compute Bezier control geometry for every edge
+      const curves = graph.edges.map(e => {
+        const p0 = curPts[e.u];
+        const p3 = curPts[e.v];
+        const inTree = activeTree.has(e.id);
+
+        if (e.u === e.v) {
+          // Self-loop oriented away from graph center
+          const ref = basePts[e.u];
+          let outAng = Math.atan2(ref[1] - centerPos[1], ref[0] - centerPos[0]);
+          if (Math.hypot(ref[1] - centerPos[1], ref[0] - centerPos[0]) < 8) outAng = -Math.PI / 2;
+          outAng += (e.gIdx - (graph.rank - 1) * 0.5) * 0.55;
+          const chordIdx = chordPosMap.get(e.id) || 0;
+          const roseAng = -Math.PI / 2 + (2 * Math.PI * chordIdx) / Math.max(1, chordList.length);
+          const ang = DM.lerp(outAng, roseAng, easeC);
+          const rLoop = DM.lerp(Math.min(usableRect.w, usableRect.h) * 0.21, petalRadius, easeC);
+          const spread = DM.lerp(0.42, 0.34, easeC);
+          const p1 = [p0[0] + rLoop * Math.cos(ang - spread), p0[1] + rLoop * Math.sin(ang - spread)];
+          const p2 = [p0[0] + rLoop * Math.cos(ang + spread), p0[1] + rLoop * Math.sin(ang + spread)];
+          return { e, inTree, p0, p1, p2, p3: p0 };
+        }
+
+        const k = `${Math.min(e.u, e.v)}-${Math.max(e.u, e.v)}`;
+        const grp = pairGroups.get(k);
+        const slot = grp.indexOf(e);
+        const m = grp.length;
+        const dx = p3[0] - p0[0], dy = p3[1] - p0[1];
+        const dist = Math.hypot(dx, dy);
+        const ux = dist > 1e-4 ? dx / dist : 1;
+        const uy = dist > 1e-4 ? dy / dist : 0;
+        // Canonical normal for undirected pair so opposite edges stay symmetrically separated
+        const flip = e.u > e.v ? -1 : 1;
+        const nx = -uy * flip, ny = ux * flip;
+
+        const baseOffset = m === 1 ? (inTree ? 0 : 12) : (slot - (m - 1) / 2) * 32;
+        const arcBow = baseOffset * (1 - 0.55 * easeC);
+        const midX = (p0[0] + p3[0]) * 0.5 + nx * arcBow;
+        const midY = (p0[1] + p3[1]) * 0.5 + ny * arcBow;
+        const coverP1 = [DM.lerp(p0[0], midX, 0.68), DM.lerp(p0[1], midY, 0.68)];
+        const coverP2 = [DM.lerp(p3[0], midX, 0.68), DM.lerp(p3[1], midY, 0.68)];
+
+        if (inTree) {
+          return { e, inTree, p0, p1: coverP1, p2: coverP2, p3 };
+        }
+
+        // Morph chord smoothly into an evenly spaced petal loop around the contracted basepoint
+        const chordIdx = chordPosMap.get(e.id) || 0;
+        const roseAng = -Math.PI / 2 + (2 * Math.PI * chordIdx) / Math.max(1, chordList.length);
+        const rRose = petalRadius;
+        const roseSpread = Math.min(0.38, Math.PI / Math.max(3, chordList.length * 0.95));
+        const roseP1 = [anchor[0] + rRose * Math.cos(roseAng - roseSpread), anchor[1] + rRose * Math.sin(roseAng - roseSpread)];
+        const roseP2 = [anchor[0] + rRose * Math.cos(roseAng + roseSpread), anchor[1] + rRose * Math.sin(roseAng + roseSpread)];
+
+        const petalBlend = Math.pow(easeC, 1.35);
+        return {
+          e,
+          inTree,
+          p0,
+          p1: [DM.lerp(coverP1[0], roseP1[0], petalBlend), DM.lerp(coverP1[1], roseP1[1], petalBlend)],
+          p2: [DM.lerp(coverP2[0], roseP2[0], petalBlend), DM.lerp(coverP2[1], roseP2[1], petalBlend)],
+          p3,
+        };
+      });
+
+      // Draw tree edges first with prominent ochre spine, then chords
+      const ordered = curves.slice().sort((A, B) => (A.inTree === B.inTree ? 0 : A.inTree ? -1 : 1));
+
+      for (const c of ordered) {
+        const { e, inTree, p0, p1, p2, p3 } = c;
+        const gCol = genColors[e.gIdx];
+        const isHovered = e.id === hoveredEdgeIdx;
+        const isSel = !inTree && e.id === selectedChordIdx;
+        const inCycle = inTree && cycleTreeSet.has(e.id) && contract < 0.85;
+
+        if (inTree && easeC > 0.96) continue;
+
+        const alphaTree = inTree ? Math.max(0, 1 - easeC * 1.04) : 1;
+        ctx.save();
+
+        // Record sampled polyline for accurate pointer hit-testing
+        const hitPts = [];
+        for (let s = 0; s <= 12; s++) hitPts.push(cubicPoint(p0, p1, p2, p3, s / 12));
+        edgeHits.push({ id: e.id, pts: hitPts });
+
+        if (inTree) {
+          // Warm ochre tree sheath + solid ink/generator spine
+          ctx.beginPath();
+          ctx.moveTo(p0[0], p0[1]);
+          ctx.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
+          ctx.strokeStyle = DM.rgba(P.ochre, (inCycle ? 0.56 : 0.30) * alphaTree);
+          ctx.lineWidth = isHovered || inCycle ? 11 : 8;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(p0[0], p0[1]);
+          ctx.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
+          ctx.strokeStyle = DM.rgba(P.ochre, (inCycle ? 0.98 : 0.86) * alphaTree);
+          ctx.lineWidth = isHovered || inCycle ? 3.2 : 2.5;
+          ctx.stroke();
+        } else {
+          // Chord = free generator petal
+          if (isSel || isHovered) {
+            ctx.beginPath();
+            ctx.moveTo(p0[0], p0[1]);
+            ctx.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
+            ctx.strokeStyle = DM.rgba(gCol, isDark ? 0.28 : 0.20);
+            ctx.lineWidth = 8;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.moveTo(p0[0], p0[1]);
+          ctx.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
+          ctx.strokeStyle = gCol;
+          ctx.lineWidth = isSel || isHovered ? 2.6 : 1.9;
+          ctx.stroke();
+        }
+
+        // Direction arrow at curve midpoint
+        if (!inTree || alphaTree > 0.22) {
+          const mid = cubicPoint(p0, p1, p2, p3, 0.5);
+          const tang = cubicTangent(p0, p1, p2, p3, 0.5);
+          const ang = Math.atan2(tang[1], tang[0]);
+          const arrowCol = inTree ? DM.rgba(P.ochre, alphaTree) : gCol;
+          drawArrowHead(ctx, mid[0], mid[1], ang, arrowCol, isSel || isHovered ? 8.2 : 6.8);
+
+          // KaTeX generator badge on the active/selected chord or when contracted
+          if ((isSel || isHovered || (easeC > 0.88 && !inTree)) && Math.hypot(tang[0], tang[1]) > 1) {
+            let lx, ly;
+            if (e.u === e.v || easeC > 0.88) {
+              // Place badge outward from vertex/anchor along loop axis
+              const outDx = mid[0] - p0[0];
+              const outDy = mid[1] - p0[1];
+              const olen = Math.hypot(outDx, outDy) || 1;
+              const padOut = easeC > 0.88 ? 17 : 15;
+              lx = mid[0] + (outDx / olen) * padOut;
+              ly = mid[1] + (outDy / olen) * padOut;
+            } else {
+              // Offset along the arc's own bow direction so parallel arcs never collide with labels
+              const chordMidX = (p0[0] + p3[0]) * 0.5;
+              const chordMidY = (p0[1] + p3[1]) * 0.5;
+              let bx = mid[0] - chordMidX, by = mid[1] - chordMidY;
+              let blen = Math.hypot(bx, by);
+              if (blen < 2) {
+                bx = -tang[1]; by = tang[0];
+                blen = Math.hypot(bx, by) || 1;
+                if (bx * (mid[0] - centerPos[0]) + by * (mid[1] - centerPos[1]) < 0) {
+                  bx = -bx; by = -by;
+                }
+              }
+              lx = mid[0] + (bx / blen) * 14;
+              ly = mid[1] + (by / blen) * 14;
+            }
+            const cIdx = chordPosMap.get(e.id);
+            texItems.push({
+              key: `edge-${e.id}`,
+              tex: cIdx != null ? `\\gamma_{${cIdx + 1}}` : e.g,
+              x: lx,
+              y: ly,
+              color: isSel || isHovered ? gCol : P.muted,
+              size: isSel || isHovered ? 13 : 11,
+            });
+          }
+        }
+        ctx.restore();
+      }
+
+      // Vertices (sheet cosets)
+      const nodeR = DM.lerp(graph.d >= 6 ? 8.5 : 10, 8.5, easeC);
+      if (easeC > 0.92) {
+        DM.circle(ctx, anchor[0], anchor[1], nodeR + 4.5, P.ochre, 1.5);
+        DM.dot(ctx, anchor[0], anchor[1], nodeR, P.bg, { stroke: P.ink, strokeWidth: 2 });
+        texItems.push({
+          key: 'v-merged',
+          tex: 'v_0',
+          x: anchor[0],
+          y: anchor[1],
+          color: P.ink,
+          size: 11.5,
+        });
+      } else {
+        const nodeAlpha = Math.max(0.25, 1 - easeC * 0.7);
+        for (let v = 0; v < graph.d; v++) {
+          const pt = curPts[v];
+          if (v === 0) {
+            DM.circle(ctx, pt[0], pt[1], nodeR + 4, DM.rgba(P.ochre, 0.85), 1.4);
+          }
+          DM.dot(ctx, pt[0], pt[1], nodeR, P.bg, {
+            stroke: v === 0 ? P.ink : DM.rgba(P.ink, nodeAlpha),
+            strokeWidth: v === 0 ? 2 : 1.4,
+          });
+          if (easeC < 0.48) {
+            texItems.push({
+              key: `v-${v}`,
+              tex: `${v + 1}`,
+              x: pt[0],
+              y: pt[1],
+              color: v === 0 ? P.ink : P.muted,
+              size: 11,
+            });
+          }
+        }
+      }
+
+      drawBaseRoseInset(ctx, coverPane, graph, P, genColors, isDark, texItems);
+    });
+  }
+
+  if (rankPane) {
+    drawPaneSurface(ctx, rankPane, P, isDark);
+    app.clip(rankPane, () => {
+      const plotRect = {
+        x: rankPane.x + 12,
+        y: rankPane.y + 30,
+        w: Math.max(60, rankPane.w - 24),
+        h: Math.max(60, rankPane.h - 46),
+      };
+      const maxRank = 14;
+      const lineR1 = [];
+      const lineR2 = [];
+      const lineR3 = [];
+      for (let dVal = 1; dVal <= 6; dVal++) {
+        lineR1.push([dVal, 1]);
+        lineR2.push([dVal, 1 + dVal * 1]);
+        lineR3.push([dVal, 1 + dVal * 2]);
+      }
+
+      const activeRank = 1 + graph.d * (graph.rank - 1);
+      const activeCol = graph.rank === 2 ? P.cobalt : P.vermilion;
+
+      const pl = DM.plot(ctx, plotRect, {
+        xlim: [0.6, 6.4],
+        ylim: [0, maxRank],
+        xticks: [1, 2, 3, 4, 5, 6],
+        yticks: [1, 4, 7, 10, 13],
+        pad: { top: 18, right: 16, bottom: 26, left: 38 },
+        refs: [
+          { x: graph.d, color: DM.rgba(activeCol, 0.35), dash: [3, 3], width: 1.1 },
+          { y: activeRank, color: DM.rgba(activeCol, 0.35), dash: [3, 3], width: 1.1 },
+        ],
+        series: [
+          {
+            data: lineR1,
+            color: DM.rgba(P.muted, 0.45),
+            width: 1.1,
+            dash: [4, 4],
+          },
+          {
+            data: lineR2,
+            color: graph.rank === 2 ? P.cobalt : DM.rgba(P.cobalt, 0.36),
+            width: graph.rank === 2 ? 2.2 : 1.3,
+            points: true,
+            pointRadius: graph.rank === 2 ? 3.2 : 2.2,
+          },
+          {
+            data: lineR3,
+            color: graph.rank === 3 ? P.vermilion : DM.rgba(P.vermilion, 0.36),
+            width: graph.rank === 3 ? 2.2 : 1.3,
+            points: true,
+            pointRadius: graph.rank === 3 ? 3.2 : 2.2,
+          },
+        ],
+      });
+
+      const ax = pl.sx(graph.d);
+      const ay = pl.sy(activeRank);
+      DM.circle(ctx, ax, ay, 8.5, DM.rgba(activeCol, 0.32), 1.6, {
+        fill: DM.rgba(activeCol, 0.14),
+      });
+      DM.dot(ctx, ax, ay, 4.4, activeCol, { stroke: P.bg, strokeWidth: 1.4 });
+
+      // Formula labels placed cleanly away from active point badge
+      const isR3 = graph.rank === 3;
+      const ptLeft = isR3 && graph.d >= 3;
+      texItems.push(
+        {
+          key: 'plot-r3',
+          tex: 'n=3:\\,1+2d',
+          x: pl.sx(4.85),
+          y: pl.sy(10.7) - 18,
+          color: isR3 ? P.vermilion : P.muted,
+          size: 11.5,
+        },
+        {
+          key: 'plot-r2',
+          tex: 'n=2:\\,1+d',
+          x: pl.sx(4.95),
+          y: pl.sy(5.1) + 16,
+          color: !isR3 ? P.cobalt : P.muted,
+          size: 11.5,
+        },
+        {
+          key: 'plot-pt',
+          tex: `(${graph.d},\\,${activeRank})`,
+          x: ptLeft ? Math.max(pl.px + 26, ax - 11) : Math.min(pl.px + pl.pw - 26, ax + 11),
+          y: isR3 ? Math.max(pl.py + 12, ay - 14) : Math.min(pl.py + pl.ph - 12, ay + 15),
+          color: activeCol,
+          size: 12,
+          align: ptLeft ? 'right' : 'left',
+        }
+      );
+    });
+  }
+
+  if (labels) labels.set(texItems);
+
+  /* ---- Live Readout & Legend ---- */
+  const V = graph.d;
+  const E = graph.edges.length;
+  const expectedRank = 1 + V * (rank - 1);
+  const actualRank = E - activeTree.size;
+  const treeOk = verifySpanningTree(graph, activeTree);
+  const norm = isCoverNormal(graph);
+
+  const selEdge = graph.edges[selectedChordIdx] || graph.edges.find(e => !activeTree.has(e.id));
+  const sch = selEdge ? schreierGenerator(graph, treeData, selEdge) : null;
+  const chordIdx = selEdge ? graph.edges.filter(e => !activeTree.has(e.id)).indexOf(selEdge) : 0;
+  const schInH = sch ? traceWordSheet(graph.spec, sch.reduced, 0) === 0 : false;
+
+  app.readout(
+    `<span class="big">${DM.tex(`\\operatorname{rank}(H) = ${actualRank}`)}</span> &nbsp;${DM.tex(`[F_${rank}:H] = ${V}`)}<br>` +
+    `${DM.tex(`E - |T| = ${E} - ${activeTree.size} = ${actualRank}`)} ${DM.check(treeOk && actualRank === expectedRank, DM.tex(`1+${V}(${rank}-1)`))}<br>` +
+    (sch ? `${DM.tex(`\\gamma_{${chordIdx + 1}} = ${sch.tex}`)} ${DM.check(schInH, norm ? 'normal' : 'non-normal')}` : '')
+  );
+
+  const leg = [
+    { color: P.ochre, label: DM.tex('T'), line: true },
+    { color: P.cobalt, label: DM.tex('a'), line: true },
+    { color: P.vermilion, label: DM.tex('b'), line: true },
+  ];
+  if (rank === 3) leg.push({ color: P.verdigris, label: DM.tex('c'), line: true });
+  app.legend(leg);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '033',
+  title: 'The Nielsen–Schreier Theorem & Covering Graphs',
+  hook: 'Contracting a spanning tree of a covering graph reveals a subgroup’s exact free basis.',
+  date: '2026-12-21',
+  defaultTheme: 'light',
+  posterStep: 1,
+  hint: 'tap an edge to swap spanning tree',
+  panes: [
+    { id: 'cover', weight: 1.35, label: 'schreier covering graph' },
+    { id: 'rank', weight: 1.0, label: 'rank vs index' },
+  ],
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'rank',
+      label: 'Rose rank',
+      value: 2,
+      options: [
+        { value: 2, label: DM.tex('R_2') },
+        { value: 3, label: DM.tex('R_3') },
+      ],
+    },
+    {
+      type: 'segmented',
+      id: 'cover',
+      label: 'Cover index',
+      value: 'idx3n',
+      options: [
+        { value: 'idx2', label: '2' },
+        { value: 'idx3n', label: '3N' },
+        { value: 'idx3s', label: '3S' },
+        { value: 'idx6', label: '6' },
+      ],
+    },
+    {
+      type: 'slider',
+      id: 'contract',
+      label: 'Collapse',
+      min: 0,
+      max: 1,
+      step: 0.01,
+      value: 0,
+      format: v => `${Math.round(v * 100)}%`,
+    },
+    {
+      type: 'button',
+      id: 'reseed',
+      icon: 'shuffle',
+      title: 'Switch spanning tree',
+      onClick: a => {
+        treeVariant = (treeVariant + 1) % 4;
+        const graph = buildCoveringGraph(a.get('cover'), Number(a.get('rank')));
+        activeTree = buildSpanningTree(graph, treeVariant);
+        selectedChordIdx = graph.edges.find(e => !activeTree.has(e.id))?.id ?? -1;
+      },
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('The $2$-petal rose lifts to a $3$-sheeted normal cover with $3$ vertices and $6$ directed edges.'),
+      enter: a => {
+        a.pause();
+        treeVariant = 0;
+        currentKey = '';
+        a.set('rank', 2, { silent: true });
+        a.set('cover', 'idx3n', { silent: true });
+        a.set('contract', 0, { silent: true });
+        ensureState('idx3n', 2);
+      },
+    },
+    {
+      text: DM.texify('Any spanning tree $T$ uses $2$ edges, leaving $4$ free-generator chords $\\gamma_e$.'),
+      enter: a => {
+        a.pause();
+        treeVariant = 1;
+        currentKey = '';
+        a.set('rank', 2, { silent: true });
+        a.set('cover', 'idx3n', { silent: true });
+        a.set('contract', 0, { silent: true });
+        ensureState('idx3n', 2);
+        a.pulse('reseed');
+      },
+    },
+    {
+      text: DM.texify('Contracting $T$ merges all $3$ cosets to one point, blooming the $4$ chords into rose petals.'),
+      enter: a => {
+        a.pause();
+        a.set('rank', 2, { silent: true });
+        a.set('cover', 'idx3n', { silent: true });
+        ensureState('idx3n', 2);
+        a.pulse('contract');
+        a.tween(900, u => a.set('contract', u, { silent: true }), { key: 'collapse' });
+      },
+    },
+    {
+      text: DM.texify('Non-normal $3S$ breaks deck symmetry, while $R_3$ or index $6$ still obeys $1 + d(n-1)$.'),
+      enter: a => {
+        a.pause();
+        treeVariant = 0;
+        currentKey = '';
+        a.set('rank', 2, { silent: true });
+        a.set('cover', 'idx3s', { silent: true });
+        a.set('contract', 0, { silent: true });
+        ensureState('idx3s', 2);
+        a.pulse('cover');
+      },
+    },
+  ],
+  math: DM.texify(`
+    <p><b>Jakob Nielsen (1921)</b> and <b>Otto Schreier (1927)</b> proved that every subgroup $H \\le F_n$ of a free group is itself free. Topologically, $F_n = \\pi_1(R_n)$ is the fundamental group of an $n$-petal rose, and $H$ corresponds to a connected covering graph $\\widetilde{R}_n \\to R_n$.</p>
+    <p>When $[F_n:H] = d < \\infty$, $\\widetilde{R}_n$ has $V = d$ vertices and $E = nd$ edges. Contracting any spanning tree $T$ of $d - 1$ edges leaves a rose of <b>$\\operatorname{rank}(H) = 1 + d(n-1)$</b> petals, freely generated by the Schreier elements $\\gamma_e = p(u)\\,x\\,p(v)^{-1}$.</p>
+    <p class="ref">Plate 033 · Daily Math Atelier · Nielsen (1921) &amp; Schreier (1927).</p>
+  `),
+  setup: a => {
+    labels = DM.texLabels(a);
+  },
+  step: (dt, a) => {
+    let c = Number(a.get('contract')) + playDir * dt * 0.42;
+    if (c >= 1) { c = 1; playDir = -1; }
+    else if (c <= 0) { c = 0; playDir = 1; }
+    a.set('contract', c, { silent: true });
+  },
+  draw,
+});
+
+function hitEdge(p) {
+  let best = -1;
+  let bestD = 16;
+  for (const item of edgeHits) {
+    for (let i = 0; i < item.pts.length - 1; i++) {
+      const [ax, ay] = item.pts[i];
+      const [bx, by] = item.pts[i + 1];
+      const dx = bx - ax, dy = by - ay;
+      const len2 = dx * dx + dy * dy || 1;
+      const t = DM.clamp(((p.x - ax) * dx + (p.y - ay) * dy) / len2, 0, 1);
+      const d = Math.hypot(p.x - (ax + t * dx), p.y - (ay + t * dy));
+      if (d < bestD) { bestD = d; best = item.id; }
+    }
+  }
+  return best;
+}
+
+app.pointer({
+  tap(p) {
+    if (!p.pane || p.pane.id !== 'cover') return;
+    const id = hitEdge(p);
+    if (id < 0) return;
+    const graph = ensureState(app.get('cover'), Number(app.get('rank')));
+    const wasTree = activeTree.has(id);
+    activeTree = toggleEdgeInTree(graph, activeTree, id);
+    if (wasTree) selectedChordIdx = id;
+    else selectedChordIdx = graph.edges.find(e => !activeTree.has(e.id))?.id ?? -1;
+  },
+  hover(p) {
+    if (!p.pane || p.pane.id !== 'cover') {
+      if (hoveredEdgeIdx !== -1) { hoveredEdgeIdx = -1; app.cursor(''); app.redraw(); }
+      return;
+    }
+    const id = hitEdge(p);
+    if (id !== hoveredEdgeIdx) {
+      hoveredEdgeIdx = id;
+      app.cursor(id >= 0 ? 'pointer' : '');
+      app.redraw();
+    }
+  },
+  leave() {
+    if (hoveredEdgeIdx !== -1) { hoveredEdgeIdx = -1; app.cursor(''); app.redraw(); }
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('spanning trees satisfy V=d, E=nd, and |T|=d-1 across all covers', () => {
+  for (const key of Object.keys(COVERS)) {
+    for (const rank of [2, 3]) {
+      const g = buildCoveringGraph(key, rank);
+      if (g.edges.length !== g.d * rank) return `edge count mismatch for ${key} rank ${rank}`;
+      for (let v = 0; v < 4; v++) {
+        const tree = buildSpanningTree(g, v);
+        if (!verifySpanningTree(g, tree)) return `invalid spanning tree at ${key} rank ${rank} v=${v}`;
+      }
+    }
+  }
+  return true;
+});
+
+DM.test('Schreier generators match 1 + d(n-1) rank and all fix base coset 0', () => {
+  for (const key of Object.keys(COVERS)) {
+    for (const rank of [2, 3]) {
+      const g = buildCoveringGraph(key, rank);
+      const tree = buildSpanningTree(g, 0);
+      const td = treeRootData(g, tree);
+      const chords = g.edges.filter(e => !tree.has(e.id));
+      const expectedRank = 1 + g.d * (rank - 1);
+      if (chords.length !== expectedRank) return `rank mismatch for ${key} rank ${rank}`;
+      for (const ch of chords) {
+        const gen = schreierGenerator(g, td, ch);
+        if (traceWordSheet(g.spec, gen.reduced, 0) !== 0) {
+          return `Schreier generator ${gen.tex} failed to preserve coset 0 in ${key}`;
+        }
+      }
+    }
+  }
+  return true;
+});
+
+DM.test('edge swapping preserves spanning tree validity and rank invariant', () => {
+  const g = buildCoveringGraph('idx6', 3);
+  let tree = buildSpanningTree(g, 0);
+  for (let id = 0; id < g.edges.length; id++) {
+    tree = toggleEdgeInTree(g, tree, id);
+    if (!verifySpanningTree(g, tree)) return `swap broke tree at edge ${id}`;
+  }
+  return g.edges.length - tree.size === 1 + 6 * 2;
+});
+
+DM.test('normal vs non-normal deck symmetry classification is exact', () => {
+  for (const key of Object.keys(COVERS)) {
+    const g = buildCoveringGraph(key, 2);
+    if (isCoverNormal(g) !== COVERS[key].normal) {
+      return `normality mismatch for ${key}`;
+    }
+  }
+  return true;
+});
+</script>
+</body>
+</html>
