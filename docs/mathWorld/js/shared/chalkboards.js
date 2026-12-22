@@ -19,85 +19,90 @@
  */
 
 import * as THREE from 'three';
+import { GLYPHS, MATH } from './chalkMath.js';
 
 export const CHALK_TOPICS = {
+    'Mathematics Encounter': {
+        lines: ['An idea is taking shape', 'Interactive encounter', 'coming soon'],
+        description: 'A future interactive mathematics encounter will live here. Explore the campus while this space is being prepared.'
+    },
     // ---- UCSC ----
     'Algebra': {
-        lines: ['x = (-b ± √(b²-4ac)) / 2a', '(a+b)² = a² + 2ab + b²', 'x⁵ - x - 1 : not solvable!'],
+        lines: [String.raw`x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`, String.raw`(a+b)^2 = a^2 + 2ab + b^2`, String.raw`x^5 - x - 1 \ \text{: not solvable!}`],
         description: 'From quadratic formulas to the impossibility of solving the general quintic — the study of equations and the structures they generate.'
     },
     'Geometry': {
-        lines: ['a² + b² = c²', 'A = πr²', 'angles of Δ sum to π'],
+        lines: [String.raw`a^2 + b^2 = c^2`, String.raw`A = \pi r^2`, String.raw`\alpha + \beta + \gamma = \pi`],
         description: 'Shapes, distances, and angles — the oldest branch of mathematics, from Euclid’s postulates to the curvature of space itself.'
     },
     'Calculus': {
-        lines: ['d/dx eˣ = eˣ', '∫₀^∞ e^(-x²) dx = √π / 2', 'e^(iπ) + 1 = 0'],
+        lines: [String.raw`\tfrac{d}{dx}\, e^x = e^x`, String.raw`\int_0^\infty e^{-x^2}\, dx = \frac{\sqrt{\pi}}{2}`, String.raw`e^{i\pi} + 1 = 0`],
         description: 'The mathematics of change. Derivatives measure instantaneous rates; integrals accumulate them back. Euler’s identity ties it all together.'
     },
     'Linear Algebra': {
-        lines: ['Av = λv', 'det(AB) = det(A)·det(B)', 'rank + nullity = n'],
+        lines: [String.raw`Av = \lambda v`, String.raw`\det(AB) = \det(A)\det(B)`, String.raw`\operatorname{rank} + \operatorname{nullity} = n`],
         description: 'Vectors, matrices, and the eigenvalue problems that power everything from quantum mechanics to search engines.'
     },
     'Number Theory': {
-        lines: ['ζ(s) = Π 1/(1 - p⁻ˢ)', 'aᵖ ≡ a (mod p)', 'π(x) ~ x / ln x'],
+        lines: [String.raw`\zeta(s) = \prod_p \frac{1}{1 - p^{-s}}`, String.raw`a^p \equiv a \pmod{p}`, String.raw`\pi(x) \sim \frac{x}{\ln x}`],
         description: 'The queen of mathematics: primes, congruences, and the Riemann zeta function, whose zeros encode the rhythm of the primes.'
     },
 
     // ---- Berkeley ----
     'Differential Geometry': {
-        lines: ['∫_M K dA = 2πχ(M)', '∇ₓY - ∇ᵧX = [X, Y]', 'geodesics: ∇_γ̇ γ̇ = 0'],
+        lines: [String.raw`\int_M K\, dA = 2\pi\chi(M)`, String.raw`\nabla_X Y - \nabla_Y X = [X, Y]`, String.raw`\text{geodesics: } \nabla_{\dot\gamma}\, \dot\gamma = 0`],
         description: 'Curvature meets topology. The Gauss–Bonnet theorem says total curvature is a topological invariant — bend a surface all you like, the integral never changes.'
     },
     'Algebraic Geometry': {
-        lines: ['V(I) ⊂ 𝔸ⁿ', 'g = (d-1)(d-2)/2', 'Spec ℤ'],
+        lines: [String.raw`V(I) \subset \mathbb{A}^n`, String.raw`g = \frac{(d-1)(d-2)}{2}`, String.raw`\operatorname{Spec} \mathbb{Z}`],
         description: 'Geometry through the lens of polynomial equations. Curves, surfaces, and schemes — where algebra draws pictures.'
     },
     'Dynamical Systems': {
-        lines: ['xₙ₊₁ = r·xₙ(1 - xₙ)', 'λ = lim (1/n) ln‖Dfⁿ‖', 'period 3 ⇒ chaos'],
+        lines: [String.raw`x_{n+1} = r\, x_n (1 - x_n)`, String.raw`\lambda = \lim_{n\to\infty} \tfrac{1}{n} \ln \| Df^n \|`, String.raw`\text{period } 3 \Rightarrow \text{chaos}`],
         description: 'Iterate a simple rule and watch order dissolve into chaos. The logistic map and Lyapunov exponents measure how quickly prediction fails.'
     },
     'Probability': {
-        lines: ['P(A|B) = P(B|A)P(A)/P(B)', 'Sₙ/√n → N(0,1)', 'E[X+Y] = E[X] + E[Y]'],
-        description: 'The calculus of uncertainty — Bayes’ rule for updating beliefs, and the central limit theorem explaining why the bell curve is everywhere.'
+        lines: [String.raw`P(A \mid B) = \frac{P(B \mid A)\, P(A)}{P(B)}`, String.raw`\frac{S_n - n\mu}{\sigma\sqrt{n}} \Rightarrow N(0,1)`, String.raw`E[X+Y] = E[X] + E[Y]`],
+        description: 'The calculus of uncertainty — Bayes’ rule and the central limit theorem. Add up many independent, identically distributed quantities with a finite, nonzero spread, and the total follows the bell curve.'
     },
     'Mathematical Logic': {
-        lines: ['Con(PA) ⊬ PA', '∀x ∃y (y > x)', '⊢  vs  ⊨'],
-        description: 'What can be proved, and what provably can’t. Gödel showed arithmetic cannot prove its own consistency — mathematics studying its own limits.'
+        lines: [String.raw`\mathrm{PA} \nvdash \operatorname{Con}(\mathrm{PA})`, String.raw`\forall x\, \exists y\, (y > x)`, String.raw`\vdash \ \text{ vs } \ \vDash`],
+        description: 'What can be proved, and what provably can’t. Gödel showed that, if Peano arithmetic is consistent, it cannot prove its own consistency — mathematics studying its own limits.'
     },
     'SLMath Common Area': {
-        lines: ['π₁(S¹) = ℤ', 'tea @ 15:30', 'next talk: Simons Aud.'],
+        lines: [String.raw`\pi_1(S^1) = \mathbb{Z}`, 'tea @ 15:30', 'next talk: Simons Aud.'],
         description: 'The common-room board at the Simons Laufer Mathematical Sciences Institute, where visiting mathematicians sketch ideas between tea and talks.'
     },
 
     // ---- UCSB ----
     'Geometric Topology': {
-        lines: ['χ = 2 - 2g', 'π₁(S³ \\ K)', 'Thurston: 8 geometries'],
+        lines: [String.raw`\chi = 2 - 2g`, String.raw`\pi_1(S^3 \setminus K)`, 'Thurston: 8 geometries'],
         description: 'Knots, surfaces, and 3-manifolds. Thurston’s geometrization — proved via Ricci flow — classified all the shapes a 3-dimensional universe can take.'
     },
     'Operator Algebras': {
-        lines: ['‖a*a‖ = ‖a‖²', 'II₁ factor: tr(1) = 1', 'B(H) ⊃ K(H)'],
+        lines: [String.raw`\| a^* a \| = \| a \|^2`, String.raw`\mathrm{II}_1 \text{ factor: } \operatorname{tr}(1) = 1`, String.raw`B(H) \supset K(H)`],
         description: 'Infinite-dimensional linear algebra: C*-algebras and von Neumann factors, the natural language of quantum mechanics.'
     },
     'Conformal Field Theory': {
-        lines: ['[Lₘ,Lₙ] = (m-n)Lₘ₊ₙ + (c/12)(m³-m)δ', 'c = 1/2 : Ising', 'T(z) = Σ Lₙ z⁻ⁿ⁻²'],
-        description: 'Quantum field theory with angle-preserving symmetry. The Virasoro algebra’s central charge c classifies critical phenomena — c = ½ is the Ising model at its phase transition.'
+        lines: [String.raw`[L_m, L_n] = (m-n) L_{m+n} + \tfrac{c}{12}(m^3 - m)\, \delta_{m+n,0}`, String.raw`c = \tfrac{1}{2} \text{ : Ising}`, String.raw`T(z) = \sum_n L_n z^{-n-2}`],
+        description: 'Quantum field theory with angle-preserving symmetry. The Virasoro algebra’s central charge classifies critical phenomena: one half is the Ising model at its phase transition.'
     },
     'Mirror Symmetry': {
-        lines: ['h¹·¹(X) = h²·¹(X̌)', 'quintic ⊂ ℙ⁴', 'n₁ = 2875 lines'],
+        lines: [String.raw`h^{1,1}(X) = h^{2,1}(\check{X})`, String.raw`\text{quintic} \subset \mathbb{P}^4`, String.raw`n_1 = 2875 \text{ lines}`],
         description: 'A duality from string theory: Calabi–Yau spaces come in mirror pairs that swap their Hodge numbers. It predicted the count of 2875 lines on the quintic — and much more.'
     },
     'Ergodic Theory': {
-        lines: ['(1/N) Σ f(Tⁿx) → ∫ f dμ', 'μ(T⁻¹A) = μ(A)', 'mixing ⇒ ergodic'],
+        lines: [String.raw`\frac{1}{N} \sum_{n=0}^{N-1} f(T^n x) \to \int f\, d\mu`, String.raw`\mu(T^{-1}A) = \mu(A)`, String.raw`\text{mixing} \Rightarrow \text{ergodic}`],
         description: 'When time averages equal space averages. Birkhoff’s theorem underlies statistical mechanics: follow one orbit long enough and it samples the whole space.'
     },
     'Partial Differential Equations': {
-        lines: ['∂u/∂t = Δu', '□u = 0', 'Δu = 0 ⇒ mean value prop.'],
+        lines: [String.raw`\frac{\partial u}{\partial t} = \Delta u`, String.raw`\Box u = 0`, String.raw`\Delta u = 0 \Rightarrow \text{mean value property}`],
         description: 'Heat spreading, waves propagating, potentials balancing — the equations that model the continuous physical world, one derivative at a time.'
     }
 };
 
 const FALLBACK = {
-    lines: ['∃ mathematics here', '(chalk pending)'],
+    lines: ['More mathematics here soon', '(chalk pending)'],
     description: 'An outdoor chalkboard, waiting for the next idea.'
 };
 
@@ -152,15 +157,27 @@ export function chalkTexture(name) {
 
     // Chalk lines, slightly uneven like handwriting
     const lines = topic.lines;
-    const rowH = 420 / (lines.length + 0.4);
+    // Rows share the space below the title in proportion to their height; what is left over goes between them.
+    const TOP = 182, ROOM = 430, tall = lines.map(l => (MATH[l] ? Math.max(1.15, MATH[l].h) : 1.15)), sum = tall.reduce((a, b) => a + b, 0), EM = Math.min(66, ROOM * 0.9 / sum), space = (ROOM - EM * sum) / lines.length;
+    let edge = TOP + space / 2;
+    const rows = tall.map(h => { const y = edge + h * EM / 2; edge += h * EM + space; return y; });
     lines.forEach((line, i) => {
+        const math = globalThis.Path2D && MATH[line], y0 = rows[i], turn = (i % 2 === 0 ? -1 : 1) * 0.012;
+        if (math) {             // typeset LaTeX, drawn as outlines (see devTools/chalkMath.mjs)
+            const em = Math.min(EM, 930 / math.w);
+            ctx.save(); ctx.translate(512, y0); ctx.rotate(turn); ctx.scale(em, em); ctx.translate(-math.w / 2, 0);
+            ctx.fillStyle = ctx.strokeStyle = '#F2EDDC';
+            for (const [id, a, b, c, d, e, f] of math.g) { ctx.save(); ctx.transform(a, b, c, d, e, f); const p = new Path2D(GLYPHS[id]); ctx.fill(p); ctx.lineWidth = 0.022 / Math.abs(a || 1); ctx.lineJoin = 'round'; ctx.stroke(p); ctx.restore(); }
+            ctx.restore();
+            return;
+        }
         let size = 56;
         ctx.font = `${size}px ${chalkFont}`;
         while (ctx.measureText(line).width > 930 && size > 28) {
             size -= 3;
             ctx.font = `${size}px ${chalkFont}`;
         }
-        const y = 245 + rowH * i;
+        const y = rows[i];
         const tilt = (i % 2 === 0 ? -1 : 1) * 0.012;
         ctx.save();
         ctx.translate(512, y);

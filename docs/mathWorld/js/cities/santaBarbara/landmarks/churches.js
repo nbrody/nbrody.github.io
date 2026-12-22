@@ -1,0 +1,25 @@
+/** Our Lady of Sorrows (1929) and Trinity Episcopal Church. */
+import { Model, DARKWOOD, SANDSTONE } from '../kit.js';
+import { WHITE as W, ROOF } from './parts.js';
+
+function buildSorrows(kit) {
+    const m = new Model(kit), T = '#d8c4a0';
+    m.block(0, -20.8, 18, 38.4, -3, 12.6, 'blank', W, { cap: null }); m.roof(0, -20, 18, 41, 12.6, 4.6, { axis: 'z', color: ROOF, o: .7, gable: W }); m.block(0, -35, 30, 12, -3, 11.4, 'blank', W, { cap: null }); m.roof(0, -35, 30, 12, 11.4, 3.8, { axis: 'x', color: ROOF, o: .7, gable: W }); m.solid(0, -20, 18, 41, -4, 14); m.solid(0, -35, 30, 12, -4, 12);
+    // Front: one deep round arch holding the doors and a rose window; bell tower on the left.
+    m.wall(-9.6, 0, .6, 19.2, 13.4, 1.6, [{ x: 9.6, y0: .3, w: 7.4, h: 11, fill: null }], W, { top: [[0, 13], [9.6, 18], [19.2, 13]], trim: T }); m.wall(-4, 0, -.6, 8, 11.6, .4, [{ x: 4, y0: .3, w: 2.6, h: 4.2, fill: 'door', trim: T }, { x: 4, y0: 6.1, w: 2.8, h: 2.8, arch: 1 }, ...[1.2, 6.8].map(x => ({ x, y0: .3, w: 1.2, h: 3, fill: 'door' }))], '#e4d8c2'); m.steps(0, .7, 12, 4, { y: -.3, rise: .16, color: SANDSTONE });
+    const x = -11.6, z = -3.4; m.box(x, -3, z, 6.2, 23, 6.2, W); m.box(x, 19.8, z, 6.9, .4, 6.9, T); m.box(x, 12.8, z, 6.6, .3, 6.6, T); for (let k = 0; k < 4; k++) { const r = k * Math.PI / 2, c = Math.cos(r), s = Math.sin(r); m.wall(x - 2.7 * c + 2.7 * s, 20.2, z + 2.7 * s + 2.7 * c, 5.4, 5.2, .5, [{ x: 1.7, y0: .7, w: 1.4, h: 3.4, fill: null }, { x: 3.7, y0: .7, w: 1.4, h: 3.4, fill: null }], W, { rot: r, trim: T }); }
+    m.box(x, 25.4, z, 6.2, .4, 6.2, T); m.cyl(x, 25.8, z, 2.6, 2.6, 1.2, W, { n: 8 }); m.lathe(x, 27, z, [[2.75, 0], [2.5, 1], [1.8, 1.9], [.8, 2.5], [.1, 2.7]], '#a55e40', { n: 16 }); m.bar([x, 29.6, z], [x, 31.8, z], .06, DARKWOOD); m.bar([x - .55, 31, z], [x + .55, 31, z], .06, DARKWOOD); m.solid(x, z, 6.2, 6.2, -4, 20);
+    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) m.wall(s * 9.06, 4.4, -8 - i * 4.4 + (s < 0 ? -.8 : .8), 1.6, 5, .1, [{ x: .8, y0: .2, w: 1.2, h: 4.4 }], W, { rot: s * Math.PI / 2 }); m.block(11.7, -4, 5.4, 9, -3, 7.6, 'casaArch', W, { cap: null }); m.roof(11.7, -4, 5.4, 9, 7.6, 1.6, { axis: 'z', color: ROOF, gable: W }); m.finish();
+}
+
+/** Local sandstone Gothic; State Street front to the viewer, tower on the right. */
+function buildTrinity(kit) {
+    const m = new Model(kit), S = '#cbb48f', st = { style: 'sandstone' }, slate = { cover: -1, color: '#6b625a' }, G = { gothic: true, arch: 1 };
+    m.block(9.5, 0, 14, 37, -3, 7.8, 'sandstone', S, { cap: null }); m.roof(9.5, 0, 14, 37, 7.8, 7, { axis: 'z', o: .4, gable: S, ...slate }); m.solid(9.5, 0, 14, 38, -4, 10);
+    m.wall(2.2, 0, 19.2, 14.6, 8, .9, [{ x: 7.3, y0: 0, w: 2.8, h: 3.8, fill: 'door', ...G }, { x: 7.3, y0: 5.6, w: 4, h: 5.4, ...G }, ...[2, 12.6].map(x => ({ x, y0: 2, w: 1.1, h: 3.2, ...G }))], S, { ...st, top: [[0, 8.4], [7.3, 16], [14.6, 8.4]], trim: '#dfcdaa' }); for (const x of [2.2, 16.8]) m.box(x, -2, 19.4, 1.1, 9.4, 1.8, S, st); m.bar([9.5, 15.9, 18.8], [9.5, 17.4, 18.8], .09, S); m.bar([9, 16.9, 18.8], [10, 16.9, 18.8], .09, S);
+    const x = 19.3, z = 17.6; m.box(x, -3, z, 6, 19, 6, S, st); for (const a of [-1, 1]) for (const b of [-1, 1]) { m.box(x + a * 2.9, -3, z + b * 2.9, 1.1, 17, 1.1, S, st); m.box(x + a * 2.6, 16, z + b * 2.6, .8, 1.9, .8, S, st); } for (let k = 0; k < 4; k++) { const r = k * Math.PI / 2, c = Math.cos(r), s = Math.sin(r), at = (p, d) => [x + p * c + d * s, z - p * s + d * c], [ax, az] = at(-2, 3.08); m.wall(ax, 9.6, az, 4, 5, .12, [.95, 3.05].map(q => ({ x: q, y0: .5, w: 1.1, h: 3.6, fill: 'dark', ...G })), S, { rot: r }); for (let i = 0; i < 3; i++) { const [bx, bz] = at(-1.5 + i * 1.5, 2.8); m.box(bx, 16, bz, .8, .9, .5, S, { rot: r }); } } m.solid(x, z, 6, 6, -4, 16);
+    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const z0 = 13 - i * 6; m.box(9.5 + s * 7.3, -2, z0 + 3, 1, 7.4, .9, S, st); m.wall(9.5 + s * 7.06, 2.4, z0 + (s < 0 ? -.8 : .8), 1.6, 4.4, .1, [{ x: .8, y0: .2, w: 1.2, h: 3.7, ...G }], S, { rot: s * Math.PI / 2 }); }
+    m.block(-13, -10.5, 31, 16, -3, 5, 'sandstone', S, { cap: null }); m.roof(-13, -10.5, 31, 16, 5, 5.4, { axis: 'x', o: .4, gable: S, ...slate }); m.solid(-13, -10.5, 31, 16, -4, 7); m.block(-15.5, -21.7, 26, 6.4, -3, 5, 'casa', S, { cap: '#bdb7aa' }); m.finish();
+}
+export const sorrows = { name: 'Our Lady of Sorrows', at: [34.426293, -119.706171], heading: 266, y: 32.4, radius: 34, type: 'landmark', replaces: ['w242892679'], build: buildSorrows, description: 'This parish traces its history to the chapel of the royal presidio, founded in 1782. Its earlier church stood at State and Figueroa streets until the earthquake of 1925 wrecked it. The present one, finished in 1929, is a city landmark.' };
+export const trinity = { name: 'Trinity Episcopal Church', at: [34.426651, -119.70836], heading: 41, y: 34.6, radius: 34, type: 'landmark', replaces: ['w242892683'], build: buildTrinity, description: 'A Gothic church of local sandstone at the upper end of downtown. The square tower, pointed windows, and rough stone walls stand out on a street of white stucco and red tile.' };

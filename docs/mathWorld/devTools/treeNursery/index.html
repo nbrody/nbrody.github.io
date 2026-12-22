@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tree Nursery · MathWorld</title>
+  <link rel="stylesheet" href="nursery.css">
+  <script type="importmap">{"imports":{"three":"../../vendor/three/three.module.min.js"}}</script>
+</head>
+<body>
+  <main class="app">
+    <header class="header"><a href="../../">← MathWorld</a><span>DEV TOOLS <i>/</i> TREE NURSERY</span></header>
+    <section class="intro"><div><p class="eyebrow">FIELD STUDIES / 01</p><h1>Tree Nursery<span>.</span></h1><p>Shape a tree for a place in MathWorld. Species and palettes draw from the landscapes each scene represents.</p></div><div class="badge">PROCEDURAL<br><b>01 — 07</b></div></section>
+    <div class="workspace">
+      <aside class="controls" aria-label="Tree settings">
+        <div class="section-title"><span>01 / SPECIMEN</span><span>LIVE STUDY</span></div>
+        <label for="region">Landscape</label><select id="region"></select>
+        <label for="species">Species</label><select id="species"></select>
+        <p class="species-latin" id="latin"></p>
+        <div class="rule"></div>
+        <div class="section-title"><span>02 / FORM</span><span>WORLD UNITS</span></div>
+        <label for="height">Target height <output id="height-value">15 m</output></label>
+        <input id="height" type="range" min="3" max="36" step="1" value="15">
+        <div class="scale"><span>3 m</span><span>36 m</span></div>
+        <label for="seed">Variation seed</label><div class="seed-row"><input id="seed" value="grove-01"><button id="vary" type="button">New variation</button></div>
+        <label for="season">Season</label><select id="season"><option value="summer">Summer</option><option value="autumn">Autumn</option></select>
+        <p class="note">Drag the tree to rotate the view. Scroll to zoom. Variation is reproducible from its seed.</p>
+      </aside>
+      <section class="stage" aria-label="Tree preview"><div class="stage-top"><span>SPECIMEN VIEW</span><span id="form">● &nbsp; REALTIME</span></div><canvas id="view" aria-label="Three-dimensional tree preview"></canvas><div class="stage-caption"><div><span>SELECTED SPECIES</span><strong id="stage-name"></strong></div><span>DRAG TO ROTATE ↗</span></div></section>
+    </div>
+    <section class="code-section"><div><p class="eyebrow">READY FOR THE WORLD</p><h2>Plant this tree.</h2><p>Use one nursery per level and position each tree at terrain height.</p></div><div class="code-card"><div class="code-head"><span>JAVASCRIPT / ES MODULE</span><button id="copy" type="button">Copy code</button></div><pre><code id="snippet"></code></pre></div></section>
+    <footer>MathWorld · Tree Nursery <a href="README.md">API &amp; species research ↗</a></footer>
+  </main>
+  <script type="module" src="preview.js"></script>
+</body>
+</html>

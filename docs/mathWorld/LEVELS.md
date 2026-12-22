@@ -7,6 +7,25 @@ landmark, a beach, etc. — that the player can teleport into and walk around.
 The Atlas navigates a tree: **world → continent → region → city cluster →
 location**. A level is a node at (or near) the leaves of that tree.
 
+## Real-data cities
+
+Montréal, Santa Cruz, Santa Barbara and Isla Vista (with UCSB) are not levels
+of this kind. Each one is a continuous city generated from public map, terrain
+and tree data, and its arrivals are points inside that one city. To add an
+arrival or a city, or to change how streets and buildings look, read these
+instead of the steps below:
+
+- [`js/city/README.md`](js/city/README.md): the shared engine, the
+  configuration file of a city, and how to take test pictures.
+- [`devTools/geodata/README.md`](devTools/geodata/README.md): downloading the
+  data and rebuilding `assets/cities/<id>/`.
+- `js/cities/<id>/SOURCES.md`: where the facts and data of each city come from.
+- `js/cities/<id>/destinations.js`: the arrivals of each city.
+
+Equations on chalkboards are drawn from typeset LaTeX outlines. After adding a
+line to `js/shared/chalkboards.js`, run `devTools/chalkMath.mjs` again to
+regenerate `js/shared/chalkMath.js`.
+
 ## TL;DR
 
 1. **Research topography first.** Put your findings in a `refs/` folder next to
@@ -14,8 +33,7 @@ location**. A level is a node at (or near) the leaves of that tree.
 2. **Write the level class** in the right region sub-module (e.g.
    `js/santaBarbara/ucsbCampus.js`). It renders into a supplied group and
    exposes a `getTerrainHeight(x, z)` function.
-3. **Register it** in `js/main.js` (imports, region map, `ensureRegion`,
-   `loadLocation` switch, teleport spawn pose).
+3. **Register it** in `js/destinations.js` with its region, class and spawn pose.
 4. **Unlock it** by setting `hasContent: true` in `js/regionalLocations.js`
    (or add it if it doesn't exist yet).
 5. **Playtest** via the Atlas (press `M` to open).
@@ -72,6 +90,13 @@ Rules of thumb for the refs folder:
   research, update `topography.md` so the code and the refs stay in sync.
 
 ---
+
+The bundled [regional elevation grids](assets/geography/README.md) provide a
+measured baseline for the seven current regions. Use the supplied regional
+terrain callback for local ground and document any grading, compressed distances,
+or local features that differ from the sampled data. The grids are too coarse
+to stand in for a site survey: use mapped building and path positions, preserve
+source and license information, and verify the mesh, feet, and foundations agree.
 
 ## 2. Write the level class
 
@@ -153,51 +178,29 @@ Conventions:
   `castShadow=true` meshes tank framerate.
 - **Materials** — reuse a few `MeshStandardMaterial` instances per class
   instead of creating one per mesh.
+- **Shared visual assets** — use the [asset workshop](devTools/) and its tree,
+  building, mountain and sign studios. Preserve hand-designed landmark identity,
+  and follow each factory's resource ownership and disposal instructions.
+
 
 ---
 
-## 3. Wire it into `main.js`
+## 3. Register the destination
 
-Open [`js/main.js`](js/main.js) and update four things:
+Import the level class in [`js/destinations.js`](js/destinations.js) and add
+one entry to `DESTINATIONS`:
 
-1. **Import** your new class, and the regional terrain if it's a new region:
+```js
+myLevel: { region: 'myRegion', Content: MyLevel,
+           spawn: { x: 0, z: 20, yaw: 0 } },
+```
 
-    ```js
-    import { MyLevel } from './myRegion/myLevel.js';
-    ```
-
-2. **Region mapping** — tell `LOCATION_REGIONS` which regional terrain your
-   level lives on:
-
-    ```js
-    const LOCATION_REGIONS = {
-        …
-        myLevel: 'myRegion',
-    };
-    ```
-
-3. **`loadLocation` switch** — pick the right class to instantiate:
-
-    ```js
-    case 'myLevel':
-        this.locationContent = new MyLevel(this.locationGroup, localTerrainFn);
-        break;
-    ```
-
-4. **`teleportTo` spawn pose** — where the player lands and which way they
-   face:
-
-    ```js
-    } else if (locationId === 'myLevel') {
-        spawnX = 0; spawnZ = 20; faceTowardZ = 0;
-        initialYaw = 0;   // facing -Z (north)
-    }
-    ```
-
-If your level lives in a brand-new region, also:
-
-- Add a `REGION_COORDS` entry so GPS → local conversion works.
-- Add a new branch in `ensureRegion()` that constructs the regional terrain.
+Spawn coordinates are local to the location; yaw 0 faces north (−Z).
+The player is placed at the destination's terrain height before controls
+are enabled. Registering a new region also requires a terrain constructor in
+`createRegion`, a GPS conversion and elevation entry in `REGION_COORDS`, and
+a fog entry in `REGION_FOG` in [`js/main.js`](js/main.js). A terrain implements
+`generate()`, `getElevationAtLocal(x, z)`, and `dispose()`.
 
 ---
 
@@ -237,10 +240,14 @@ parent's `children` array in `LOCATION_TREE` (inside
   without leaving orphaned geometry?
 - Check that the refs folder is up to date with whatever decisions the code
   reflects.
+- Run `node --no-warnings --loader ./tests/three-loader.mjs --test tests/*.test.mjs`.
 
 ---
 
 ## Example: how we did UCSB
+
+This describes the first, hand-placed UCSB scene. The game now uses the
+real-data version in `js/cities/islaVista/`.
 
 - **Research** (saved in
   [`js/santaBarbara/refs/`](js/santaBarbara/refs/)):
@@ -252,8 +259,7 @@ parent's `children` array in `LOCATION_TREE` (inside
   models all five buildings, the lagoon (with reeds + footbridge +
   observation deck), UCSB's signature red-pigmented bike paths with a
   roundabout, and palm-lined paths.
-- **Wiring**: `main.js` maps `ucsb → santaBarbara` region, loads
-  `SantaBarbaraTerrain`, spawns the player south of Storke Tower facing
-  north.
+- **Wiring**: `destinations.js` registers `ucsb` in the Santa Barbara region
+  and places the player south of Storke Tower facing north.
 - **Atlas**: `regionalLocations.js` has `ucsb.hasContent = true`, reachable
   via `santaBarbara → ucsb`.

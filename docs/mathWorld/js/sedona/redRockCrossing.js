@@ -15,6 +15,9 @@
  * See refs/topography.md for the real-world anchors.
  */
 import * as THREE from 'three';
+import { createTreeNursery } from '../../devTools/treeNursery/trees.js';
+import { createMountain } from '../../devTools/mountainStudio/mountains.js';
+import { createSign } from '../../devTools/signStudio/signs.js';
 
 const CREEK_X = -38;
 const CREEK_W = 14;
@@ -74,63 +77,30 @@ export class RedRockCrossing {
         };
     }
 
+    // The regional callback is measured elevation relative to this level's
+    // geographic origin. Small authored features preserve the existing creek
+    // and interpretive sinkhole; they fade to zero at the tile boundary.
     localHeight(x, z) {
-        let h = 0;
-
-        // Gentle eastward rise from the creek toward the buttes.
-        h += Math.max(0, x + 40) * 0.035;
-        h += Math.max(0, Math.abs(z) - 160) * 0.025;
-
-        // Oak Creek channel, meandering north-south.
+        const sampled = this.regionalTerrainFn ? this.regionalTerrainFn(x, z) : 0;
+        const base = Number.isFinite(sampled) ? sampled : 0;
         const creekCenter = CREEK_X + Math.sin(z * 0.018) * 7 + Math.sin(z * 0.043) * 2;
-        const creekDist = Math.abs(x - creekCenter);
-        if (creekDist < 34) {
-            const t = 1 - creekDist / 34;
-            h -= 7 * t * t;
+        const creekDistance = Math.abs(x - creekCenter);
+        let grading = 0;
+        if (creekDistance < 26) {
+            const t = 1 - creekDistance / 26;
+            grading -= 3 * t * t;
         }
-
-        // Cathedral Rock apron and sandstone shelves to the east/southeast.
-        h += this.bump(x, z, 180, 110, 180, 110, 18);
-        h += this.bump(x, z, 260, 140, 120, 90, 28);
-        h += this.bump(x, z, 300, 0, 170, 160, 14);
-
-        // Soldier Pass upland around Devil's Kitchen.
-        h += this.bump(x, z, DEVILS_KITCHEN.x, DEVILS_KITCHEN.z, 260, 190, 18);
-        const sinkDist = Math.hypot(x - DEVILS_KITCHEN.x, z - DEVILS_KITCHEN.z);
-        if (sinkDist < 58) {
-            const t = 1 - sinkDist / 58;
-            h -= 28 * t * t;
+        const sinkDistance = Math.hypot(x - DEVILS_KITCHEN.x, z - DEVILS_KITCHEN.z);
+        if (sinkDistance < 58) {
+            const t = 1 - sinkDistance / 58;
+            grading -= 12 * t * t;
         }
-
-        // Long Canyon / Birthing Cave branch climbs northwest.
-        const caveClimb = this.bump(x, z, BIRTHING_CAVE.x, BIRTHING_CAVE.z, 150, 115, 36);
-        h += caveClimb;
-
-        // Trail and crossing are kept walkably smooth.
-        if (Math.abs(z - CROSSING_Z) < 16 && x > -115 && x < 35) {
-            h = Math.min(h, 1.2);
-        }
-        const trailDist = Math.abs((x * 0.35) - (z + 18));
-        if (trailDist < 10 && x > -80 && x < 230) {
-            h = h * 0.65 + 1.0 * 0.35;
-        }
-        const soldierPassTrail = this.distanceToSegment(
-            x, z,
-            DEVILS_KITCHEN.x + 28, DEVILS_KITCHEN.z + 24,
-            -70, -350
-        );
-        const longCanyonTrail = this.distanceToSegment(
-            x, z,
-            -70, -350,
-            BIRTHING_CAVE.x + 32, BIRTHING_CAVE.z + 46
-        );
-        if ((soldierPassTrail < 10 || longCanyonTrail < 10) && z < -250) {
-            h = h * 0.7 + 7.0 * 0.3;
-        }
-
-        h += Math.sin(x * 0.045 + z * 0.025) * 0.45;
-        h += Math.sin(x * 0.12 - z * 0.07) * 0.18;
-        return h;
+        // The compact cave representation needs a modest apron to meet its trail.
+        grading += this.bump(x, z, BIRTHING_CAVE.x, BIRTHING_CAVE.z, 90, 80, 4);
+        const edge = this.worldSize / 2 - Math.max(Math.abs(x), Math.abs(z));
+        const t = Math.max(0, Math.min(1, edge / 70));
+        const fade = t * t * (3 - 2 * t);
+        return base + grading * fade;
     }
 
     bump(x, z, cx, cz, rx, rz, height) {
@@ -150,20 +120,11 @@ export class RedRockCrossing {
 
     getTerrainHeight(x, z) {
         const half = this.worldSize / 2;
-        const margin = 70;
-        const absX = Math.abs(x), absZ = Math.abs(z);
-        if (absX < half - margin && absZ < half - margin) {
-            return this.localHeight(x, z);
+        if (Math.abs(x) <= half && Math.abs(z) <= half) {
+            return this.renderedTerrainHeight(x, z);
         }
-        if (this.regionalTerrainFn) {
-            if (absX < half && absZ < half) {
-                const edgeDist = Math.min(half - absX, half - absZ);
-                const t = Math.max(0, Math.min(1, edgeDist / margin));
-                return this.localHeight(x, z) * t + this.regionalTerrainFn(x, z) * (1 - t);
-            }
-            return this.regionalTerrainFn(x, z);
-        }
-        return this.localHeight(x, z);
+        const regional = this.regionalTerrainFn?.(x, z);
+        return Number.isFinite(regional) ? regional : 0;
     }
 
     createTerrain() {
@@ -220,17 +181,23 @@ export class RedRockCrossing {
             const z1 = zMin + (zMax - zMin) * ((i + 1) / segments);
             const x0 = CREEK_X + Math.sin(z0 * 0.018) * 7 + Math.sin(z0 * 0.043) * 2;
             const x1 = CREEK_X + Math.sin(z1 * 0.018) * 7 + Math.sin(z1 * 0.043) * 2;
-            const cx = (x0 + x1) / 2;
-            const cz = (z0 + z1) / 2;
-            const dx = x1 - x0;
-            const dz = z1 - z0;
-            const len = Math.sqrt(dx * dx + dz * dz);
-            const water = new THREE.Mesh(new THREE.PlaneGeometry(CREEK_W, len + 0.3), this.mat.water);
-            water.rotation.x = -Math.PI / 2;
-            water.rotation.z = Math.atan2(dx, dz);
-            water.position.set(cx, this.localHeight(cx, cz) + 0.35, cz);
+            const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
+            const nx = -dz / len * CREEK_W / 2, nz = dx / len * CREEK_W / 2;
+            const y0 = this.getTerrainHeight(x0, z0) + .35;
+            const y1 = this.getTerrainHeight(x1, z1) + .35;
+            // A sloped strip follows the two sampled endpoints instead of
+            // placing a horizontal plane at a midpoint on uneven terrain.
+            const vertices = [
+                x0 - nx, y0, z0 - nz, x0 + nx, y0, z0 + nz,
+                x1 - nx, y1, z1 - nz, x1 + nx, y1, z1 + nz
+            ];
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geometry.setIndex([0, 1, 2, 1, 3, 2]);
+            geometry.computeVertexNormals();
+            const water = new THREE.Mesh(geometry, this.mat.water);
             water.userData.noCollision = true;
-            water.userData.baseY = water.position.y;
+            water.userData.baseY = 0;
             this.group.add(water);
             this._waterMeshes.push(water);
         }
@@ -243,60 +210,96 @@ export class RedRockCrossing {
         this.addTrailSegment(84, -296, -70, -350, TRAIL_W);
     }
 
+    // Sample the same triangles used by PlaneGeometry, including coarse terrain interpolation.
+    renderedTerrainHeight(x, z) {
+        const resolution = this.terrainResolution;
+        const step = this.worldSize / resolution;
+        const half = this.worldSize / 2;
+        const gx = Math.max(0, Math.min(resolution - 1, Math.floor((x + half) / step)));
+        const gz = Math.max(0, Math.min(resolution - 1, Math.floor((z + half) / step)));
+        const x0 = -half + gx * step, z0 = -half + gz * step;
+        const tx = Math.max(0, Math.min(1, (x - x0) / step));
+        const tz = Math.max(0, Math.min(1, (z - z0) / step));
+        const a = this.localHeight(x0, z0), b = this.localHeight(x0, z0 + step);
+        const c = this.localHeight(x0 + step, z0 + step), d = this.localHeight(x0 + step, z0);
+        return tx + tz <= 1 ? a * (1 - tx - tz) + b * tz + d * tx
+            : b * (1 - tx) + c * (tx + tz - 1) + d * (1 - tz);
+    }
+
     addTrailSegment(x0, z0, x1, z1, width) {
-        const dx = x1 - x0;
-        const dz = z1 - z0;
-        const len = Math.sqrt(dx * dx + dz * dz);
-        const cx = (x0 + x1) / 2;
-        const cz = (z0 + z1) / 2;
-        const trail = new THREE.Mesh(new THREE.PlaneGeometry(width, len), this.mat.trail);
-        trail.rotation.x = -Math.PI / 2;
-        trail.rotation.z = Math.atan2(dx, dz);
-        trail.position.set(cx, this.localHeight(cx, cz) + 0.08, cz);
+        const dx = x1 - x0, dz = z1 - z0;
+        const len = Math.hypot(dx, dz);
+        if (!len) return;
+        const nx = -dz / len * width / 2, nz = dx / len * width / 2;
+        const steps = Math.ceil(len / 2.5);
+        const vertices = [], indices = [];
+        for (let i = 0; i <= steps; i++) {
+            const t = i / steps, x = x0 + dx * t, z = z0 + dz * t;
+            for (const side of [-1, 1]) {
+                const px = x + nx * side, pz = z + nz * side;
+                vertices.push(px, this.renderedTerrainHeight(px, pz) + 0.16, pz);
+            }
+            if (i < steps) {
+                const v = 2 * i;
+                indices.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+            }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        const trail = new THREE.Mesh(geo, this.mat.trail);
         trail.userData.noCollision = true;
         this.group.add(trail);
     }
 
     createDevilsKitchen() {
-        const rimY = this.localHeight(DEVILS_KITCHEN.x, DEVILS_KITCHEN.z);
+        const rimY = this.getTerrainHeight(DEVILS_KITCHEN.x + 38, DEVILS_KITCHEN.z);
         const sinkhole = new THREE.Group();
         sinkhole.position.set(DEVILS_KITCHEN.x, rimY, DEVILS_KITCHEN.z);
         sinkhole.userData = {
             name: "Devil's Kitchen Sinkhole",
-            description: "The largest sinkhole in the Sedona area, sitting right on the Soldier Pass trail. Its walls last gave way in 1989, and the jumbled blocks at the bottom still look freshly fallen.",
+            description: "An interpretive, compressed placement of Devil’s Kitchen, the Sedona sinkhole along Soldier Pass Trail. Its actual position is several kilometres north of Red Rock Crossing.",
             isInteractable: true,
             type: 'landmark',
             interactionType: 'Inspect'
         };
 
-        const shadow = new THREE.Mesh(
-            new THREE.CylinderGeometry(23, 33, 4, 40),
-            this.mat.caveShadow
-        );
-        shadow.position.y = -11;
-        shadow.scale.y = 0.15;
-        shadow.receiveShadow = true;
-        sinkhole.add(shadow);
-
-        const rim = new THREE.Mesh(
-            new THREE.TorusGeometry(38, 2.2, 8, 56),
-            this.mat.sandstoneDark
-        );
-        rim.rotation.x = Math.PI / 2;
-        rim.position.y = 0.25;
-        rim.castShadow = true;
+        // Follow the sampled terrain around the entire rim. The former flat
+        // torus could hang many metres above the sloping ground after DEM use.
+        const rimVertices = [], rimIndices = [], count = 64;
+        for (let i = 0; i <= count; i++) {
+            const angle = i * Math.PI * 2 / count;
+            for (const radius of [34, 39]) {
+                const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+                const y = this.getTerrainHeight(DEVILS_KITCHEN.x + x, DEVILS_KITCHEN.z + z) - rimY + .08;
+                rimVertices.push(x, y, z);
+            }
+            if (i < count) {
+                const v = 2 * i;
+                rimIndices.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
+            }
+        }
+        const rimGeometry = new THREE.BufferGeometry();
+        rimGeometry.setAttribute('position', new THREE.Float32BufferAttribute(rimVertices, 3));
+        rimGeometry.setIndex(rimIndices);
+        rimGeometry.computeVertexNormals();
+        const rim = new THREE.Mesh(rimGeometry, this.mat.sandstone);
+        rim.name = 'Grounded sinkhole rim';
+        rim.receiveShadow = true;
+        rim.userData.noCollision = true;
         sinkhole.add(rim);
 
-        for (let i = 0; i < 22; i++) {
-            const a = (i / 22) * Math.PI * 2;
-            const r = 32 + Math.random() * 18;
-            const rock = new THREE.Mesh(
-                new THREE.DodecahedronGeometry(1.2 + Math.random() * 2.2, 0),
-                i % 3 === 0 ? this.mat.caprock : this.mat.sandstoneDark
-            );
-            rock.position.set(Math.cos(a) * r, 0.5, Math.sin(a) * r);
-            rock.scale.y = 0.55 + Math.random() * 0.45;
-            rock.castShadow = true;
+        // Small, deterministic rocks sit at the measured surface, leaving an
+        // uninterrupted route through the interpretive site.
+        for (let i = 0; i < 14; i++) {
+            const angle = i * 2.39996, radius = 35 + (i % 3) * 2;
+            const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+            const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(.5 + (i % 4) * .16, 0),
+                i % 3 === 0 ? this.mat.sandstoneDark : this.mat.sandstone);
+            rock.position.set(x, this.getTerrainHeight(DEVILS_KITCHEN.x + x, DEVILS_KITCHEN.z + z) - rimY + .2, z);
+            rock.scale.y = .55;
+            rock.userData.noCollision = true;
             sinkhole.add(rock);
         }
 
@@ -320,11 +323,11 @@ export class RedRockCrossing {
         this.addTrailSegment(-313, -424, -340, -452, TRAIL_W * 0.7);
 
         const cave = new THREE.Group();
-        cave.position.set(BIRTHING_CAVE.x, this.localHeight(BIRTHING_CAVE.x, BIRTHING_CAVE.z), BIRTHING_CAVE.z);
+        cave.position.set(BIRTHING_CAVE.x, this.getTerrainHeight(BIRTHING_CAVE.x, BIRTHING_CAVE.z), BIRTHING_CAVE.z);
         cave.rotation.y = -0.45;
         cave.userData = {
             name: 'Birthing Cave',
-            description: 'A shallow, wind-carved alcove in the red sandstone, sacred to the Hopi people. A short hike off the Long Canyon trail leads up to its smooth, egg-shaped hollow.',
+            description: 'An interpretive, compressed placement of the sandstone alcove reached from Long Canyon Trail. Its actual location is several kilometres north of Red Rock Crossing.',
             isInteractable: true,
             type: 'landmark',
             interactionType: 'Inspect'
@@ -375,56 +378,50 @@ export class RedRockCrossing {
 
     createCathedralRock() {
         const base = new THREE.Group();
-        base.position.set(238, this.localHeight(238, 95), 95);
+        base.position.set(238, this.getTerrainHeight(238, 95), 95);
         base.userData = {
             name: 'Cathedral Rock',
-            description: "One of the most photographed sights in Arizona, this iconic cluster of sandstone spires rises high above Oak Creek. It's also counted among Sedona's famous \"vortex\" sites, said to radiate an energizing calm.",
+            description: "A stylized, compressed view of Cathedral Rock, the sandstone formation rising above Oak Creek southeast of Red Rock Crossing.",
             isInteractable: true,
             type: 'landmark',
             interactionType: 'Observe'
         };
 
+        // Four distinct, seeded sandstone formations preserve the recognizable
+        // clustered silhouette while sharing the Mountain Studio vocabulary.
         const spires = [
             { x: -38, z: 10, r: 24, h: 118 },
             { x: 0, z: -12, r: 30, h: 152 },
             { x: 36, z: 8, r: 22, h: 128 },
             { x: 72, z: 28, r: 17, h: 84 }
         ];
-        for (const s of spires) {
-            const spire = new THREE.Mesh(
-                new THREE.CylinderGeometry(s.r * 0.42, s.r, s.h, 7),
-                this.mat.sandstone
-            );
-            spire.position.set(s.x, s.h / 2, s.z);
-            spire.rotation.y = s.x * 0.04;
-            spire.castShadow = true;
-            spire.receiveShadow = true;
+        for (const [i, s] of spires.entries()) {
+            const spire = createMountain({
+                preset: 'redRock', seed: `cathedral-spire-${i}`,
+                width: s.r * 2, depth: s.r * 1.8, height: s.h,
+                roughness: .65, castShadow: true
+            });
+            spire.position.set(s.x, this.getTerrainHeight(238 + s.x, 95 + s.z) - base.position.y, s.z);
+            spire.rotation.y = s.x * .04;
             base.add(spire);
-
-            const cap = new THREE.Mesh(
-                new THREE.CylinderGeometry(s.r * 0.46, s.r * 0.5, 5, 7),
-                this.mat.caprock
-            );
-            cap.position.set(s.x, s.h + 2.5, s.z);
-            cap.castShadow = true;
-            base.add(cap);
         }
 
-        const shelf = new THREE.Mesh(
-            new THREE.BoxGeometry(170, 16, 76),
-            this.mat.sandstoneDark
-        );
-        shelf.position.set(12, 12, 12);
-        shelf.rotation.y = -0.12;
-        shelf.castShadow = true;
-        shelf.receiveShadow = true;
+        const shelf = createMountain({
+            preset: 'redRock', seed: 'cathedral-apron', width: 170,
+            height: 26, depth: 80, roughness: .3
+        });
+        shelf.position.set(12, 0, 12);
+        shelf.rotation.y = -.12;
         base.add(shelf);
         this.group.add(base);
     }
 
     createCrossing() {
         const deck = new THREE.Mesh(new THREE.BoxGeometry(86, 1.2, 5.5), this.mat.bridgeWood);
-        deck.position.set(-40, this.localHeight(-40, CROSSING_Z) + 1.0, CROSSING_Z);
+        const leftY = this.getTerrainHeight(-83, CROSSING_Z);
+        const rightY = this.getTerrainHeight(3, CROSSING_Z);
+        deck.position.set(-40, (leftY + rightY) / 2 + 1, CROSSING_Z);
+        deck.rotation.z = Math.atan2(rightY - leftY, 86);
         deck.castShadow = true;
         deck.receiveShadow = true;
         deck.userData = {
@@ -442,7 +439,7 @@ export class RedRockCrossing {
                 new THREE.DodecahedronGeometry(2.2 + (i % 3) * 0.35, 0),
                 this.mat.wetSand
             );
-            stone.position.set(x, this.localHeight(x, 8) + 0.25, 8 + Math.sin(i) * 1.7);
+            stone.position.set(x, this.getTerrainHeight(x, 8) + 0.25, 8 + Math.sin(i) * 1.7);
             stone.scale.y = 0.35;
             stone.castShadow = true;
             this.group.add(stone);
@@ -470,24 +467,12 @@ export class RedRockCrossing {
     }
 
     addTree(x, z, scale, cottonwood) {
-        const y = this.localHeight(x, z);
-        const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.45 * scale, 0.7 * scale, 7 * scale, 7),
-            this.mat.bark
-        );
-        trunk.position.set(x, y + 3.5 * scale, z);
-        trunk.castShadow = true;
-        this.group.add(trunk);
-
-        const crown = new THREE.Mesh(
-            cottonwood
-                ? new THREE.SphereGeometry(4.8 * scale, 8, 6)
-                : new THREE.ConeGeometry(4.0 * scale, 8.5 * scale, 7),
-            cottonwood ? this.mat.cottonwood : this.mat.juniper
-        );
-        crown.position.set(x, y + (cottonwood ? 8.2 : 7.2) * scale, z);
-        crown.castShadow = true;
-        this.group.add(crown);
+        this.treeNursery ||= createTreeNursery();
+        this.treeSeed = (this.treeSeed || 0) + 1;
+        const tree = this.treeNursery.createTree({ species: cottonwood ? 'fremontCottonwood' : 'utahJuniper', seed: this.treeSeed });
+        tree.position.set(x, this.getTerrainHeight(x, z), z);
+        tree.scale.setScalar(scale);
+        this.group.add(tree);
     }
 
     createDesertShrubs() {
@@ -500,7 +485,7 @@ export class RedRockCrossing {
                 this.mat.shrub
             );
             shrub.scale.y = 0.45;
-            shrub.position.set(x, this.localHeight(x, z) + 0.55, z);
+            shrub.position.set(x, this.getTerrainHeight(x, z) + 0.55, z);
             shrub.castShadow = true;
             this.group.add(shrub);
         }
@@ -508,7 +493,7 @@ export class RedRockCrossing {
 
     createOverlooks() {
         const platform = new THREE.Group();
-        platform.position.set(86, this.localHeight(86, -84) + 0.25, -84);
+        platform.position.set(86, this.getTerrainHeight(86, -84) + 0.25, -84);
         platform.userData = {
             name: 'Oak Creek Overlook',
             description: 'A quiet wooden platform above a bend in Oak Creek, where cottonwoods shade the year-round stream below. A fine place to pause and listen to the water on its way through red rock country.',
@@ -540,58 +525,12 @@ export class RedRockCrossing {
     }
 
     addSign(x, z, title, subtitle) {
-        const sign = new THREE.Group();
-        sign.position.set(x, this.localHeight(x, z), z);
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 4, 6), this.mat.dark);
-        post.position.y = 2;
-        sign.add(post);
-
-        const board = new THREE.Mesh(new THREE.PlaneGeometry(12, 5), this.mat.sign);
-        board.position.y = 5.1;
-        board.rotation.y = Math.PI;
-        board.userData = {
-            name: title,
-            description: subtitle,
-            isInteractable: true,
-            type: 'sign',
-            interactionType: 'Read'
-        };
-        sign.add(board);
-
-        const label = new THREE.Mesh(
-            new THREE.PlaneGeometry(11.4, 4.4),
-            new THREE.MeshBasicMaterial({
-                map: this.makeLabelTexture(title, subtitle),
-                transparent: true
-            })
-        );
-        label.position.set(0, 5.12, -0.03);
-        label.rotation.y = Math.PI;
-        sign.add(label);
+        const sign = createSign({ title, subtitle, preset: 'park', mount: 'post',
+            width: 12, height: 5, postHeight: 2.6, doubleSided: true });
+        sign.position.set(x, this.getTerrainHeight(x, z), z);
+        sign.userData = { ...sign.userData, name: title, description: subtitle,
+            isInteractable: true, type: 'sign', interactionType: 'Read' };
         this.group.add(sign);
-    }
-
-    makeLabelTexture(title, subtitle) {
-        const canvas = document.createElement('canvas');
-        canvas.width = 512;
-        canvas.height = 256;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#e6c179';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.strokeStyle = '#3a2417';
-        ctx.lineWidth = 14;
-        ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
-        ctx.fillStyle = '#3a2417';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.font = 'bold 48px Georgia, serif';
-        ctx.fillText(title, 256, 104);
-        ctx.font = '28px Georgia, serif';
-        ctx.fillText(subtitle, 256, 162);
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.anisotropy = 4;
-        tex.needsUpdate = true;
-        return tex;
     }
 
     update(delta, elapsed) {

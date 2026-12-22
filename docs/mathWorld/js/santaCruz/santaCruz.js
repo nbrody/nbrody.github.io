@@ -1,9 +1,10 @@
 /**
  * Santa Cruz - Regional Terrain Generator
- * Covers the Santa Cruz area with topographically accurate terrain
+ * Covers the Santa Cruz area using sampled elevation with a procedural fallback
  * Bounds: NW (37.01454, -122.08174) to SE (36.92946, -121.90707)
  */
 import * as THREE from 'three';
+import { sampleElevation } from '../geography/elevation.js';
 
 // Geographic bounds - expanded to cover the whole Monterey Bay and Santa Cruz Mountains
 export const SC_BOUNDS = {
@@ -149,6 +150,10 @@ function smoothFalloff(dist, radius, sharpness = 2) {
  * San Lorenzo River valley through downtown, beach/boardwalk flats, West Cliff bluffs.
  */
 export function getElevation(lat, lon) {
+    // Offline georeferenced elevation where covered; the preexisting model
+    // remains a fallback beyond the bundled regional data bounds.
+    const measured = sampleElevation('santaCruz', lat, lon);
+    if (measured !== null) return measured;
     // Check if point is in the ocean based on actual coastline
     if (isInOcean(lat, lon)) {
         return -2;
@@ -433,6 +438,60 @@ export class SantaCruzTerrain {
             }
         }
         this.addedObjects = [];
+    }
+
+    /**
+     * Fade the regional meshes under a high-detail local square. Preserve the
+     * original ocean/edge alpha so leaving a destination restores it exactly.
+     * Coordinates are in the regional scene's world X/Z coordinate system.
+     */
+    setDetailMask(mask) {
+        if (mask && (![mask.x, mask.z, mask.halfSize, mask.blend].every(Number.isFinite) ||
+            mask.halfSize <= 0 || mask.blend <= 0 || mask.blend > mask.halfSize)) {
+            throw new Error('Invalid Santa Cruz detail mask');
+        }
+        this._detailOriginalAlpha ||= new WeakMap();
+        for (const mesh of [this.terrainMesh, this.shorelineMesh]) {
+            const geo = mesh?.geometry, colors = geo?.getAttribute('color'), positions = geo?.getAttribute('position');
+            if (!colors || colors.itemSize < 4 || !positions) continue;
+            let original = this._detailOriginalAlpha.get(mesh);
+            if (!original) {
+                original = new Float32Array(colors.count);
+                for (let i = 0; i < colors.count; i++) original[i] = colors.getW(i);
+                this._detailOriginalAlpha.set(mesh, original);
+            }
+            mesh.updateWorldMatrix(true, false);
+            const m = mesh.matrixWorld.elements;
+            for (let i = 0; i < positions.count; i++) {
+                let factor = 1;
+                if (mask) {
+                    const px = positions.getX(i), py = positions.getY(i), pz = positions.getZ(i);
+                    const worldX = m[0] * px + m[4] * py + m[8] * pz + m[12];
+                    const worldZ = m[2] * px + m[6] * py + m[10] * pz + m[14];
+                    const insideDistance = mask.halfSize - Math.max(Math.abs(worldX - mask.x), Math.abs(worldZ - mask.z));
+                    const t = THREE.MathUtils.clamp(insideDistance / mask.blend, 0, 1);
+                    factor = 1 - t * t * (3 - 2 * t);
+                }
+                colors.setW(i, original[i] * factor);
+            }
+            colors.needsUpdate = true;
+        }
+    }
+
+    /** Height on the exact rendered shoreline triangles, for local-tile seams. */
+    getRenderedElevationAtLocal(x, z) {
+        const mesh = this.shorelineMesh, geo = mesh?.geometry, p = geo?.parameters;
+        if (!mesh || !p || !p.widthSegments || !p.heightSegments) return this.getElevationAtLocal(x, z);
+        const x0 = mesh.position.x - p.width / 2, z0 = mesh.position.z - p.height / 2;
+        const dx = p.width / p.widthSegments, dz = p.height / p.heightSegments;
+        const col = Math.floor((x - x0) / dx), row = Math.floor((z - z0) / dz);
+        if (col < 0 || row < 0 || col >= p.widthSegments || row >= p.heightSegments) return this.getElevationAtLocal(x, z);
+        const tx = (x - (x0 + col * dx)) / dx, tz = (z - (z0 + row * dz)) / dz;
+        const positions = geo.getAttribute('position'), stride = p.widthSegments + 1;
+        const a = positions.getZ(row * stride + col), b = positions.getZ((row + 1) * stride + col);
+        const c = positions.getZ((row + 1) * stride + col + 1), d = positions.getZ(row * stride + col + 1);
+        return mesh.position.y + (tx + tz <= 1 ? a * (1 - tx - tz) + b * tz + d * tx
+            : b * (1 - tx) + c * (tx + tz - 1) + d * (1 - tz));
     }
 
     async generate() {

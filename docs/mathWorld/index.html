@@ -4,28 +4,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport"
-        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+        content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Math World - An Immersive Mathematical Journey</title>
     <meta name="description"
         content="Explore an immersive 3D world of mathematics, featuring interactive chalkboards and study cabins in a beautiful outdoor environment.">
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="atlas-upgrade.css">
 </head>
 
 <body>
-    <div id="loading-screen" class="welcome-screen">
-        <div class="welcome-aurora" aria-hidden="true"></div>
+    <div id="loading-screen" class="welcome-screen" role="status" aria-live="polite">
         <div class="welcome-content">
-            <div class="welcome-logo" aria-hidden="true">∞</div>
-            <h1 class="welcome-title">Math World</h1>
-            <p class="welcome-tagline">An immersive mathematical journey</p>
-            <div class="welcome-footer">
-                <div class="loader-dots" role="status" aria-label="Loading">
-                    <span></span><span></span><span></span>
-                </div>
-                <p class="welcome-status">Preparing your journey</p>
-            </div>
+            <p class="welcome-eyebrow">MATH WORLD / SANTA CRUZ</p>
+            <h1 class="welcome-title">Preparing the world</h1>
+            <p class="welcome-tagline">A moment while the landscape comes into view.</p>
+            <p class="welcome-status" id="loading-status">Loading the experience…</p>
+            <button id="loading-retry" class="welcome-retry hidden" type="button">Try again</button>
         </div>
     </div>
 
@@ -63,7 +59,7 @@
         </div>
 
         <div id="location-indicator">
-            <span id="location-name">The Meadow</span>
+            <span id="location-name">McHenry Library · UC Santa Cruz</span>
         </div>
 
         <!-- Compass + altitude HUD (top-right) -->
@@ -82,6 +78,7 @@
                 <span class="alt-label">Altitude</span>
                 <span class="alt-value" id="alt-value">0 m</span>
             </div>
+            <div id="street-name" class="hidden"></div>
         </div>
 
         <!-- Speed boost indicator (only visible while Shift is held) -->
@@ -117,11 +114,16 @@
                     <span>Open Atlas</span>
                     <span class="shortcut">M</span>
                 </button>
+                <button class="pause-btn hidden" id="pause-vr" type="button">
+                    <span>Enter VR at McHenry</span>
+                </button>
                 <button class="pause-btn" id="pause-help">
                     <span>Toggle Controls</span>
                     <span class="shortcut">H</span>
                 </button>
             </div>
+            <p class="vr-status" id="pause-vr-status" role="status" aria-live="polite"></p>
+            <p id="map-credit"></p>
         </div>
     </div>
 
@@ -131,20 +133,17 @@
     </div>
 
     <div id="start-screen" class="welcome-screen">
-        <div class="welcome-aurora" aria-hidden="true"></div>
         <div class="welcome-content">
-            <div class="welcome-logo" aria-hidden="true">∞</div>
+            <p class="welcome-eyebrow">A WORLD OF PLACES &amp; IDEAS</p>
             <h1 class="welcome-title">Math World</h1>
-            <p class="welcome-tagline">An immersive mathematical journey</p>
+            <p class="welcome-tagline">Walk somewhere new. Find something unexpected.</p>
             <div class="welcome-footer">
-                <button id="start-button" type="button">
-                    <span>Enter the world</span>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M5 12h14M13 5l7 7-7 7" />
-                    </svg>
-                </button>
-                <p class="welcome-status">Travel the world and learn math</p>
+                <div class="welcome-actions">
+                    <button id="start-button" type="button"><span>Begin exploring</span><span aria-hidden="true">→</span></button>
+                    <button id="start-vr" class="vr-entry hidden" type="button">Enter VR</button>
+                </div>
+                <p class="welcome-status" id="start-status" aria-live="polite">FIRST STOP · MCHENRY LIBRARY, SANTA CRUZ</p>
+                <p class="vr-status" id="vr-status" role="status" aria-live="polite"></p>
             </div>
         </div>
     </div>
@@ -154,13 +153,24 @@
     <script type="importmap">
     {
         "imports": {
-            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three": "./vendor/three/three.module.min.js",
             "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
             "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
         }
     }
     </script>
-    <script type="module" src="js/main.js"></script>
+    <script>
+        // Boot outside the module graph so a failed Three.js import has a visible recovery path.
+        const loadingStatus = document.getElementById('loading-status');
+        const retryButton = document.getElementById('loading-retry');
+        retryButton.addEventListener('click', () => location.reload());
+        window.mathWorldBootError = (error) => {
+            console.error('Math World could not start:', error);
+            loadingStatus.textContent = 'The world could not be loaded. Check your connection and try again.';
+            retryButton.classList.remove('hidden');
+        };
+        import('./js/main.js').catch(window.mathWorldBootError);
+    </script>
 </body>
 
 </html>

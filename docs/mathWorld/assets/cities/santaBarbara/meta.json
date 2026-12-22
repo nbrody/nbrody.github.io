@@ -1,0 +1,60 @@
+{
+ "id": "santaBarbara",
+ "name": "Santa Barbara, California",
+ "origin": {
+  "lat": 34.4208,
+  "lon": -119.6982
+ },
+ "mPerLat": 110930.0188,
+ "mPerLon": 91926.8314,
+ "bounds": {
+  "x0": -3802,
+  "x1": 4390,
+  "z0": -3150,
+  "z1": 2994
+ },
+ "height": {
+  "cols": 2731,
+  "rows": 2049,
+  "cell": 3,
+  "scale": 0.02,
+  "offset": -60
+ },
+ "ground": {
+  "nx": 8,
+  "nz": 6,
+  "size": 1024
+ },
+ "far": {
+  "radius": 45000,
+  "n": 512,
+  "scale": 0.05,
+  "offset": -60
+ },
+ "trees": 250100,
+ "species": [
+  "broadleaf",
+  "oak",
+  "maple",
+  "redwood",
+  "conifer",
+  "cypress",
+  "eucalyptus",
+  "palmFan",
+  "palmDate",
+  "pine",
+  "birch",
+  "shrub",
+  "willow",
+  "sycamore",
+  "jacaranda",
+  "olive"
+ ],
+ "built": "2026-12-22",
+ "credits": [
+  "© OpenStreetMap contributors (ODbL)",
+  "Overture Maps Foundation",
+  "USGS 3DEP and NAIP (public domain)",
+  "Canopy height: Meta / World Resources Institute (CC BY 4.0)"
+ ]
+}

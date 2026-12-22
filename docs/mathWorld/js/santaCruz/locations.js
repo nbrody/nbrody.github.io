@@ -3,6 +3,8 @@
  * GPS coordinates and metadata for all Santa Cruz area locations
  */
 
+import { cityLocations } from '../cities/index.js';
+
 export const SANTA_CRUZ_LOCATIONS = {
     ucsc: {
         name: 'UC Santa Cruz',
@@ -16,56 +18,15 @@ export const SANTA_CRUZ_LOCATIONS = {
     mchenryLibrary: {
         name: 'McHenry Library',
         description: 'UC Santa Cruz main library - brutalist architecture',
-        lat: 36.9958,
-        lon: -122.0595,
+        // Local scene datum aligns the library model to the OSM footprint.
+        lat: 36.9954384,
+        lon: -122.0588675,
         type: 'campus',
         hasContent: true
     },
 
-    steamerLane: {
-        name: 'Steamer Lane Lighthouse',
-        description: 'Mark Abbott Memorial Lighthouse at Lighthouse Point',
-        lat: 36.9515,
-        lon: -122.0256,
-        type: 'landmark',
-        hasContent: true
-    },
-
-    boardwalk: {
-        name: 'Santa Cruz Beach Boardwalk',
-        description: 'Historic beachfront amusement park since 1907',
-        lat: 36.9643,
-        lon: -122.0177,
-        type: 'landmark',
-        hasContent: true
-    },
-
-    naturalBridges: {
-        name: 'Natural Bridges State Beach',
-        description: 'Coastal state park with natural rock arch',
-        lat: 36.9519,
-        lon: -122.0575,
-        type: 'nature',
-        hasContent: false
-    },
-
-    westCliff: {
-        name: 'West Cliff Drive',
-        description: 'Scenic coastal path overlooking Monterey Bay',
-        lat: 36.9505,
-        lon: -122.0350,
-        type: 'nature',
-        hasContent: false
-    },
-
-    downtownSC: {
-        name: 'Downtown Santa Cruz',
-        description: 'Pacific Avenue shopping and dining district',
-        lat: 36.9741,
-        lon: -122.0308,
-        type: 'urban',
-        hasContent: false
-    }
+    // Downtown, the boardwalk, the lighthouse and the coast stand in the real-data city.
+    ...cityLocations('santaCruz')
 };
 
 // Get default starting location

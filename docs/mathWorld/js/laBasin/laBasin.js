@@ -10,6 +10,7 @@
  * Bounds: NW (34.28, -118.80) to SE (33.80, -118.10)
  */
 import * as THREE from 'three';
+import { sampleElevation } from '../geography/elevation.js';
 
 // Geographic bounds
 export const LA_BOUNDS = {
@@ -115,6 +116,10 @@ function smoothstep(t) {
  *   5. Pacific Ocean off the south/west
  */
 export function getElevation(lat, lon) {
+    // Offline georeferenced elevation where covered; the preexisting model
+    // remains a fallback beyond the bundled regional data bounds.
+    const measured = sampleElevation('laBasin', lat, lon);
+    if (measured !== null) return measured;
     const nx = (lon - LA_BOUNDS.west) / LON_RANGE;    // 0 W, 1 E
     const ny = (lat - LA_BOUNDS.south) / LAT_RANGE;   // 0 S, 1 N
 

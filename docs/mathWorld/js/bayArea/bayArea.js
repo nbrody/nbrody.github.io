@@ -1,7 +1,7 @@
 /**
  * Bay Area - Regional Terrain Generator
  *
- * Covers the San Francisco Bay Area with topographically accurate terrain:
+ * Covers the San Francisco Bay Area using sampled elevation with a procedural fallback:
  *   - San Francisco Bay (water)
  *   - Pacific Ocean (west of the peninsulas)
  *   - San Francisco peninsula (hills: Twin Peaks, Mt. Davidson)
@@ -15,6 +15,7 @@
  */
 
 import * as THREE from 'three';
+import { sampleElevation } from '../geography/elevation.js';
 
 // ============================================================
 // Bounds & Coordinate Conversions
@@ -243,6 +244,10 @@ function isInSanPablo(lat, lon) {
 // Elevation function
 // ============================================================
 export function getElevation(lat, lon) {
+    // Offline georeferenced elevation where covered; the preexisting model
+    // remains a fallback beyond the bundled regional data bounds.
+    const measured = sampleElevation('bayArea', lat, lon);
+    if (measured !== null) return measured;
     if (isInBay(lat, lon) || isInPacific(lat, lon) || isInSanPablo(lat, lon)) {
         return -3;
     }
@@ -460,6 +465,52 @@ export class BayAreaTerrain {
         this.createPacific();
         this.createSky();
         this.createLighting();
+    }
+
+    // Fade only the regional ground beneath the active detail tile. Retain
+    // the original edge/water alpha so changing destinations restores it.
+    setDetailMask(mask) {
+        if (mask && (![mask.x, mask.z, mask.halfSize, mask.blend].every(Number.isFinite) ||
+            mask.halfSize <= 0 || mask.blend <= 0 || mask.blend > mask.halfSize)) {
+            throw new Error('Invalid Bay Area detail mask');
+        }
+        const mesh = this.terrainMesh, positions = mesh?.geometry?.getAttribute('position');
+        const colors = mesh?.geometry?.getAttribute('color');
+        if (!positions || !colors || colors.itemSize < 4) return;
+        if (!this._detailOriginalAlpha || this._detailOriginalAlpha.length !== colors.count) {
+            this._detailOriginalAlpha = new Float32Array(colors.count);
+            for (let i = 0; i < colors.count; i++) this._detailOriginalAlpha[i] = colors.getW(i);
+        }
+        mesh.updateWorldMatrix(true, false);
+        const m = mesh.matrixWorld.elements;
+        for (let i = 0; i < positions.count; i++) {
+            let factor = 1;
+            if (mask) {
+                const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+                const worldX = m[0] * x + m[4] * y + m[8] * z + m[12];
+                const worldZ = m[2] * x + m[6] * y + m[10] * z + m[14];
+                const distance = mask.halfSize - Math.max(Math.abs(worldX - mask.x), Math.abs(worldZ - mask.z));
+                const t = THREE.MathUtils.clamp(distance / mask.blend, 0, 1);
+                factor = 1 - t * t * (3 - 2 * t);
+            }
+            colors.setW(i, this._detailOriginalAlpha[i] * factor);
+        }
+        colors.needsUpdate = true;
+    }
+
+    // Match the triangles actually rendered by the regional terrain mesh.
+    getRenderedElevationAtLocal(x, z) {
+        const mesh = this.terrainMesh, geometry = mesh?.geometry, p = geometry?.parameters;
+        if (!mesh || !p?.widthSegments || !p?.heightSegments) return this.getElevationAtLocal(x, z);
+        const gx = (x - mesh.position.x + p.width / 2) / (p.width / p.widthSegments);
+        const gz = (z - mesh.position.z + p.height / 2) / (p.height / p.heightSegments);
+        const col = Math.floor(gx), row = Math.floor(gz);
+        if (col < 0 || row < 0 || col >= p.widthSegments || row >= p.heightSegments) return this.getElevationAtLocal(x, z);
+        const tx = gx - col, tz = gz - row, attr = geometry.getAttribute('position'), stride = p.widthSegments + 1;
+        const a = attr.getZ(row * stride + col), b = attr.getZ((row + 1) * stride + col);
+        const c = attr.getZ((row + 1) * stride + col + 1), d = attr.getZ(row * stride + col + 1);
+        return mesh.position.y + (tx + tz <= 1 ? a * (1 - tx - tz) + b * tz + d * tx
+            : b * (1 - tx) + c * (tx + tz - 1) + d * (1 - tz));
     }
 
     _track(obj) {

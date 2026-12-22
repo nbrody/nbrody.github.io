@@ -11,10 +11,12 @@
 
 import { GratefulDeadArchiveInterior } from './gratefulDeadArchive.js';
 import { FacultyOffice412Interior } from './facultyOffice412.js';
+import { IMSAuditoriumInterior } from './imsAuditorium.js';
 
 export const INTERIORS = {
     gratefulDeadArchive: GratefulDeadArchiveInterior,
-    facultyOffice412: FacultyOffice412Interior
+    facultyOffice412: FacultyOffice412Interior,
+    imsAuditorium: IMSAuditoriumInterior
 };
 
 export { InteriorBase } from './interiorBase.js';

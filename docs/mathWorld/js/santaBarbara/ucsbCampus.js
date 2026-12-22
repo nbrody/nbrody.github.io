@@ -31,6 +31,9 @@
  */
 
 import * as THREE from 'three';
+import { gradedHeight, heightOnGrid, smoothstep, distanceToRect } from '../shared/gradedTerrain.js';
+import { createSign } from '../../devTools/signStudio/signs.js';
+import { createTreeNursery } from '../../devTools/treeNursery/trees.js';
 import { chalkTexture, chalkDescription } from '../shared/chalkboards.js';
 
 export class UCSBCampus {
@@ -84,7 +87,7 @@ export class UCSBCampus {
     // ===== Local procedural terrain =====
     // UCSB sits on a flat coastal mesa. Gentle undulation, a shallow depression
     // where the lagoon sits, and a small cliff drop toward the ocean past z=200.
-    localHeight(x, z) {
+    authoredHeight(x, z) {
         let h = 0.6; // Base pad elevation above "sea level" for the campus mesa
 
         // Very gentle organic roll across the mesa
@@ -116,22 +119,26 @@ export class UCSBCampus {
         return h;
     }
 
+    localHeight(x, z) {
+        // The campus spine, lagoon and shoreline use authored grading so the
+        // level's compressed buildings, flat paths and water remain coherent.
+        const core = distanceToRect(x, z, -145, 145, -160, 250);
+        // The ocean and beach use a fixed water datum; do not lift the
+        // sculpted shoreline to the regional terrain edge or submerge it.
+        const coastalGuard = 1 - smoothstep(180, 220, z);
+        const weight = .8 * smoothstep(0, 80, core) * coastalGuard;
+        return gradedHeight(this.authoredHeight(x, z), this.regionalTerrainFn, x, z, weight, this.worldSize, 70, coastalGuard);
+    }
+
     getTerrainHeight(x, z) {
-        const half = this.worldSize / 2;
-        const margin = 40;
-        const absX = Math.abs(x), absZ = Math.abs(z);
-        if (absX < half - margin && absZ < half - margin) {
+        const rendered = heightOnGrid(this._terrainPositions, this.worldSize, this.terrainResolution, x, z);
+        if (rendered !== null) return rendered;
+        if (!this._terrainPositions && Math.abs(x) <= this.worldSize / 2 && Math.abs(z) <= this.worldSize / 2) {
             return this.localHeight(x, z);
         }
-        if (this.regionalTerrainFn) {
-            if (absX < half && absZ < half) {
-                const edgeDist = Math.min(half - absX, half - absZ);
-                const t = Math.max(0, Math.min(1, edgeDist / margin));
-                const local = this.localHeight(x, z);
-                const regional = this.regionalTerrainFn(x, z);
-                return local * t + regional * (1 - t);
-            }
-            return this.regionalTerrainFn(x, z);
+        if (typeof this.regionalTerrainFn === 'function') {
+            const regional = this.regionalTerrainFn(x, z);
+            if (Number.isFinite(regional)) return regional;
         }
         return this.localHeight(x, z);
     }
@@ -181,6 +188,7 @@ export class UCSBCampus {
             colors[i * 3 + 2] = Math.max(0, Math.min(1, b + n));
         }
 
+        this._terrainPositions = pos;
         geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geo.computeVertexNormals();
 
@@ -190,6 +198,7 @@ export class UCSBCampus {
         const terrain = new THREE.Mesh(geo, mat);
         terrain.rotation.x = -Math.PI / 2;
         terrain.receiveShadow = true;
+        terrain.userData.noCollision = true;
         this.group.add(terrain);
     }
 
@@ -321,7 +330,7 @@ export class UCSBCampus {
             const rJitter = 0.92 + Math.random() * 0.18;
             const x = L.cx + Math.cos(a) * L.radiusX * rJitter;
             const z = L.cz + Math.sin(a) * L.radiusZ * rJitter;
-            const groundY = this.localHeight(x, z);
+            const groundY = this.getTerrainHeight(x, z);
             const reed = new THREE.Group();
 
             const stalk = new THREE.Mesh(
@@ -392,7 +401,7 @@ export class UCSBCampus {
             g.add(rail);
         }
 
-        g.position.set(cx, this.localHeight(cx, cz), cz);
+        g.position.set(cx, this.getTerrainHeight(cx, cz), cz);
         this.group.add(g);
     }
 
@@ -444,7 +453,7 @@ export class UCSBCampus {
 
         // Orient along the path approaching the lagoon
         g.rotation.y = Math.PI / 2;
-        g.position.set(cx, this.localHeight(cx, cz) + 0.15, cz);
+        g.position.set(cx, this.getTerrainHeight(cx, cz) + 0.15, cz);
         this.group.add(g);
     }
 
@@ -491,7 +500,7 @@ export class UCSBCampus {
             })
         );
         plaza.rotation.x = -Math.PI / 2;
-        plaza.position.set(0, this.localHeight(0, 0) + 0.04, 0);
+        plaza.position.set(0, this.getTerrainHeight(0, 0) + 0.04, 0);
         plaza.receiveShadow = true;
         plaza.userData.noCollision = true;
         this.group.add(plaza);
@@ -1392,86 +1401,9 @@ export class UCSBCampus {
     }
 
     createPalmTree(height) {
-        const g = new THREE.Group();
-
-        const trunkMat = new THREE.MeshStandardMaterial({
-            color: 0x8D6E4A, roughness: 0.9
-        });
-        const ringMat = new THREE.MeshStandardMaterial({
-            color: 0x5E432A, roughness: 0.95
-        });
-        const frondMat = new THREE.MeshStandardMaterial({
-            color: new THREE.Color().setHSL(0.28, 0.55, 0.35),
-            roughness: 0.85, side: THREE.DoubleSide
-        });
-
-        const segments = Math.max(4, Math.floor(height * 0.6));
-        for (let i = 0; i < segments; i++) {
-            const t = i / segments;
-            const segY = (i + 0.5) * (height / segments);
-            // Slight sway / lean
-            const leanX = Math.sin(t * Math.PI * 0.4) * 0.3;
-            const r = 0.25 + (1 - t) * 0.15;
-            const seg = new THREE.Mesh(
-                new THREE.CylinderGeometry(r, r + 0.02, height / segments + 0.05, 8),
-                trunkMat
-            );
-            seg.position.set(leanX, segY, 0);
-            seg.castShadow = true;
-            g.add(seg);
-
-            // Ring scar every few segments
-            if (i % 2 === 0) {
-                const ring = new THREE.Mesh(
-                    new THREE.TorusGeometry(r + 0.02, 0.04, 4, 10), ringMat
-                );
-                ring.position.set(leanX, segY, 0);
-                ring.rotation.x = Math.PI / 2;
-                g.add(ring);
-            }
-        }
-
-        // Fronds at the top
-        const topX = Math.sin(Math.PI * 0.4) * 0.3;
-        const frondCount = 11;
-        for (let i = 0; i < frondCount; i++) {
-            const a = (i / frondCount) * Math.PI * 2;
-            const droop = 0.7 + Math.random() * 0.3;
-            const frond = new THREE.Mesh(
-                new THREE.PlaneGeometry(0.6, 4 + Math.random() * 1.2),
-                frondMat
-            );
-            frond.position.set(
-                topX + Math.cos(a) * 0.3,
-                height - 0.2,
-                Math.sin(a) * 0.3
-            );
-            frond.rotation.y = a + Math.PI / 2;
-            frond.rotation.x = -0.6 * droop;
-            // Swing the frond outward & downward
-            frond.translateY(-1.2);
-            frond.castShadow = true;
-            g.add(frond);
-        }
-
-        // Coconut cluster
-        const coconutMat = new THREE.MeshStandardMaterial({
-            color: 0x3D2A18, roughness: 0.85
-        });
-        for (let i = 0; i < 5; i++) {
-            const a = (i / 5) * Math.PI * 2;
-            const nut = new THREE.Mesh(
-                new THREE.SphereGeometry(0.22, 8, 6), coconutMat
-            );
-            nut.position.set(
-                topX + Math.cos(a) * 0.35,
-                height - 0.6,
-                Math.sin(a) * 0.35
-            );
-            g.add(nut);
-        }
-
-        return g;
+        this.treeNursery ||= createTreeNursery();
+        this.treeSeed = (this.treeSeed || 0) + 1;
+        return this.treeNursery.createTree({ species: 'mexicanFanPalm', seed: this.treeSeed, height: height });
     }
 
     // ===== A row of eucalyptus along the west side =====
@@ -1494,31 +1426,9 @@ export class UCSBCampus {
     }
 
     createEucalyptus(trunkMat, leafMat) {
-        const g = new THREE.Group();
-        const h = 14 + Math.random() * 6;
-        const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.3, 0.5, h, 8), trunkMat
-        );
-        trunk.position.y = h / 2;
-        trunk.castShadow = true;
-        g.add(trunk);
-
-        const canopies = 3 + Math.floor(Math.random() * 2);
-        for (let i = 0; i < canopies; i++) {
-            const r = 1.8 + Math.random() * 1.6;
-            const leaf = new THREE.Mesh(
-                new THREE.SphereGeometry(r, 8, 6), leafMat
-            );
-            leaf.position.set(
-                (Math.random() - 0.5) * 2.2,
-                h * 0.65 + i * 2 + Math.random(),
-                (Math.random() - 0.5) * 2.2
-            );
-            leaf.scale.set(1, 0.7, 1);
-            leaf.castShadow = true;
-            g.add(leaf);
-        }
-        return g;
+        this.treeNursery ||= createTreeNursery();
+        this.treeSeed = (this.treeSeed || 0) + 1;
+        return this.treeNursery.createTree({ species: 'blueGum', seed: this.treeSeed, height: undefined });
     }
 
     // ===== Bike racks clustered outside every major building =====
@@ -1786,39 +1696,11 @@ export class UCSBCampus {
             { x: -22, z: -50, name: '↑ Davidson Library' },
             { x: 26, z: -12, name: 'South Hall ↗' }
         ];
-        const postMat = new THREE.MeshStandardMaterial({
-            color: 0x3A3A3A, roughness: 0.5, metalness: 0.55
-        });
-        const panelMat = new THREE.MeshStandardMaterial({
-            color: 0x003660, roughness: 0.6
-        });
-        const trimMat = new THREE.MeshStandardMaterial({
-            color: 0xFEBC11, emissive: 0x221808, roughness: 0.5
-        });
-
-        posts.forEach(p => {
-            const g = new THREE.Group();
-            g.userData = {
-                name: p.name, isInteractable: false, type: 'sign'
-            };
-            const post = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.08, 0.08, 2.4, 6), postMat
-            );
-            post.position.y = 1.2;
-            g.add(post);
-            const panel = new THREE.Mesh(
-                new THREE.BoxGeometry(1.6, 0.45, 0.08), panelMat
-            );
-            panel.position.y = 2.1;
-            g.add(panel);
-            const trim = new THREE.Mesh(
-                new THREE.BoxGeometry(1.65, 0.1, 0.1), trimMat
-            );
-            trim.position.y = 2.38;
-            g.add(trim);
-
-            g.position.set(p.x, this.getTerrainHeight(p.x, p.z), p.z);
-            this.group.add(g);
+        posts.forEach(data => {
+            const sign = createSign({ title: data.name, preset: 'civic', width: 1.9, height: .6, postHeight: 1.8, doubleSided: true });
+            Object.assign(sign.userData, { name: data.name, isInteractable: false, type: 'sign' });
+            sign.position.set(data.x, this.getTerrainHeight(data.x, data.z), data.z);
+            this.group.add(sign);
         });
     }
 

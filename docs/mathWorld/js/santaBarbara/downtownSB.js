@@ -40,6 +40,8 @@
  */
 
 import * as THREE from 'three';
+import { gradedHeight, heightOnGrid, smoothstep, distanceToRect } from '../shared/gradedTerrain.js';
+import { createTreeNursery } from '../../devTools/treeNursery/trees.js';
 
 export class DowntownSB {
     constructor(campusGroup, terrainHeightFn = null) {
@@ -224,7 +226,7 @@ export class DowntownSB {
     // ========================================================
     //  TERRAIN
     // ========================================================
-    localHeight(x, z) {
+    authoredHeight(x, z) {
         // Downtown is nearly flat. Gentle 3% rise from beach to foothills.
         const northRise = Math.max(0, -z + this.BEACH_Z_START) * 0.012;
         let h = northRise;
@@ -245,22 +247,24 @@ export class DowntownSB {
         return h;
     }
 
+    localHeight(x, z) {
+        // The authored street grid and waterfront include flat road slabs and
+        // fixed water surfaces. Preserve those grades, using regional relief
+        // around the city rather than deforming buildings and sea level.
+        const core = distanceToRect(x, z, -255, 285, -200, 820);
+        const weight = .9 * smoothstep(0, 120, core);
+        return gradedHeight(this.authoredHeight(x, z), this.regionalTerrainFn, x, z, weight, this.worldSize, 100);
+    }
+
     getTerrainHeight(x, z) {
-        const half = this.worldSize / 2;
-        const margin = 60;
-        const absX = Math.abs(x), absZ = Math.abs(z);
-        if (absX < half - margin && absZ < half - margin) {
+        const rendered = heightOnGrid(this._terrainPositions, this.worldSize, this.terrainResolution, x, z);
+        if (rendered !== null) return rendered;
+        if (!this._terrainPositions && Math.abs(x) <= this.worldSize / 2 && Math.abs(z) <= this.worldSize / 2) {
             return this.localHeight(x, z);
         }
-        if (this.regionalTerrainFn) {
-            if (absX < half && absZ < half) {
-                const edgeDist = Math.min(half - absX, half - absZ);
-                const t = Math.max(0, Math.min(1, edgeDist / margin));
-                const local = this.localHeight(x, z);
-                const regional = this.regionalTerrainFn(x, z);
-                return local * t + regional * (1 - t);
-            }
-            return this.regionalTerrainFn(x, z);
+        if (typeof this.regionalTerrainFn === 'function') {
+            const regional = this.regionalTerrainFn(x, z);
+            if (Number.isFinite(regional)) return regional;
         }
         return this.localHeight(x, z);
     }
@@ -303,6 +307,7 @@ export class DowntownSB {
             colors[i*3 + 2] = Math.max(0, Math.min(1, b + noise));
         }
 
+        this._terrainPositions = pos;
         geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geo.computeVertexNormals();
 
@@ -312,6 +317,7 @@ export class DowntownSB {
         const terrain = new THREE.Mesh(geo, mat);
         terrain.rotation.x = -Math.PI / 2;
         terrain.receiveShadow = true;
+        terrain.userData.noCollision = true;
         terrain.userData.noCollision = true;
         this.group.add(terrain);
     }
@@ -379,7 +385,7 @@ export class DowntownSB {
                 this.mat.asphalt
             );
             slab.rotation.x = -Math.PI / 2;
-            slab.position.set(scx, this.localHeight(scx, scz) + 0.04, scz);
+            slab.position.set(scx, this.getTerrainHeight(scx, scz) + 0.04, scz);
             slab.userData.noCollision = true;
             slab.receiveShadow = true;
             this.group.add(slab);
@@ -397,10 +403,10 @@ export class DowntownSB {
             );
             stripe.rotation.x = -Math.PI / 2;
             if (orientation === 'NS') {
-                stripe.position.set(axis, this.localHeight(axis, p + dashLen/2) + 0.08, p + dashLen/2);
+                stripe.position.set(axis, this.getTerrainHeight(axis, p + dashLen/2) + 0.08, p + dashLen/2);
             } else {
                 stripe.rotation.z = Math.PI / 2;
-                stripe.position.set(p + dashLen/2, this.localHeight(p + dashLen/2, axis) + 0.08, axis);
+                stripe.position.set(p + dashLen/2, this.getTerrainHeight(p + dashLen/2, axis) + 0.08, axis);
             }
             stripe.userData.noCollision = true;
             this.group.add(stripe);
@@ -462,7 +468,7 @@ export class DowntownSB {
                 new THREE.PlaneGeometry(sw, sd), material
             );
             slab.rotation.x = -Math.PI / 2;
-            slab.position.set(scx, this.localHeight(scx, scz) + yOffset, scz);
+            slab.position.set(scx, this.getTerrainHeight(scx, scz) + yOffset, scz);
             slab.userData.noCollision = true;
             slab.receiveShadow = true;
             this.group.add(slab);
@@ -504,7 +510,7 @@ export class DowntownSB {
                     sx = cx + side * spanOff;
                     sz = cz + t;
                 }
-                stripe.position.set(sx, this.localHeight(sx, sz) + 0.07, sz);
+                stripe.position.set(sx, this.getTerrainHeight(sx, sz) + 0.07, sz);
                 stripe.userData.noCollision = true;
                 this.group.add(stripe);
             }
@@ -545,7 +551,7 @@ export class DowntownSB {
                 useAlt ? accentMat2 : accentMat
             );
             tile.rotation.x = -Math.PI / 2;
-            tile.position.set(0, this.localHeight(0, z) + 0.07, z);
+            tile.position.set(0, this.getTerrainHeight(0, z) + 0.07, z);
             tile.userData.noCollision = true;
             this.group.add(tile);
         }
@@ -559,12 +565,12 @@ export class DowntownSB {
             const planter = new THREE.Mesh(
                 new THREE.BoxGeometry(5, 0.7, 2.4), planterMat
             );
-            planter.position.set(0, this.localHeight(0, z) + 0.35, z);
+            planter.position.set(0, this.getTerrainHeight(0, z) + 0.35, z);
             planter.castShadow = true;
             this.group.add(planter);
             // Palm at centre
             const palm = this._buildFanPalm(8 + Math.random() * 3);
-            palm.position.set(0, this.localHeight(0, z) + 0.7, z);
+            palm.position.set(0, this.getTerrainHeight(0, z) + 0.7, z);
             palm.rotation.y = Math.random() * Math.PI;
             this.group.add(palm);
             // Flowers on each end
@@ -574,7 +580,7 @@ export class DowntownSB {
                     this.bougPool[(Math.floor(z / 30)) % 4]
                 );
                 flower.scale.y = 0.5;
-                flower.position.set(sx, this.localHeight(sx, z) + 0.95, z);
+                flower.position.set(sx, this.getTerrainHeight(sx, z) + 0.95, z);
                 this.group.add(flower);
             }
         }
@@ -640,7 +646,7 @@ export class DowntownSB {
             pole.position.y = 1.2;
             tbl.add(pole);
 
-            tbl.position.set(px, this.localHeight(px, pz), pz);
+            tbl.position.set(px, this.getTerrainHeight(px, pz), pz);
             tbl.rotation.y = Math.random() * 0.6;
             this.group.add(tbl);
         }
@@ -840,7 +846,7 @@ export class DowntownSB {
             g.add(boug);
         }
 
-        g.position.set(cx, this.localHeight(cx, cz), cz);
+        g.position.set(cx, this.getTerrainHeight(cx, cz), cz);
         this.group.add(g);
     }
 
@@ -1266,7 +1272,7 @@ export class DowntownSB {
         gate.position.set(0, 2, -34.2);
         courthouse.add(gate);
 
-        courthouse.position.set(80, this.localHeight(80, 0), 0);
+        courthouse.position.set(80, this.getTerrainHeight(80, 0), 0);
         this.group.add(courthouse);
     }
 
@@ -1441,7 +1447,7 @@ export class DowntownSB {
         fnt.position.set(0, 0.08, -2);
         arl.add(fnt);
 
-        arl.position.set(0, this.localHeight(0, -30), -30);
+        arl.position.set(0, this.getTerrainHeight(0, -30), -30);
         this.group.add(arl);
     }
 
@@ -1618,7 +1624,7 @@ export class DowntownSB {
             }
         }
 
-        g.position.set(0, this.localHeight(0, 110), 110);
+        g.position.set(0, this.getTerrainHeight(0, 110), 110);
         this.group.add(g);
     }
 
@@ -1745,7 +1751,7 @@ export class DowntownSB {
             el.add(bench);
         }
 
-        el.position.set(35, this.localHeight(35, 190), 190);
+        el.position.set(35, this.getTerrainHeight(35, 190), 190);
         el.rotation.y = Math.PI / 2;
         this.group.add(el);
     }
@@ -1875,7 +1881,7 @@ export class DowntownSB {
         f1.position.set(-55, 0.1, 70);
         pn.add(f1);
 
-        pn.position.set(0, this.localHeight(-50, 250), 0);
+        pn.position.set(0, this.getTerrainHeight(-50, 250), 0);
         this.group.add(pn);
     }
 
@@ -1967,7 +1973,7 @@ export class DowntownSB {
             }
         }
 
-        la.position.set(-35, this.localHeight(-35, -30), -30);
+        la.position.set(-35, this.getTerrainHeight(-35, -30), -30);
         la.rotation.y = Math.PI / 2;
         this.group.add(la);
     }
@@ -2064,7 +2070,7 @@ export class DowntownSB {
             m.add(banner);
         }
 
-        m.position.set(0, this.localHeight(0, -50), -50);
+        m.position.set(0, this.getTerrainHeight(0, -50), -50);
         this.group.add(m);
     }
 
@@ -2121,7 +2127,7 @@ export class DowntownSB {
         sign.position.set(0, 6.8, D/2 + 0.21);
         lib.add(sign);
 
-        lib.position.set(30, this.localHeight(30, 0), 0);
+        lib.position.set(30, this.getTerrainHeight(30, 0), 0);
         this.group.add(lib);
     }
 
@@ -2202,7 +2208,7 @@ export class DowntownSB {
             p.add(palm);
         }
 
-        p.position.set(35, this.localHeight(35, 340), 340);
+        p.position.set(35, this.getTerrainHeight(35, 340), 340);
         this.group.add(p);
     }
 
@@ -2287,7 +2293,7 @@ export class DowntownSB {
             this._addCafeSeating(44 - 4 + i * 4, -8, 1);
         }
 
-        fz.position.set(160, this.localHeight(160, 635), 635);
+        fz.position.set(160, this.getTerrainHeight(160, 635), 635);
         this.group.add(fz);
     }
 
@@ -2334,7 +2340,7 @@ export class DowntownSB {
                 })
             );
             towel.rotation.x = -Math.PI / 2;
-            towel.position.set(px, this.localHeight(px, pz) + 0.04, pz);
+            towel.position.set(px, this.getTerrainHeight(px, pz) + 0.04, pz);
             towel.rotation.z = Math.random() * Math.PI;
             towel.userData.noCollision = true;
             this.group.add(towel);
@@ -2355,7 +2361,7 @@ export class DowntownSB {
                 );
                 canopy.position.y = 1.85;
                 ugroup.add(canopy);
-                ugroup.position.set(px + 0.6, this.localHeight(px, pz), pz);
+                ugroup.position.set(px + 0.6, this.getTerrainHeight(px, pz), pz);
                 this.group.add(ugroup);
             }
         }
@@ -2364,7 +2370,7 @@ export class DowntownSB {
         for (let i = 0; i < 30; i++) {
             const px = -400 + i * 30;
             const palm = this._buildFanPalm(10 + Math.random() * 3);
-            palm.position.set(px, this.localHeight(px, this.EW_STREETS.CABRILLO - 14), this.EW_STREETS.CABRILLO - 14);
+            palm.position.set(px, this.getTerrainHeight(px, this.EW_STREETS.CABRILLO - 14), this.EW_STREETS.CABRILLO - 14);
             palm.rotation.y = Math.random() * Math.PI;
             this.group.add(palm);
         }
@@ -2394,7 +2400,7 @@ export class DowntownSB {
         // Palms in median
         for (let x = -half + 30; x < half - 30; x += 25) {
             const palm = this._buildFanPalm(11 + Math.random() * 2);
-            palm.position.set(x, this.localHeight(x, zCenter), zCenter);
+            palm.position.set(x, this.getTerrainHeight(x, zCenter), zCenter);
             palm.rotation.y = Math.random() * Math.PI;
             this.group.add(palm);
         }
@@ -2723,7 +2729,7 @@ export class DowntownSB {
         musSign.position.set(60, 4.8, -28 + 5.01);
         harbor.add(musSign);
 
-        harbor.position.set(-400, this.localHeight(-400, 700), 700);
+        harbor.position.set(-400, this.getTerrainHeight(-400, 700), 700);
         this.group.add(harbor);
     }
 
@@ -2805,7 +2811,7 @@ export class DowntownSB {
         // A thicker tropical fringe along the inside of Cabrillo (beach palms)
         for (let x = -400; x < 400; x += 18) {
             const palm = this._buildDatePalm(13 + Math.random() * 3);
-            palm.position.set(x, this.localHeight(x, E.CABRILLO - 20), E.CABRILLO - 20);
+            palm.position.set(x, this.getTerrainHeight(x, E.CABRILLO - 20), E.CABRILLO - 20);
             palm.rotation.y = Math.random() * Math.PI;
             this.group.add(palm);
         }
@@ -2816,89 +2822,23 @@ export class DowntownSB {
         const side = z < 0 ? 1 : (Math.random() < 0.5 ? 1 : -1);
         const px = streetX + side * (this.ROAD_HALFWIDTH + this.SIDEWALK_WIDTH + 1);
         const palm = this._buildFanPalm(10 + Math.random() * 2);
-        palm.position.set(px, this.localHeight(px, z), z);
+        palm.position.set(px, this.getTerrainHeight(px, z), z);
         palm.rotation.y = Math.random() * Math.PI;
         this.group.add(palm);
     }
 
     // Mexican Fan Palm — thin trunk, round tufted crown
     _buildFanPalm(h) {
-        const p = new THREE.Group();
-        const segs = 7;
-        for (let s = 0; s < segs; s++) {
-            const segH = h / segs;
-            const r = 0.25 - s * 0.01;
-            const seg = new THREE.Mesh(
-                new THREE.CylinderGeometry(Math.max(0.12, r - 0.02), Math.max(0.15, r), segH, 7),
-                this.mat.palmTrunk
-            );
-            seg.position.y = s * segH + segH/2;
-            seg.castShadow = true;
-            p.add(seg);
-        }
-        // Crown — 12 radiating fronds
-        const frondCount = 12;
-        for (let f = 0; f < frondCount; f++) {
-            const angle = (f / frondCount) * Math.PI * 2;
-            const droop = 0.55 + Math.random() * 0.15;
-            const shape = new THREE.Shape();
-            shape.moveTo(0, 0);
-            shape.lineTo(0.18, 0.6);
-            shape.lineTo(0, 3.5);
-            shape.lineTo(-0.18, 0.6);
-            shape.lineTo(0, 0);
-            const frond = new THREE.Mesh(
-                new THREE.ShapeGeometry(shape),
-                Math.random() < 0.5 ? this.mat.palmFrond : this.mat.palmFrondL
-            );
-            frond.position.y = h;
-            frond.rotation.y = angle;
-            frond.rotation.x = Math.PI / 2 - droop;
-            frond.castShadow = true;
-            p.add(frond);
-        }
-        // Fruit tuft hint
-        const knob = new THREE.Mesh(
-            new THREE.SphereGeometry(0.4, 8, 6), this.mat.palmTrunk
-        );
-        knob.position.y = h - 0.15;
-        knob.scale.y = 0.7;
-        p.add(knob);
-        return p;
+        this.treeNursery ||= createTreeNursery();
+        this.treeSeed = (this.treeSeed || 0) + 1;
+        return this.treeNursery.createTree({ species: 'mexicanFanPalm', seed: this.treeSeed, height: h });
     }
 
     // Canary Island Date Palm — thick trunk, flat-top crown
     _buildDatePalm(h) {
-        const p = new THREE.Group();
-        const trunkH = h * 0.75;
-        const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.5, 0.8, trunkH, 10),
-            this.mat.palmTrunk
-        );
-        trunk.position.y = trunkH / 2;
-        trunk.castShadow = true;
-        p.add(trunk);
-        // Crown — 14 arching fronds
-        const frondCount = 14;
-        for (let f = 0; f < frondCount; f++) {
-            const angle = (f / frondCount) * Math.PI * 2;
-            const shape = new THREE.Shape();
-            shape.moveTo(0, 0);
-            shape.lineTo(0.3, 0.8);
-            shape.lineTo(0, 5);
-            shape.lineTo(-0.3, 0.8);
-            shape.lineTo(0, 0);
-            const frond = new THREE.Mesh(
-                new THREE.ShapeGeometry(shape),
-                Math.random() < 0.5 ? this.mat.palmFrond : this.mat.palmFrondL
-            );
-            frond.position.y = trunkH;
-            frond.rotation.y = angle;
-            frond.rotation.x = Math.PI / 2 - 0.5;
-            frond.castShadow = true;
-            p.add(frond);
-        }
-        return p;
+        this.treeNursery ||= createTreeNursery();
+        this.treeSeed = (this.treeSeed || 0) + 1;
+        return this.treeNursery.createTree({ species: 'canaryDatePalm', seed: this.treeSeed, height: h });
     }
 
     // ========================================================
@@ -2936,7 +2876,7 @@ export class DowntownSB {
                 stake.position.set((s - 0.5) * 0.6, 1.5, 0);
                 cluster.add(stake);
             }
-            cluster.position.set(x, this.localHeight(x, z), z);
+            cluster.position.set(x, this.getTerrainHeight(x, z), z);
             this.group.add(cluster);
         }
     }
@@ -2947,12 +2887,12 @@ export class DowntownSB {
     createFountains() {
         // Fountain at Anapamu / Chapala plaza corner
         const f1 = this._buildFountain(1.5);
-        f1.position.set(-110, this.localHeight(-110, -30), -30);
+        f1.position.set(-110, this.getTerrainHeight(-110, -30), -30);
         this.group.add(f1);
 
         // Fountain at State & Ortega intersection corner
         const f2 = this._buildFountain(1.3);
-        f2.position.set(-18, this.localHeight(-18, 380), 380);
+        f2.position.set(-18, this.getTerrainHeight(-18, 380), 380);
         this.group.add(f2);
     }
 
@@ -2966,7 +2906,7 @@ export class DowntownSB {
         for (let z = -300; z < 720; z += spacing) {
             for (const sx of [-this.ROAD_HALFWIDTH - 2, this.ROAD_HALFWIDTH + 2]) {
                 const lamp = this._buildStreetLamp();
-                lamp.position.set(S.STATE + sx, this.localHeight(S.STATE + sx, z), z);
+                lamp.position.set(S.STATE + sx, this.getTerrainHeight(S.STATE + sx, z), z);
                 this.group.add(lamp);
             }
         }
@@ -2974,7 +2914,7 @@ export class DowntownSB {
         for (let x = -380; x < 380; x += spacing) {
             for (const dz of [-18, 18]) {
                 const lamp = this._buildStreetLamp();
-                lamp.position.set(x, this.localHeight(x, E.CABRILLO + dz), E.CABRILLO + dz);
+                lamp.position.set(x, this.getTerrainHeight(x, E.CABRILLO + dz), E.CABRILLO + dz);
                 this.group.add(lamp);
             }
         }
@@ -2982,7 +2922,7 @@ export class DowntownSB {
         for (let x = -300; x < 300; x += spacing) {
             for (const dz of [-this.ROAD_HALFWIDTH - 2, this.ROAD_HALFWIDTH + 2]) {
                 const lamp = this._buildStreetLamp();
-                lamp.position.set(x, this.localHeight(x, dz), dz);
+                lamp.position.set(x, this.getTerrainHeight(x, dz), dz);
                 this.group.add(lamp);
             }
         }
@@ -3037,7 +2977,7 @@ export class DowntownSB {
         // Cabrillo oceanside benches
         for (let x = -380; x < 380; x += 35) {
             const b = this._buildBench(2);
-            b.position.set(x, this.localHeight(x, E.CABRILLO - 12), E.CABRILLO - 12);
+            b.position.set(x, this.getTerrainHeight(x, E.CABRILLO - 12), E.CABRILLO - 12);
             b.rotation.y = Math.PI; // face the ocean
             this.group.add(b);
         }
@@ -3048,7 +2988,7 @@ export class DowntownSB {
         ];
         for (const [x, z] of downtownSpots) {
             const b = this._buildBench(1.8);
-            b.position.set(x, this.localHeight(x, z), z);
+            b.position.set(x, this.getTerrainHeight(x, z), z);
             b.rotation.y = Math.random() * Math.PI;
             this.group.add(b);
         }
@@ -3076,10 +3016,10 @@ export class DowntownSB {
                     if (Math.random() < 0.35) continue; // gaps
                     const car = this._buildCar();
                     if (s.direction === 'NS') {
-                        car.position.set(s.coord + offset, this.localHeight(s.coord + offset, p), p);
+                        car.position.set(s.coord + offset, this.getTerrainHeight(s.coord + offset, p), p);
                         car.rotation.y = side < 0 ? 0 : Math.PI;
                     } else {
-                        car.position.set(p, this.localHeight(p, s.coord + offset), s.coord + offset);
+                        car.position.set(p, this.getTerrainHeight(p, s.coord + offset), s.coord + offset);
                         car.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
                     }
                     this.group.add(car);
@@ -3139,7 +3079,7 @@ export class DowntownSB {
             const fig = this._buildSimpleFigure();
             const x = (Math.random() - 0.5) * 10;
             const z = 30 + Math.random() * 400;
-            fig.position.set(x, this.localHeight(x, z) + 0.05, z);
+            fig.position.set(x, this.getTerrainHeight(x, z) + 0.05, z);
             fig.rotation.y = Math.random() * Math.PI * 2;
             this.group.add(fig);
         }
@@ -3148,7 +3088,7 @@ export class DowntownSB {
             const fig = this._buildSimpleFigure();
             const x = 60 + Math.random() * 40;
             const z = -10 + Math.random() * 35;
-            fig.position.set(x, this.localHeight(x, z) + 0.05, z);
+            fig.position.set(x, this.getTerrainHeight(x, z) + 0.05, z);
             fig.rotation.y = Math.random() * Math.PI * 2;
             this.group.add(fig);
         }
@@ -3157,7 +3097,7 @@ export class DowntownSB {
             const fig = this._buildSimpleFigure();
             const x = -350 + Math.random() * 700;
             const z = 770 + Math.random() * 25;
-            fig.position.set(x, this.localHeight(x, z) + 0.05, z);
+            fig.position.set(x, this.getTerrainHeight(x, z) + 0.05, z);
             fig.rotation.y = Math.random() * Math.PI * 2;
             this.group.add(fig);
         }
@@ -3198,7 +3138,7 @@ export class DowntownSB {
                 post.add(s2);
                 post.position.set(
                     x + this.ROAD_HALFWIDTH + this.SIDEWALK_WIDTH - 1.5,
-                    this.localHeight(x, z),
+                    this.getTerrainHeight(x, z),
                     z + this.ROAD_HALFWIDTH + this.SIDEWALK_WIDTH - 1.5
                 );
                 this.group.add(post);
@@ -3234,7 +3174,7 @@ export class DowntownSB {
         textBack.position.z = -0.11;
         textBack.rotation.y = Math.PI;
         welcome.add(textBack);
-        welcome.position.set(-20, this.localHeight(-20, 720), 720);
+        welcome.position.set(-20, this.getTerrainHeight(-20, 720), 720);
         this.group.add(welcome);
     }
 
