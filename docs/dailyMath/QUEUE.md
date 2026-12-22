@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Sperner’s Lemma & Brouwer Fixed Points
-- topics: combinatorics, topology · form: 2D barycentric subdivision & 3-coloring · theme: dark · modules: `draw`, `tex`
-- idea: any proper 3-coloring of a triangulated triangle forces an odd number of rainbow subtriangles carrying all three colors, proving Brouwer’s fixed-point theorem.
-- gesture: tap interior vertices to cycle their 3-coloring or toggle a continuous barycentric map whose displacement vector assigns vertex colors automatically.
-- aha: following the 1–2 boundary doors traces a parity path that can never trap itself inside a room, guaranteeing at least one rainbow simplex.
-- live check: odd rainbow triangle count $\nu_{\text{rainbow}} \equiv 1 \pmod 2$ and zero-displacement Brouwer simplex containment (`DM.check`).
-- tour: proper boundary coloring of a coarse triangle -> tap interior vertices to see rainbow triangles move in pairs -> follow the highlighted dual door-walk from the boundary -> switch to a continuous deformation map finding a fixed point.
-- math: Emanuel Sperner (1928) and L. E. J. Brouwer (1911); Sperner’s combinatorial parity lemma yields a constructive proof of Brouwer’s fixed-point theorem via nested rainbow simplices.
-
 ## Koebe–Andreev–Thurston Circle Packings
 - topics: geometry, hyperbolic · form: panes+plot (tangent circle packing on triangulated disk | angle-sum defect convergence) · theme: light · modules: `draw`, `plot`, `math-complex`, `tex`
 - idea: any finite planar triangulation can be realized as a tangency graph of circles whose radii adjust until every interior vertex’s flower angle sum equals $2\pi$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: parabolic commutator trace $\operatorname{tr}([A, B]) = -2$ and cusp trace $\operatorname{tr}(A) = -i\mu$ (`DM.check`).
 - tour: interior discrete punctured-torus group -> glide along a rational $p/q$ pleating ray -> pinch a cusp at the fractal Maskit boundary -> enter non-discrete territory below the boundary.
 - math: Bernard Maskit (1970) and Linda Keen & Caroline Series (1993); the Maskit embedding slices Bers's Teichmüller boundary of once-punctured tori by pleating coordinates.
+
+## The Kauffman Bracket & Jones Polynomial
+- topics: topology, combinatorics · form: panes+plot (oriented knot diagram & $2^c$ state-sum smoothings | Laurent polynomial exponent bars) · theme: light · modules: `draw`, `plot`, `tex`
+- idea: resolving every crossing of a knot diagram in $A$ or $A^{-1}$ directions sums $2^c$ planar loop states into a Laurent polynomial invariant under Reidemeister moves.
+- gesture: toggle individual crossings or apply a Reidemeister II/III perturbation while inspecting a chosen smoothing state and its loop count $|s|$.
+- aha: multiplying the state sum $\langle D \rangle$ by $(-A^3)^{-w(D)}$ cancels writhe twists to yield the ambient-isotopy Jones polynomial $V_K(t)$.
+- live check: exact Reidemeister II/III bracket invariance and Jones polynomial evaluation $V_K(1) = 1$ (`DM.check`).
+- tour: trefoil diagram and its $2^3 = 8$ Kauffman states -> toggle a crossing to switch to the mirror image -> trigger a Reidemeister II poke leaving $V_K(t)$ unchanged -> compare chiral $3_1$ against amphicheiral $4_1$.
+- math: Vaughan Jones (1984) and Louis Kauffman (1987); Kauffman's planar state-sum model relates knot invariants to statistical mechanics partition functions and Temperley–Lieb algebras.

@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '034',
+      date: '2026-12-22',
+      file: '2026-12-22-sperners-lemma-brouwer.html',
+      title: 'Sperner’s Lemma & Brouwer Fixed Points',
+      hook: 'Every proper three-coloring of a subdivided triangle hides an odd number of rainbow simplices.',
+      topics: ['combinatorics', 'topology'],
+      defaultTheme: 'dark',
+      form: '2d',
+    },
+    {
       plate: '033',
       date: '2026-12-21',
       file: '2026-12-21-nielsen-schreier-covering-graphs.html',

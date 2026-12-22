@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Sperner’s Lemma &amp; Brouwer Fixed Points · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: barycentric triangulation, Sperner door-walk & Brouwer map ---------- */
+
+// Equilateral triangle centered at origin in world space:
+// V1 (bottom-left, color 1), V2 (bottom-right, color 2), V3 (top, color 3)
+const SQRT3 = Math.sqrt(3);
+const V_CORNERS = [
+  [-SQRT3 * 0.5, -0.75],
+  [ SQRT3 * 0.5, -0.75],
+  [ 0.0,          0.75],
+];
+const WORLD_BOUNDS = { xmin: -1.04, xmax: 1.04, ymin: -0.95, ymax: 0.96 };
+
+function baryToWorld(b) {
+  return [
+    b[0] * V_CORNERS[0][0] + b[1] * V_CORNERS[1][0] + b[2] * V_CORNERS[2][0],
+    b[0] * V_CORNERS[0][1] + b[1] * V_CORNERS[1][1] + b[2] * V_CORNERS[2][1],
+  ];
+}
+
+function worldToBary(x, y) {
+  const [x1, y1] = V_CORNERS[0];
+  const [x2, y2] = V_CORNERS[1];
+  const [x3, y3] = V_CORNERS[2];
+  const det = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3);
+  const b1 = ((y2 - y3) * (x - x3) + (x3 - x2) * (y - y3)) / det;
+  const b2 = ((y3 - y1) * (x - x3) + (x1 - x3) * (y - y3)) / det;
+  const b3 = 1 - b1 - b2;
+  return [b1, b2, b3];
+}
+
+function clampBaryInterior(b, margin = 0.04) {
+  const m = margin;
+  let b1 = Math.max(m, b[0]);
+  let b2 = Math.max(m, b[1]);
+  let b3 = Math.max(m, b[2]);
+  const s = b1 + b2 + b3;
+  return [b1 / s, b2 / s, b3 / s];
+}
+
+// Build canonical barycentric n-subdivision of the triangle
+function buildTriangulation(n) {
+  const verts = [];
+  const idxMap = new Map();
+  const key = (i, j, k) => `${i},${j},${k}`;
+
+  // i + j + k = n, ordered top-to-bottom by k desc, then j asc
+  for (let i = 0; i <= n; i++) {
+    for (let j = 0; j <= n - i; j++) {
+      const k = n - i - j;
+      const b = [i / n, j / n, k / n];
+      const w = baryToWorld(b);
+      let role = 'interior';
+      let allowed = [1, 2, 3];
+      if (i === n) { role = 'corner'; allowed = [1]; }
+      else if (j === n) { role = 'corner'; allowed = [2]; }
+      else if (k === n) { role = 'corner'; allowed = [3]; }
+      else if (k === 0) { role = 'edge12'; allowed = [1, 2]; }
+      else if (i === 0) { role = 'edge23'; allowed = [2, 3]; }
+      else if (j === 0) { role = 'edge31'; allowed = [3, 1]; }
+      idxMap.set(key(i, j, k), verts.length);
+      verts.push({ id: verts.length, i, j, k, b, w, role, allowed });
+    }
+  }
+
+  const tris = [];
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n - i; j++) {
+      const k = n - i - j;
+      // Upright triangle
+      const a = idxMap.get(key(i + 1, j, k - 1));
+      const b = idxMap.get(key(i, j + 1, k - 1));
+      const c = idxMap.get(key(i, j, k));
+      tris.push([a, b, c]);
+      // Inverted triangle
+      if (i + j + 2 <= n) {
+        const d = idxMap.get(key(i + 1, j + 1, k - 2));
+        tris.push([a, d, b]);
+      }
+    }
+  }
+
+  // Unique edges and edge -> adjacent triangle indices
+  const edgeMap = new Map();
+  const edges = [];
+  const triEdges = tris.map(() => []);
+
+  function addEdge(u, v, tIdx) {
+    const a = Math.min(u, v);
+    const b = Math.max(u, v);
+    const ek = `${a}-${b}`;
+    let eIdx = edgeMap.get(ek);
+    if (eIdx === undefined) {
+      eIdx = edges.length;
+      edgeMap.set(ek, eIdx);
+      const va = verts[a], vb = verts[b];
+      const onBottom = va.k === 0 && vb.k === 0;
+      const onRight = va.i === 0 && vb.i === 0;
+      const onLeft = va.j === 0 && vb.j === 0;
+      edges.push({
+        id: eIdx,
+        u: a,
+        v: b,
+        tris: [],
+        boundary: onBottom || onRight || onLeft,
+        onBottom,
+        mid: [(va.w[0] + vb.w[0]) * 0.5, (va.w[1] + vb.w[1]) * 0.5],
+      });
+    }
+    edges[eIdx].tris.push(tIdx);
+    triEdges[tIdx].push(eIdx);
+  }
+
+  tris.forEach(([a, b, c], tIdx) => {
+    addEdge(a, b, tIdx);
+    addEdge(b, c, tIdx);
+    addEdge(c, a, tIdx);
+  });
+
+  const triCenters = tris.map(([a, b, c]) => [
+    (verts[a].w[0] + verts[b].w[0] + verts[c].w[0]) / 3,
+    (verts[a].w[1] + verts[b].w[1] + verts[c].w[1]) / 3,
+  ]);
+
+  return { n, verts, tris, edges, triEdges, triCenters };
+}
+
+// Deterministic pseudo-random PRNG (Mulberry32)
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Generate a Sperner-valid coloring on a triangulation
+function generateSpernerColoring(tri, seed = 17, preset = 'single') {
+  const rng = makeRng(seed);
+  const colors = new Int32Array(tri.verts.length);
+
+  if (preset === 'single') {
+    // Interior: shifted Voronoi-like partition so door-walk enters cleanly and turns
+    for (const v of tri.verts) {
+      if (v.role === 'corner') colors[v.id] = v.allowed[0];
+      else if (v.role === 'edge12') colors[v.id] = v.i >= v.j ? 1 : 2;
+      else if (v.role === 'edge23') colors[v.id] = v.j >= v.k ? 2 : 3;
+      else if (v.role === 'edge31') colors[v.id] = v.k >= v.i ? 3 : 1;
+      else {
+        const d1 = v.i - tri.n * 0.36;
+        const d2 = v.j - tri.n * 0.31;
+        const d3 = v.k - tri.n * 0.33;
+        if (d1 >= d2 && d1 >= d3) colors[v.id] = 1;
+        else if (d2 >= d1 && d2 >= d3) colors[v.id] = 2;
+        else colors[v.id] = 3;
+      }
+    }
+    return colors;
+  }
+
+  if (preset === 'winding') {
+    // Winding partition with 3 boundary 1-2 doors (a U-turn pair + a deep snake to 1 rainbow)
+    for (const v of tri.verts) {
+      if (v.role === 'corner') colors[v.id] = v.allowed[0];
+      else if (v.role === 'edge12') {
+        colors[v.id] = v.i === 1 ? 1 : (v.i >= Math.ceil(tri.n * 0.6) ? 1 : 2);
+      } else if (v.role === 'edge23') {
+        colors[v.id] = v.j >= v.k ? 2 : 3;
+      } else if (v.role === 'edge31') {
+        colors[v.id] = v.k >= v.i ? 3 : 1;
+      } else {
+        if (v.k >= Math.ceil(tri.n * 0.45)) colors[v.id] = 3;
+        else if (v.k === 1 && v.i === 1) colors[v.id] = 2;
+        else if (v.i > v.j) colors[v.id] = 1;
+        else colors[v.id] = 2;
+      }
+    }
+    return colors;
+  }
+
+  for (const v of tri.verts) {
+    if (v.allowed.length === 1) {
+      colors[v.id] = v.allowed[0];
+    } else {
+      colors[v.id] = v.allowed[Math.floor(rng() * v.allowed.length)];
+    }
+  }
+  return colors;
+}
+
+// Verify Sperner boundary and corner validity
+function isValidSpernerColoring(tri, colors) {
+  for (const v of tri.verts) {
+    if (!v.allowed.includes(colors[v.id])) return false;
+  }
+  return true;
+}
+
+// Continuous self-map f: Delta -> Delta with unique fixed point p* and swirl angle theta
+function evalBrouwerMap(worldPt, pStarBary, theta = 0.42, shrink = 0.56) {
+  const pW = baryToWorld(pStarBary);
+  const dx = worldPt[0] - pW[0];
+  const dy = worldPt[1] - pW[1];
+  const c = Math.cos(theta), s = Math.sin(theta);
+  const rx = shrink * (c * dx - s * dy);
+  const ry = shrink * (s * dx + c * dy);
+
+  // Radially clamp pW + t * [rx, ry] inside convex simplex Delta
+  const candB = worldToBary(pW[0] + rx, pW[1] + ry);
+  let tMax = 1.0;
+  for (let m = 0; m < 3; m++) {
+    if (candB[m] < 0) {
+      const denom = pStarBary[m] - candB[m];
+      if (denom > 1e-12) tMax = Math.min(tMax, pStarBary[m] / denom);
+    }
+  }
+  tMax = DM.clamp(tMax, 0, 1);
+  const fw = [pW[0] + tMax * rx, pW[1] + tMax * ry];
+  const fb = worldToBary(fw[0], fw[1]);
+  return { world: fw, bary: fb };
+}
+
+// Induced Sperner 3-coloring from continuous self-map f: Delta -> Delta
+function coloringFromBrouwerMap(tri, pStarBary, theta = 0.42, shrink = 0.56) {
+  const colors = new Int32Array(tri.verts.length);
+  const images = new Array(tri.verts.length);
+
+  for (const v of tri.verts) {
+    const img = evalBrouwerMap(v.w, pStarBary, theta, shrink);
+    images[v.id] = img.world;
+    // Choose coordinate i with v.b[i] > 0 minimizing f_i(v) - v_i
+    let bestC = v.allowed[0];
+    let bestDiff = Infinity;
+    for (let m = 0; m < 3; m++) {
+      if (v.b[m] <= 1e-12) continue;
+      const diff = img.bary[m] - v.b[m];
+      if (diff < bestDiff - 1e-13) {
+        bestDiff = diff;
+        bestC = m + 1;
+      }
+    }
+    colors[v.id] = bestC;
+  }
+  return { colors, images };
+}
+
+// Analyze 1-2 doors, rainbow triangles, and decompose all door-walk paths & cycles
+function analyzeSperner(tri, colors) {
+  const isDoor12 = e => {
+    const c1 = colors[e.u], c2 = colors[e.v];
+    return (c1 === 1 && c2 === 2) || (c1 === 2 && c2 === 1);
+  };
+
+  const door12Edges = [];
+  const boundaryDoors = [];
+  const triDoorEdges = tri.tris.map(() => []);
+  const rainbows = [];
+  const rainbowSet = new Set();
+
+  for (const e of tri.edges) {
+    if (!isDoor12(e)) continue;
+    door12Edges.push(e.id);
+    if (e.boundary) boundaryDoors.push(e.id);
+    for (const tIdx of e.tris) triDoorEdges[tIdx].push(e.id);
+  }
+
+  // Sort boundary doors left-to-right along bottom edge V1 -> V2
+  boundaryDoors.sort((a, b) => tri.edges[a].mid[0] - tri.edges[b].mid[0]);
+
+  tri.tris.forEach(([a, b, c], tIdx) => {
+    const s = new Set([colors[a], colors[b], colors[c]]);
+    if (s.size === 3) {
+      rainbows.push(tIdx);
+      rainbowSet.add(tIdx);
+    }
+  });
+
+  // Trace dual walks starting from boundary doors, then remaining rainbow-rainbow paths, then cycles
+  const usedEdges = new Set();
+  const boundaryPaths = [];
+  const interiorPaths = [];
+  const cycles = [];
+
+  function walkFrom(startTri, enterEdgeId, fromBoundary) {
+    const knots = [];
+    const e0 = tri.edges[enterEdgeId];
+    const entryAnchor = fromBoundary ? [e0.mid[0], e0.mid[1] - 0.09] : null;
+    knots.push({ type: 'door', pt: e0.mid });
+    usedEdges.add(enterEdgeId);
+
+    let curTri = startTri;
+    let curEdge = enterEdgeId;
+    let endedAtRainbow = false;
+    let exitedBoundary = false;
+    let guard = 0;
+
+    while (guard++ <= tri.tris.length + 2) {
+      if (rainbowSet.has(curTri)) {
+        knots.push({ type: 'end', pt: tri.triCenters[curTri] });
+        endedAtRainbow = true;
+        break;
+      }
+      const doors = triDoorEdges[curTri];
+      const nextEdge = doors[0] === curEdge ? doors[1] : doors[0];
+      if (nextEdge === undefined) {
+        knots.push({ type: 'end', pt: tri.triCenters[curTri] });
+        break;
+      }
+      usedEdges.add(nextEdge);
+      const ne = tri.edges[nextEdge];
+      knots.push({ type: 'ctrl', pt: tri.triCenters[curTri] });
+      knots.push({ type: 'door', pt: ne.mid });
+      if (ne.boundary) {
+        exitedBoundary = true;
+        knots.push({ type: 'exit', pt: [ne.mid[0], ne.mid[1] - 0.09] });
+        break;
+      }
+      curTri = ne.tris[0] === curTri ? ne.tris[1] : ne.tris[0];
+      curEdge = nextEdge;
+    }
+
+    // Build smoothly sampled polyline for animated traveler
+    const pts = [];
+    if (entryAnchor) pts.push(entryAnchor);
+    pts.push(knots[0].pt);
+    for (let i = 1; i < knots.length; i++) {
+      const k = knots[i];
+      if (k.type === 'ctrl' && i + 1 < knots.length && knots[i + 1].type === 'door') {
+        const p0 = knots[i - 1].pt;
+        const pc = k.pt;
+        const p1 = knots[i + 1].pt;
+        for (let s = 1; s <= 10; s++) {
+          const t = s / 10;
+          const u = 1 - t;
+          pts.push([
+            u * u * p0[0] + 2 * u * t * pc[0] + t * t * p1[0],
+            u * u * p0[1] + 2 * u * t * pc[1] + t * t * p1[1],
+          ]);
+        }
+        i++;
+      } else {
+        pts.push(k.pt);
+      }
+    }
+    return { knots, pts, entryAnchor, endedAtRainbow, exitedBoundary, endTri: curTri };
+  }
+
+  // 1. Walks entering from boundary 1-2 doors
+  for (const bEdgeId of boundaryDoors) {
+    if (usedEdges.has(bEdgeId)) continue;
+    const e = tri.edges[bEdgeId];
+    const startTri = e.tris[0];
+    if (startTri !== undefined) {
+      boundaryPaths.push(walkFrom(startTri, bEdgeId, true));
+    }
+  }
+
+  // 2. Interior rainbow-to-rainbow walks (for rainbows not hit from boundary)
+  for (const rTri of rainbows) {
+    const rDoors = triDoorEdges[rTri];
+    if (rDoors.length !== 1 || usedEdges.has(rDoors[0])) continue;
+    const eId = rDoors[0];
+    usedEdges.add(eId);
+    const e = tri.edges[eId];
+    const pts = [tri.triCenters[rTri], e.mid];
+    let curTri = e.tris[0] === rTri ? e.tris[1] : e.tris[0];
+    let curEdge = eId;
+    let guard = 0;
+    while (curTri !== undefined && guard++ <= tri.tris.length + 2) {
+      pts.push(tri.triCenters[curTri]);
+      if (rainbowSet.has(curTri)) break;
+      const doors = triDoorEdges[curTri];
+      const nextEdge = doors[0] === curEdge ? doors[1] : doors[0];
+      if (nextEdge === undefined) break;
+      usedEdges.add(nextEdge);
+      const ne = tri.edges[nextEdge];
+      pts.push(ne.mid);
+      curTri = ne.tris[0] === curTri ? ne.tris[1] : ne.tris[0];
+      curEdge = nextEdge;
+    }
+    interiorPaths.push({ pts });
+  }
+
+  // 3. Closed interior cycles
+  for (const eId of door12Edges) {
+    if (usedEdges.has(eId)) continue;
+    const e0 = tri.edges[eId];
+    if (e0.tris.length < 2) continue;
+    const pts = [];
+    let curTri = e0.tris[0];
+    let curEdge = eId;
+    let guard = 0;
+    while (guard++ <= tri.tris.length + 2) {
+      if (usedEdges.has(curEdge)) break;
+      usedEdges.add(curEdge);
+      pts.push(tri.edges[curEdge].mid);
+      pts.push(tri.triCenters[curTri]);
+      const doors = triDoorEdges[curTri];
+      const nextEdge = doors[0] === curEdge ? doors[1] : doors[0];
+      if (nextEdge === undefined) break;
+      const ne = tri.edges[nextEdge];
+      curTri = ne.tris[0] === curTri ? ne.tris[1] : ne.tris[0];
+      curEdge = nextEdge;
+      if (curEdge === eId) {
+        pts.push(tri.edges[curEdge].mid);
+        break;
+      }
+    }
+    if (pts.length >= 4) cycles.push({ pts });
+  }
+
+  return {
+    door12Edges,
+    boundaryDoors,
+    triDoorEdges,
+    rainbows,
+    rainbowSet,
+    boundaryPaths,
+    interiorPaths,
+    cycles,
+  };
+}
+
+// Evaluate polyline arc-length and sample point at normalized u in [0, 1]
+function samplePolylineAt(pts, u) {
+  if (!pts || pts.length === 0) return [0, 0];
+  if (pts.length === 1) return pts[0];
+  const lens = [0];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    lens.push(total);
+  }
+  if (total < 1e-12) return pts[0];
+  const target = DM.clamp(u, 0, 1) * total;
+  for (let i = 1; i < lens.length; i++) {
+    if (target <= lens[i] || i === lens.length - 1) {
+      const seg = lens[i] - lens[i - 1];
+      const t = seg > 1e-12 ? (target - lens[i - 1]) / seg : 0;
+      return [
+        pts[i - 1][0] + t * (pts[i][0] - pts[i - 1][0]),
+        pts[i - 1][1] + t * (pts[i][1] - pts[i - 1][1]),
+      ];
+    }
+  }
+  return pts[pts.length - 1];
+}
+
+/* ---------- state ---------- */
+
+let rect = { x: 0, y: 0, w: 600, h: 600 };
+let cam = null;
+let curN = 4;
+let tri = buildTriangulation(curN);
+let manualColors = generateSpernerColoring(tri, 17, 'single');
+let pStarBary = [0.34, 0.30, 0.36];
+let hoveredVert = -1;
+let draggingPStar = false;
+let randSeed = 101;
+let animClock = 0;
+let texLabels = null;
+
+function ensureTriangulation(n) {
+  if (n !== curN) {
+    curN = n;
+    tri = buildTriangulation(n);
+    manualColors = generateSpernerColoring(tri, randSeed, 'single');
+    hoveredVert = -1;
+  }
+}
+
+function getColorMap(P) {
+  return [null, P.cobalt, P.vermilion, P.verdigris];
+}
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const mode = app.get('mode');
+  const n = Math.round(app.get('n'));
+  const showWalk = app.get('walk');
+
+  ensureTriangulation(n);
+  DM.clear(app);
+
+  cam = DM.camera(rect, WORLD_BOUNDS);
+  const cmap = getColorMap(P);
+
+  let colors, brouwerImages = null;
+  if (mode === 'brouwer') {
+    const res = coloringFromBrouwerMap(tri, pStarBary, 0.42, 0.56);
+    colors = res.colors;
+    brouwerImages = res.images;
+  } else {
+    colors = manualColors;
+  }
+
+  const analysis = analyzeSperner(tri, colors);
+  const doorSet = new Set(analysis.door12Edges);
+  const cornerScreen = V_CORNERS.map(w => cam.toScreen(w[0], w[1]));
+
+  // Subtle background triangle plate tint
+  DM.polygon(ctx, cornerScreen, DM.rgba(P.surface, app.theme === 'dark' ? 0.58 : 0.72), null, 0);
+
+  // Fill subtriangles (rainbow triangles get warm ochre wash + glow; 1-2 corridor triangles get subtle tint)
+  tri.tris.forEach(([a, b, c], tIdx) => {
+    const pts = [
+      cam.toScreen(tri.verts[a].w[0], tri.verts[a].w[1]),
+      cam.toScreen(tri.verts[b].w[0], tri.verts[b].w[1]),
+      cam.toScreen(tri.verts[c].w[0], tri.verts[c].w[1]),
+    ];
+    if (analysis.rainbowSet.has(tIdx)) {
+      DM.polygon(
+        ctx,
+        pts,
+        DM.rgba(P.ochre, app.theme === 'dark' ? 0.28 : 0.22),
+        P.ochre,
+        2.1,
+        { glow: app.theme === 'dark' ? 12 : 0 }
+      );
+    } else if (showWalk && analysis.triDoorEdges[tIdx].length === 2) {
+      DM.polygon(
+        ctx,
+        pts,
+        DM.rgba(P.ochre, app.theme === 'dark' ? 0.055 : 0.045),
+        null,
+        0
+      );
+    }
+  });
+
+  // Draw triangulation edges (non-doors first, then 1-2 doors highlighted)
+  for (const e of tri.edges) {
+    if (doorSet.has(e.id)) continue;
+    const p1 = cam.toScreen(tri.verts[e.u].w[0], tri.verts[e.u].w[1]);
+    const p2 = cam.toScreen(tri.verts[e.v].w[0], tri.verts[e.v].w[1]);
+    DM.line(
+      ctx,
+      p1[0], p1[1], p2[0], p2[1],
+      e.boundary ? P.hairlineStrong : P.hairline,
+      e.boundary ? 1.5 : 0.9
+    );
+  }
+
+  // Highlight 1-2 doors with crisp ticks & warm dual-threshold tone
+  for (const eId of analysis.door12Edges) {
+    const e = tri.edges[eId];
+    const p1 = cam.toScreen(tri.verts[e.u].w[0], tri.verts[e.u].w[1]);
+    const p2 = cam.toScreen(tri.verts[e.v].w[0], tri.verts[e.v].w[1]);
+    DM.line(
+      ctx,
+      p1[0], p1[1], p2[0], p2[1],
+      showWalk ? DM.rgba(P.ochre, app.theme === 'dark' ? 0.85 : 0.80) : P.hairlineStrong,
+      showWalk ? (e.boundary ? 2.6 : 1.9) : 1.35
+    );
+    if (showWalk) {
+      const mx = (p1[0] + p2[0]) * 0.5;
+      const my = (p1[1] + p2[1]) * 0.5;
+      const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) || 1;
+      const nx = -(p2[1] - p1[1]) / len;
+      const ny = (p2[0] - p1[0]) / len;
+      const tick = e.boundary ? 7.5 : 4.5;
+      DM.line(
+        ctx,
+        mx - nx * tick, my - ny * tick,
+        mx + nx * tick, my + ny * tick,
+        P.ochre,
+        e.boundary ? 1.8 : 1.25
+      );
+    }
+  }
+
+  // Draw outer boundary crisp border
+  DM.polygon(ctx, cornerScreen, null, P.ink2, 1.5);
+
+  // Draw Sperner dual door-walk paths when enabled
+  function strokeWalkSpline(knots, entryAnchor, color, width, opts = {}) {
+    if (!knots || knots.length < 2) return;
+    ctx.save();
+    ctx.beginPath();
+    const pStart = cam.toScreen(knots[0].pt[0], knots[0].pt[1]);
+    if (entryAnchor) {
+      const pa = cam.toScreen(entryAnchor[0], entryAnchor[1]);
+      ctx.moveTo(pa[0], pa[1]);
+      ctx.lineTo(pStart[0], pStart[1]);
+    } else {
+      ctx.moveTo(pStart[0], pStart[1]);
+    }
+    for (let i = 1; i < knots.length; i++) {
+      const k = knots[i];
+      if (k.type === 'ctrl' && i + 1 < knots.length && knots[i + 1].type === 'door') {
+        const pc = cam.toScreen(k.pt[0], k.pt[1]);
+        const p1 = cam.toScreen(knots[i + 1].pt[0], knots[i + 1].pt[1]);
+        ctx.quadraticCurveTo(pc[0], pc[1], p1[0], p1[1]);
+        i++;
+      } else {
+        const p1 = cam.toScreen(k.pt[0], k.pt[1]);
+        ctx.lineTo(p1[0], p1[1]);
+      }
+    }
+    if (opts.dash) ctx.setLineDash(opts.dash);
+    if (opts.glow) { ctx.shadowColor = color; ctx.shadowBlur = opts.glow; }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (showWalk) {
+    // Closed cycles (faint dashed)
+    for (const cyc of analysis.cycles) {
+      const spts = cyc.pts.map(w => cam.toScreen(w[0], w[1]));
+      DM.polyline(ctx, spts, DM.rgba(P.muted, 0.55), 1.3, { close: true, dash: [4, 4] });
+    }
+    // Interior rainbow-to-rainbow arcs (dashed plum)
+    for (const ip of analysis.interiorPaths) {
+      const spts = ip.pts.map(w => cam.toScreen(w[0], w[1]));
+      DM.polyline(ctx, spts, DM.rgba(P.plum, 0.85), 1.9, { dash: [5, 4] });
+    }
+    // Boundary-originating walks: U-turns dashed, rainbow-ending walks solid & glowing
+    const winWalks = [];
+    for (const bp of analysis.boundaryPaths) {
+      if (bp.endedAtRainbow) {
+        winWalks.push(bp);
+        strokeWalkSpline(bp.knots, bp.entryAnchor, P.ochre, 2.7, { glow: app.theme === 'dark' ? 8 : 0 });
+        if (bp.entryAnchor) {
+          const pa = cam.toScreen(bp.entryAnchor[0], bp.entryAnchor[1]);
+          const pd = cam.toScreen(bp.knots[0].pt[0], bp.knots[0].pt[1]);
+          const mx = (pa[0] + pd[0]) * 0.5;
+          const my = (pa[1] + pd[1]) * 0.5 - 2;
+          DM.arrow(ctx, pa[0], pa[1] + 2, mx, my, P.ochre, 2.2, 6.8);
+        }
+      } else {
+        strokeWalkSpline(bp.knots, bp.entryAnchor, DM.rgba(P.slate, 0.72), 1.7, { dash: [4, 4] });
+      }
+    }
+
+    // Animated traveler along primary rainbow walk when playing in manual mode
+    if (mode === 'manual' && winWalks.length > 0 && app.playing) {
+      const u = (animClock * 0.42) % 1;
+      const wp = samplePolylineAt(winWalks[0].pts, u);
+      const sp = cam.toScreen(wp[0], wp[1]);
+      DM.dot(ctx, sp[0], sp[1], 4.8, P.ink, { stroke: P.ochre, strokeWidth: 2, glow: app.theme === 'dark' ? 10 : 0 });
+    }
+  }
+
+  // In Brouwer mode, draw displacement arrows v -> f(v) and draggable fixed point p*
+  if (mode === 'brouwer' && brouwerImages) {
+    for (const v of tri.verts) {
+      const im = brouwerImages[v.id];
+      const p0 = cam.toScreen(v.w[0], v.w[1]);
+      const p1w = [
+        v.w[0] + 0.52 * (im[0] - v.w[0]),
+        v.w[1] + 0.52 * (im[1] - v.w[1]),
+      ];
+      const p1 = cam.toScreen(p1w[0], p1w[1]);
+      const distPx = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      if (distPx > 3.5) {
+        DM.arrow(ctx, p0[0], p0[1], p1[0], p1[1], DM.rgba(cmap[colors[v.id]], 0.78), 1.5, 5.5);
+      }
+    }
+  }
+
+  // Rainbow triangle center markers (skip if Brouwer p* reticle sits directly over it)
+  const pWorld = mode === 'brouwer' ? baryToWorld(pStarBary) : null;
+  for (const rIdx of analysis.rainbows) {
+    const rw = tri.triCenters[rIdx];
+    if (pWorld && Math.hypot(rw[0] - pWorld[0], rw[1] - pWorld[1]) < 0.09) continue;
+    const c = cam.toScreen(rw[0], rw[1]);
+    DM.dot(ctx, c[0], c[1], 3.8, P.ochre, { stroke: P.surface, strokeWidth: 1.4 });
+  }
+
+  // Draw vertices colored by {1, 2, 3}
+  const vertR = DM.clamp(7.8 - n * 0.38, 4.6, 7.2);
+  for (const v of tri.verts) {
+    const sp = cam.toScreen(v.w[0], v.w[1]);
+    const col = cmap[colors[v.id]];
+    const isCorner = v.role === 'corner';
+    const isInteractive = mode === 'manual' && v.allowed.length > 1;
+    const isHover = isInteractive && v.id === hoveredVert;
+
+    if (isHover) {
+      DM.ring(ctx, sp[0], sp[1], vertR + 4.5, col, 1.5);
+    }
+    DM.dot(
+      ctx,
+      sp[0],
+      sp[1],
+      isCorner ? vertR + 1.4 : (isHover ? vertR + 1.2 : vertR),
+      col,
+      { stroke: isCorner ? P.ink : P.surface, strokeWidth: isCorner ? 1.8 : 1.5 }
+    );
+  }
+
+  // Draw draggable Brouwer fixed point p*
+  let pScreen = null;
+  if (mode === 'brouwer') {
+    const pw = baryToWorld(pStarBary);
+    pScreen = cam.toScreen(pw[0], pw[1]);
+    DM.ring(ctx, pScreen[0], pScreen[1], 11, P.plum, 1.6, { glow: app.theme === 'dark' ? 8 : 0 });
+    DM.line(ctx, pScreen[0] - 15, pScreen[1], pScreen[0] + 15, pScreen[1], DM.rgba(P.plum, 0.6), 1.1);
+    DM.line(ctx, pScreen[0], pScreen[1] - 15, pScreen[0], pScreen[1] + 15, DM.rgba(P.plum, 0.6), 1.1);
+    DM.dot(ctx, pScreen[0], pScreen[1], 4.5, P.plum, { stroke: P.surface, strokeWidth: 1.5 });
+  }
+
+  // KaTeX corner & Brouwer labels
+  if (texLabels) {
+    const items = [
+      { key: 'c1', tex: '1', x: cornerScreen[0][0] - 18, y: cornerScreen[0][1] + 14, color: P.cobalt, size: 15 },
+      { key: 'c2', tex: '2', x: cornerScreen[1][0] + 18, y: cornerScreen[1][1] + 14, color: P.vermilion, size: 15 },
+      { key: 'c3', tex: '3', x: cornerScreen[2][0], y: cornerScreen[2][1] - 20, color: P.verdigris, size: 15 },
+    ];
+    if (mode === 'brouwer' && pScreen) {
+      items.push({
+        key: 'pstar',
+        tex: 'p^*',
+        x: pScreen[0] - 18,
+        y: pScreen[1] - 16,
+        color: P.plum,
+        size: 14.5,
+        align: 'right',
+        valign: 'bottom',
+      });
+    }
+    texLabels.set(items);
+  }
+
+  // Legend
+  app.legend([
+    { color: P.cobalt, label: DM.tex('1') },
+    { color: P.vermilion, label: DM.tex('2') },
+    { color: P.verdigris, label: DM.tex('3') },
+    { color: P.ochre, label: DM.tex('\\text{rainbow}'), line: false },
+  ]);
+
+  // Live mathematical invariant check
+  const nu = analysis.rainbows.length;
+  const doors12 = analysis.boundaryDoors.length;
+  const oddParity = nu % 2 === 1 && (nu - doors12) % 2 === 0;
+
+  if (mode === 'brouwer') {
+    const pW = baryToWorld(pStarBary);
+    let minDist = Infinity;
+    for (const rIdx of analysis.rainbows) {
+      const c = tri.triCenters[rIdx];
+      const d = Math.hypot(c[0] - pW[0], c[1] - pW[1]);
+      if (d < minDist) minDist = d;
+    }
+    const meshStep = SQRT3 / n;
+    app.readout(
+      `<span class="big">${DM.tex(`\\nu_{\\text{rainbow}} = ${nu}`)}</span><br>` +
+      `${DM.tex(`d(T_{\\Delta}, p^*) = ${DM.fmt(minDist, 3)}`)} ${DM.check(oddParity && minDist <= meshStep * 1.15, 'Brouwer witness')}`
+    );
+  } else {
+    app.readout(
+      `<span class="big">${DM.tex(`\\nu_{\\text{rainbow}} = ${nu}`)}</span><br>` +
+      `${DM.tex(`\\nu_{12} = ${doors12}`)} ${DM.check(oddParity, 'odd parity')}`
+    );
+  }
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '034',
+  title: 'Sperner’s Lemma & Brouwer Fixed Points',
+  hook: 'Every proper three-coloring of a subdivided triangle hides an odd number of rainbow simplices.',
+  date: '2026-12-22',
+  defaultTheme: 'dark',
+  hint: 'tap non-corner vertices to flip colors · drag target in Brouwer mode',
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'mode',
+      label: 'Mode',
+      value: 'manual',
+      options: [
+        { value: 'manual', label: 'Coloring' },
+        { value: 'brouwer', label: 'Brouwer Map' },
+      ],
+      onChange: v => {
+        app.cursor('');
+        hoveredVert = -1;
+        if (v === 'brouwer') pStarBary = clampBaryInterior(pStarBary, 0.05);
+      },
+    },
+    {
+      type: 'slider',
+      id: 'n',
+      label: 'n',
+      min: 2,
+      max: 8,
+      step: 1,
+      value: 4,
+      format: v => String(Math.round(v)),
+    },
+    {
+      type: 'toggle',
+      id: 'walk',
+      label: 'Door Walk',
+      value: true,
+    },
+    {
+      type: 'button',
+      id: 'shuffle',
+      icon: 'shuffle',
+      title: 'Scramble coloring or shift p*',
+      onClick: a => {
+        randSeed = (randSeed * 1664525 + 1013904223) >>> 0;
+        if (a.get('mode') === 'brouwer') {
+          const r = makeRng(randSeed);
+          const u = r(), v = r();
+          const a1 = 0.14 + 0.56 * u;
+          const a2 = 0.14 + 0.56 * (1 - u) * v;
+          pStarBary = clampBaryInterior([a1, a2, Math.max(0.12, 1 - a1 - a2)], 0.06);
+        } else {
+          manualColors = generateSpernerColoring(tri, randSeed, 'random');
+        }
+      },
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Corners carry colors $1,2,3$ and edges omit the opposite color. Every $1\\text{–}2$ door along the bottom opens an odd count.'),
+      enter: a => {
+        a.pause();
+        a.set('mode', 'manual');
+        a.set('n', 4);
+        a.set('walk', true);
+        ensureTriangulation(4);
+        manualColors = generateSpernerColoring(tri, 17, 'single');
+      },
+    },
+    {
+      text: DM.texify('Tap vertices to flip colors. Rainbow triangles appear or vanish in pairs, keeping $\\nu_{\\text{rainbow}}$ odd.'),
+      enter: a => {
+        a.pause();
+        a.set('mode', 'manual');
+        a.set('n', 4);
+        a.set('walk', true);
+        ensureTriangulation(4);
+        manualColors = generateSpernerColoring(tri, 43, 'random');
+      },
+    },
+    {
+      text: DM.texify('Tracing $1\\text{–}2$ doors from the boundary cannot trap itself forever and must terminate at a rainbow simplex.'),
+      enter: a => {
+        a.set('mode', 'manual');
+        a.set('n', 5);
+        a.set('walk', true);
+        ensureTriangulation(5);
+        manualColors = generateSpernerColoring(tri, 17, 'winding');
+        a.pulse('walk');
+        a.play();
+      },
+    },
+    {
+      text: DM.texify('In Brouwer mode, $f(x)$ colors each vertex by shrinking barycentric coordinate, trapping $f(p^*) = p^*$ inside a rainbow triangle.'),
+      enter: a => {
+        a.pause();
+        a.set('mode', 'brouwer');
+        a.set('n', 6);
+        a.set('walk', true);
+        a.pulse('mode');
+        const start = [0.22, 0.50, 0.28];
+        const end = [0.46, 0.25, 0.29];
+        a.tween(1100, u => {
+          pStarBary = [
+            DM.lerp(start[0], end[0], u),
+            DM.lerp(start[1], end[1], u),
+            DM.lerp(start[2], end[2], u),
+          ];
+        }, { key: 'pstar' });
+      },
+    },
+  ],
+  math: DM.texify(
+    `<p><b>Sperner’s lemma</b> (Emanuel Sperner, 1928) states that if a triangulated triangle has corners colored $1, 2, 3$ and every boundary edge omits the opposite corner’s color, then an odd number of subtriangles carry all three colors.</p>` +
+    `<p>Walking through $1\\text{–}2$ doors pairs every boundary entry with another boundary exit or a rainbow triangle, forcing $\\nu_{\\text{rainbow}} \\equiv \\nu_{12} \\equiv 1 \\pmod 2$.</p>` +
+    `<p>For any continuous map $f : \\Delta \\to \\Delta$, coloring each vertex $v$ by a coordinate with $f_i(v) \\le v_i$ yields a valid Sperner coloring whose shrinking rainbow simplices converge to a <b>Brouwer fixed point</b> $f(p^*) = p^*$ (L. E. J. Brouwer, 1911).</p>`
+  ),
+  setup: a => {
+    texLabels = DM.texLabels(a);
+  },
+  step: (dt, a) => {
+    animClock += dt;
+    if (a.get('mode') === 'brouwer' && !draggingPStar) {
+      const ang = animClock * 0.7;
+      pStarBary = clampBaryInterior([
+        0.34 + 0.19 * Math.cos(ang),
+        0.33 + 0.19 * Math.sin(ang + 0.6),
+        0.33 - 0.19 * (Math.cos(ang) + Math.sin(ang + 0.6)),
+      ], 0.06);
+    }
+  },
+  draw,
+});
+
+app.onResize(a => {
+  rect = a.fitRect(1.14, 14);
+});
+
+function hitVertex(p) {
+  if (!cam) return -1;
+  let best = -1, bd = 22;
+  for (const v of tri.verts) {
+    if (v.allowed.length <= 1) continue;
+    const sp = cam.toScreen(v.w[0], v.w[1]);
+    const d = Math.hypot(sp[0] - p.x, sp[1] - p.y);
+    if (d < bd) { bd = d; best = v.id; }
+  }
+  return best;
+}
+
+app.pointer({
+  down: p => {
+    if (app.get('mode') === 'brouwer' && cam) {
+      const pw = baryToWorld(pStarBary);
+      const ps = cam.toScreen(pw[0], pw[1]);
+      if (Math.hypot(ps[0] - p.x, ps[1] - p.y) < 34 || rect.contains(p)) {
+        draggingPStar = true;
+        const w = cam.toWorld(p.x, p.y);
+        pStarBary = clampBaryInterior(worldToBary(w[0], w[1]), 0.04);
+        app.cursor('grabbing');
+      }
+    }
+  },
+  drag: p => {
+    if (draggingPStar && cam) {
+      const w = cam.toWorld(p.x, p.y);
+      pStarBary = clampBaryInterior(worldToBary(w[0], w[1]), 0.04);
+    }
+  },
+  up: () => {
+    if (draggingPStar) {
+      draggingPStar = false;
+      app.cursor(app.get('mode') === 'brouwer' ? 'grab' : '');
+    }
+  },
+  hover: p => {
+    if (app.get('mode') === 'manual') {
+      const hv = hitVertex(p);
+      if (hv !== hoveredVert) {
+        hoveredVert = hv;
+        app.cursor(hv >= 0 ? 'pointer' : '');
+        app.redraw();
+      }
+    } else if (cam) {
+      const pw = baryToWorld(pStarBary);
+      const ps = cam.toScreen(pw[0], pw[1]);
+      app.cursor(Math.hypot(ps[0] - p.x, ps[1] - p.y) < 30 ? 'grab' : '');
+    }
+  },
+  tap: p => {
+    if (app.get('mode') !== 'manual') return;
+    const hit = hitVertex(p);
+    if (hit >= 0) {
+      const v = tri.verts[hit];
+      const curIdx = v.allowed.indexOf(manualColors[hit]);
+      manualColors[hit] = v.allowed[(curIdx + 1) % v.allowed.length];
+    }
+  },
+});
+
+/* ---------- self-tests ---------- */
+
+DM.test('triangulation counts satisfy Euler characteristic V - E + F = 1', () => {
+  for (let n = 2; n <= 10; n++) {
+    const t = buildTriangulation(n);
+    const V = ((n + 1) * (n + 2)) / 2;
+    const E = (3 * n * (n + 1)) / 2;
+    const F = n * n;
+    if (t.verts.length !== V) return `vertex count mismatch at n=${n}`;
+    if (t.edges.length !== E) return `edge count mismatch at n=${n}`;
+    if (t.tris.length !== F) return `face count mismatch at n=${n}`;
+    if (V - E + F !== 1) return `Euler characteristic != 1 at n=${n}`;
+  }
+  return true;
+});
+
+DM.test('Sperner parity invariant holds across 40 random colorings', () => {
+  for (let n = 2; n <= 8; n++) {
+    const t = buildTriangulation(n);
+    for (let k = 0; k < 6; k++) {
+      const cols = generateSpernerColoring(t, n * 97 + k * 31, k === 0 ? 'single' : 'random');
+      if (!isValidSpernerColoring(t, cols)) return `invalid Sperner coloring at n=${n}, k=${k}`;
+      const res = analyzeSperner(t, cols);
+      if (res.rainbows.length % 2 !== 1) return `even rainbow count at n=${n}, k=${k}`;
+      if (res.boundaryDoors.length % 2 !== 1) return `even boundary 1-2 doors at n=${n}, k=${k}`;
+      if ((res.rainbows.length - res.boundaryDoors.length) % 2 !== 0) return `parity mismatch at n=${n}`;
+    }
+  }
+  return true;
+});
+
+DM.test('Brouwer self-map fixes p* and induces valid odd-parity Sperner coloring', () => {
+  const targets = [
+    [0.34, 0.33, 0.33],
+    [0.62, 0.18, 0.20],
+    [0.14, 0.70, 0.16],
+    [0.21, 0.24, 0.55],
+  ];
+  for (const pStar of targets) {
+    const pw = baryToWorld(pStar);
+    const selfImg = evalBrouwerMap(pw, pStar, 0.42, 0.56);
+    if (Math.hypot(selfImg.world[0] - pw[0], selfImg.world[1] - pw[1]) > 1e-12) {
+      return 'p* is not a fixed point';
+    }
+    const t = buildTriangulation(6);
+    const { colors, images } = coloringFromBrouwerMap(t, pStar, 0.42, 0.56);
+    if (!isValidSpernerColoring(t, colors)) return 'Brouwer coloring violated Sperner boundary';
+    for (const im of images) {
+      const b = worldToBary(im[0], im[1]);
+      if (b[0] < -1e-10 || b[1] < -1e-10 || b[2] < -1e-10) return 'f(v) escaped simplex';
+    }
+    const res = analyzeSperner(t, colors);
+    if (res.rainbows.length % 2 !== 1) return 'Brouwer coloring did not produce odd rainbows';
+  }
+  return true;
+});
+
+DM.test('rainbow simplices converge onto Brouwer fixed point as n refines', () => {
+  const pStar = [0.29, 0.47, 0.24];
+  const pW = baryToWorld(pStar);
+  for (const n of [4, 8, 16]) {
+    const t = buildTriangulation(n);
+    const { colors } = coloringFromBrouwerMap(t, pStar, 0.42, 0.56);
+    const res = analyzeSperner(t, colors);
+    let minD = Infinity;
+    for (const rIdx of res.rainbows) {
+      const c = t.triCenters[rIdx];
+      minD = Math.min(minD, Math.hypot(c[0] - pW[0], c[1] - pW[1]));
+    }
+    if (minD > (SQRT3 / n) * 1.15) return `rainbow too far from p* at n=${n}: ${minD}`;
+  }
+  return true;
+});
+</script>
+</body>
+</html>
