@@ -1064,7 +1064,7 @@ export class Atlas {
         Object.assign(card.style, {position:'absolute', left:'max(24px, env(safe-area-inset-left))', bottom:'max(28px, env(safe-area-inset-bottom))',
             background:'rgba(12,28,27,.92)', border:'1px solid rgba(230,220,175,.25)', borderRadius:'10px', padding:'16px 20px',
             boxShadow:'0 12px 35px rgba(0,0,0,.2)', pointerEvents:'auto', minWidth:'230px'});
-        const label = document.createElement('div'); label.textContent = 'TRAVELLING TO';
+        const label = document.createElement('div'); label.textContent = 'TRAVELING TO';
         Object.assign(label.style, {fontSize:'.65rem', letterSpacing:'.16em', color:'#d7c28d', fontWeight:'700'});
         const title = document.createElement('div'); title.textContent = name;
         Object.assign(title.style, {fontSize:'1.05rem', fontWeight:'600', marginTop:'5px'});
@@ -1178,6 +1178,7 @@ export class Atlas {
         const panel = this.overlay?.querySelector('.atlas-panel-rt');
         if (panel) { panel.style.opacity = '0'; panel.style.pointerEvents = 'none'; }
         const status = this.showTravelStatus(locData.name);
+        this.mathWorld._travelingTo = targetId; // reopened if the graphics crash on the way
         let committed = false, failure = null;
         try {
             const target = this.gpsToGlobePosition(locData.lat, locData.lon, 80000);
@@ -1186,7 +1187,8 @@ export class Atlas {
             // Momentarily obscure the discontinuity between geographic Earth
             // coordinates and the destination's local scene coordinates.
             status.detail.textContent = 'Preparing the destination…';
-            status.button.disabled = true;
+            status.button.disabled = true; status.button.hidden = true;
+            this.mathWorld.onTravelProgress = message => { status.detail.textContent = `${message}…`; };
             status.layer.style.background = 'rgba(6,15,17,1)';
             await new Promise(resolve => setTimeout(resolve, 280));
             if (this.travelCancelled) return;
@@ -1198,7 +1200,7 @@ export class Atlas {
             this.mathWorld.player.disable(); this.mathWorld.isRunning = false;
             if (this.mathWorld.mobileControls) this.mathWorld.mobileControls.disable();
             status.detail.textContent = 'Descending into the world…';
-            status.button.textContent = 'Skip descent'; status.button.disabled = false;
+            status.button.textContent = 'Skip descent'; status.button.disabled = false; status.button.hidden = false;
             this.cancelTravel = () => { this.skipLanding = true; };
             const descent = this.descendToPlayer();
             // Let the first aerial scene frame render under the opaque mask.
@@ -1215,6 +1217,7 @@ export class Atlas {
             if (!this.isActive) this.open();
         } finally {
             if (panel) { panel.style.opacity = ''; panel.style.pointerEvents = ''; }
+            this.mathWorld.onTravelProgress = null; this.mathWorld._travelingTo = null;
             status.layer.remove(); this.traveling = false; this.cancelTravel = null;
             // A cancelled flight returns to the map at its previous level.
             if (!committed && this.isActive) {

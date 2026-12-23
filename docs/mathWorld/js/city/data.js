@@ -6,7 +6,7 @@ export async function gunzip(buffer) {
 }
 
 async function fetchBuffer(url) {
-    const r = await fetch(url);
+    let r; for (let i = 1; !r; i++) try { r = await fetch(url); } catch (error) { if (i > 2) throw error; await new Promise(f => setTimeout(f, 600 * i)); } // retry dropped connections
     if (!r.ok) throw new Error(`Could not load ${url} (${r.status})`);
     return r.arrayBuffer();
 }
