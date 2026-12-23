@@ -13,14 +13,18 @@
  *           santaBarbara
  *             islaVista, ucsb, downtownSB
  *           la
- *             venice, ucla, laguna
+ *             venice, santaMonica, malibu, ucla, laguna
  *         arizona
  *           sedona
- *       (other states – placeholders)
+ *       illinois → chicago, chillicothe
+ *       caribbean → barbuda
+ *       (other states and countries)
  *     (other continents – placeholders)
  *
  * `scaleLevel` is a loose label for the zoom stage at which the marker is shown.
  */
+import { cityLocations } from './cities/index.js';
+
 export const REGIONAL_LOCATIONS = {
     // === CONTINENTS ===
     northAmerica: {
@@ -102,6 +106,11 @@ export const REGIONAL_LOCATIONS = {
         scaleLevel: 'subregion'
     },
 
+    nevada: {
+        name: 'Nevada', description: 'Desert landscapes and Las Vegas',
+        lat: 38.8, lon: -116.4, type: 'state', hasContent: false, scaleLevel: 'subregion'
+    },
+
     // === CITY CLUSTERS (within NorCal / SoCal) ===
     bayArea: {
         name: 'Bay Area',
@@ -147,9 +156,14 @@ export const REGIONAL_LOCATIONS = {
         scaleLevel: 'city'
     },
     sanFrancisco: {
-        name: 'San Francisco', description: 'Coming soon',
-        lat: 37.7749, lon: -122.4194,
-        type: 'city', hasContent: false, scaleLevel: 'city'
+        name: 'San Francisco · Ferry Building', description: 'Explore the Embarcadero and San Francisco Bay',
+        lat: 37.7955487, lon: -122.3934746,
+        type: 'city', hasContent: true, scaleLevel: 'city'
+    },
+    monterey: {
+        name: 'Monterey · Cannery Row', description: 'Explore Cannery Row and the Monterey Bay waterfront',
+        lat: 36.618293, lon: -121.9013432,
+        type: 'city', hasContent: true, scaleLevel: 'city'
     },
     oakland: {
         name: 'Oakland', description: 'Coming soon',
@@ -163,24 +177,8 @@ export const REGIONAL_LOCATIONS = {
     },
 
     // Santa Barbara area
-    islaVista: {
-        name: 'Isla Vista', description: 'Coming soon',
-        lat: 34.4133, lon: -119.8610,
-        type: 'city', hasContent: false, scaleLevel: 'city'
-    },
-    ucsb: {
-        name: 'UC Santa Barbara', description: 'Storke Tower, the Lagoon & coastal bike paths',
-        lat: 34.4140, lon: -119.8489,
-        type: 'campus', hasContent: true, scaleLevel: 'city'
-    },
-    downtownSB: {
-        name: 'Downtown Santa Barbara',
-        description: 'Spanish Colonial heart of SB — State Street, the Courthouse, Granada & Arlington Theatres, Stearns Wharf',
-        lat: 34.4208, lon: -119.6982,
-        type: 'urban',
-        hasContent: true,
-        scaleLevel: 'city'
-    },
+    ...cityLocations('santaBarbara'),
+    ...cityLocations('islaVista'),
 
     // LA area
     topanga: {
@@ -205,9 +203,9 @@ export const REGIONAL_LOCATIONS = {
         type: 'campus', hasContent: false, scaleLevel: 'city'
     },
     laguna: {
-        name: 'Laguna Beach', description: 'Coming soon',
+        name: 'Laguna Beach · Main Beach', description: 'Walk the boardwalk, sand and historic lifeguard tower',
         lat: 33.5427, lon: -117.7854,
-        type: 'landmark', hasContent: false, scaleLevel: 'city'
+        type: 'landmark', hasContent: true, scaleLevel: 'city'
     },
 
     // Arizona
@@ -220,6 +218,13 @@ export const REGIONAL_LOCATIONS = {
         scaleLevel: 'city'
     },
 
+    // Las Vegas
+    vegas: {
+        name: 'The LINQ & Sphere',
+        description: 'Explore the LINQ promenade and the Sphere in Las Vegas',
+        lat: 36.1182, lon: -115.1714, type: 'landmark', hasContent: true, scaleLevel: 'city'
+    },
+
     // === COUNTRY / REGIONAL FOLDERS ===
     canada: {
         name: 'Canada', description: 'Rockies, great lakes, and wide wild north',
@@ -230,6 +235,11 @@ export const REGIONAL_LOCATIONS = {
         name: 'Mexico', description: 'Baja peninsula, Yucatán, and the capital',
         lat: 23.6345, lon: -102.5528,
         type: 'country', hasContent: false, scaleLevel: 'region'
+    },
+    caribbean: {
+        name: 'Caribbean', description: 'Islands and coastal landscapes',
+        lat: 18, lon: -64,
+        type: 'region', hasContent: false, scaleLevel: 'region'
     },
     europe: {
         name: 'Europe', description: 'Coming soon',
@@ -247,7 +257,7 @@ export const REGIONAL_LOCATIONS = {
         type: 'country', hasContent: false, scaleLevel: 'region'
     },
     illinois: {
-        name: 'Illinois', description: 'Coming soon',
+        name: 'Illinois', description: 'Chicago and the Illinois River valley',
         lat: 40.0, lon: -89.0,
         type: 'state', hasContent: false, scaleLevel: 'state'
     },
@@ -266,9 +276,9 @@ export const REGIONAL_LOCATIONS = {
 
     // Northern California
     stanford: {
-        name: 'Stanford', description: 'Coming soon — Hoover Tower, the Quad, and Palm Drive',
-        lat: 37.4275, lon: -122.1697,
-        type: 'campus', hasContent: false, scaleLevel: 'city'
+        name: 'Stanford · Main Quad', description: 'Memorial Church, the arcades and Hoover Tower',
+        lat: 37.42692, lon: -122.17052,
+        type: 'campus', hasContent: true, scaleLevel: 'city'
     },
     yosemite: {
         name: 'Yosemite', description: 'Coming soon — granite walls, waterfalls, and sequoias',
@@ -283,14 +293,39 @@ export const REGIONAL_LOCATIONS = {
         type: 'city', hasContent: false, scaleLevel: 'city'
     },
     chicago: {
-        name: 'Chicago', description: 'Coming soon — the Loop and Lake Michigan',
-        lat: 41.8781, lon: -87.6298,
-        type: 'city', hasContent: false, scaleLevel: 'city'
+        name: 'Chicago · Millennium Park', description: 'Cloud Gate, Crown Fountain and the Loop',
+        lat: 41.8826813, lon: -87.6233399,
+        type: 'city', hasContent: true, scaleLevel: 'city'
+    },
+    santaMonica: {
+        name: 'Santa Monica · The Pier', description: 'The beach, pier and Pacific Wheel',
+        lat: 34.009924, lon: -118.496405,
+        type: 'landmark', hasContent: true, scaleLevel: 'city'
+    },
+    malibu: {
+        name: 'Malibu · Point Dume', description: 'Coastal bluffs, beach and Pacific views',
+        lat: 34.0023179, lon: -118.8062573,
+        type: 'nature', hasContent: true, scaleLevel: 'city'
+    },
+    russianRiver: {
+        name: 'Russian River · Guerneville', description: 'Redwoods, riverbanks and a historic bridge',
+        lat: 38.50000, lon: -122.99417,
+        type: 'nature', hasContent: true, scaleLevel: 'city'
+    },
+    chillicothe: {
+        name: 'Chillicothe · Three Sisters Park', description: 'Festival meadows and the Illinois River valley',
+        lat: 40.893847, lon: -89.503581,
+        type: 'nature', hasContent: true, scaleLevel: 'city'
+    },
+    barbuda: {
+        name: 'Barbuda · Coco Point', description: 'Pale sand, coastal palms and Caribbean water',
+        lat: 17.549845, lon: -61.766146,
+        type: 'nature', hasContent: true, scaleLevel: 'city'
     },
     boise: {
-        name: 'Boise', description: 'Coming soon — foothills, the greenbelt, and downtown',
-        lat: 43.6150, lon: -116.2023,
-        type: 'city', hasContent: false, scaleLevel: 'city'
+        name: 'Boise · Boise State', description: 'Campus paths, the Interactive Learning Center and Boise River',
+        lat: 43.60488, lon: -116.20634,
+        type: 'campus', hasContent: true, scaleLevel: 'city'
     },
     maui: {
         name: 'Maui', description: 'Coming soon — Haleakalā, Road to Hāna, and the beaches',
@@ -305,10 +340,12 @@ export const REGIONAL_LOCATIONS = {
         type: 'nature', hasContent: false, scaleLevel: 'city'
     },
     montreal: {
-        name: 'Montréal', description: 'Coming soon — Vieux-Port, Mount Royal, and bagels',
-        lat: 45.5017, lon: -73.5673,
-        type: 'city', hasContent: false, scaleLevel: 'city'
+        name: 'Montréal',
+        description: 'The old port, downtown, the Plateau and the mountain',
+        lat: 45.50472, lon: -73.55722,
+        type: 'cityCluster', hasContent: false, scaleLevel: 'cityCluster'
     },
+    ...cityLocations('montreal'),
 
     // Mexico
     cabo: {
@@ -353,9 +390,9 @@ export const REGIONAL_LOCATIONS = {
         type: 'city', hasContent: false, scaleLevel: 'city'
     },
     singapore: {
-        name: 'Singapore', description: 'Coming soon — Marina Bay, Gardens, and hawker stalls',
-        lat: 1.3521, lon: 103.8198,
-        type: 'city', hasContent: false, scaleLevel: 'city'
+        name: 'Singapore · IMS (2024)', description: 'The former Institute for Mathematical Sciences and its campus',
+        lat: 1.292851966, lon: 103.7796155,
+        type: 'campus', hasContent: true, scaleLevel: 'city'
     },
 
     // === LEGACY (kept so old code paths that reference these names still resolve) ===

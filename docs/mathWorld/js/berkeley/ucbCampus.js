@@ -36,6 +36,8 @@
  */
 
 import * as THREE from 'three';
+import { gradedHeight, heightOnGrid, smoothstep, distanceToRect } from '../shared/gradedTerrain.js';
+import { createTreeNursery } from '../../devTools/treeNursery/trees.js';
 import { chalkTexture, chalkDescription } from '../shared/chalkboards.js';
 
 export class UCBerkeleyCampus {
@@ -47,6 +49,9 @@ export class UCBerkeleyCampus {
         this.worldSize = 900;
         this.terrainResolution = 260;
         this.regionalTerrainFn = terrainHeightFn;
+        this.treeNursery = createTreeNursery();
+        this.treeSerial = 0;
+        this.treeRandomState = 0x4245524b;
     }
 
     // Cross-street Z positions for Telegraph Avenue, shared by terrain, paths,
@@ -103,7 +108,7 @@ export class UCBerkeleyCampus {
     // rise over ~300m of main quad) steepening dramatically in the hills.
     // Strawberry Creek's South Fork meanders east→west through the south
     // half of campus (Faculty Glade); we cut a shallow channel for it.
-    localHeight(x, z) {
+    authoredHeight(x, z) {
         // Eastward rise — ~3.5% grade across the central quad.
         // Inside the Telegraph district we flatten the cross-slope so the
         // storefronts (20 m deep) and the street don't visibly tilt across
@@ -164,26 +169,27 @@ export class UCBerkeleyCampus {
         return h;
     }
 
+    localHeight(x, z) {
+        // The campus, Telegraph and the compressed SLMath hill are authored
+        // grades. Outside these protected footprints the regional elevation
+        // increasingly shapes the surrounding hills.
+        const core = distanceToRect(x, z, -110, 110, -160, 350);
+        const hill = Math.max(0, Math.hypot(x - 150, z + 165) - 105);
+        const hillRoad = distanceToRect(x, z, 60, 190, -250, -40);
+        const distance = Math.min(core, hill, hillRoad);
+        const weight = .85 * smoothstep(0, 80, distance);
+        return gradedHeight(this.authoredHeight(x, z), this.regionalTerrainFn, x, z, weight, this.worldSize, 70);
+    }
+
     getTerrainHeight(x, z) {
-        // Inside the local campus plane we use the high-detail procedural
-        // terrain. Outside, fall back to the regional Bay Area terrain so the
-        // player can walk off campus and onto the broader hillside.
-        const half = this.worldSize / 2;
-        const margin = 30;
-        const absX = Math.abs(x), absZ = Math.abs(z);
-        if (absX < half - margin && absZ < half - margin) {
+        const rendered = heightOnGrid(this._terrainPositions, this.worldSize, this.terrainResolution, x, z);
+        if (rendered !== null) return rendered;
+        if (!this._terrainPositions && Math.abs(x) <= this.worldSize / 2 && Math.abs(z) <= this.worldSize / 2) {
             return this.localHeight(x, z);
         }
-        if (this.regionalTerrainFn) {
-            if (absX < half && absZ < half) {
-                // Blend zone: smoothly transition from local to regional
-                const edgeDist = Math.min(half - absX, half - absZ);
-                const t = Math.max(0, Math.min(1, edgeDist / margin));
-                const local = this.localHeight(x, z);
-                const regional = this.regionalTerrainFn(x, z);
-                return local * t + regional * (1 - t);
-            }
-            return this.regionalTerrainFn(x, z);
+        if (typeof this.regionalTerrainFn === 'function') {
+            const regional = this.regionalTerrainFn(x, z);
+            if (Number.isFinite(regional)) return regional;
         }
         return this.localHeight(x, z);
     }
@@ -250,6 +256,7 @@ export class UCBerkeleyCampus {
             colors[i * 3 + 2] = Math.max(0, Math.min(1, b + n));
         }
 
+        this._terrainPositions = pos;
         geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geo.computeVertexNormals();
 
@@ -259,6 +266,7 @@ export class UCBerkeleyCampus {
         const terrain = new THREE.Mesh(geo, mat);
         terrain.rotation.x = -Math.PI / 2;
         terrain.receiveShadow = true;
+        terrain.userData.noCollision = true;
         this.group.add(terrain);
     }
 
@@ -1266,57 +1274,18 @@ export class UCBerkeleyCampus {
 
     // ===== Redwoods & vegetation covering the hillside =====
     createHillRedwoods() {
-        const trunkMat = new THREE.MeshStandardMaterial({
-            color: 0x5C3D2E, roughness: 0.95
-        });
-        const foliageMatPool = [
-            new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.32, 0.5, 0.2), roughness: 0.85 }),
-            new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.34, 0.55, 0.22), roughness: 0.85 }),
-            new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.3, 0.45, 0.18), roughness: 0.85 })
-        ];
-
         const h0 = this.SLMATH_ORIGIN;
         for (let i = 0; i < 80; i++) {
-            // Polar sampling around the hill
-            const angle = Math.random() * Math.PI * 2;
-            const dist = 26 + Math.random() * (this.HILL_RADIUS - 20);
+            const angle = this.treeRandom() * Math.PI * 2;
+            const dist = 26 + this.treeRandom() * (this.HILL_RADIUS - 20);
             const x = h0.x + Math.cos(angle) * dist;
             const z = h0.z + Math.sin(angle) * dist;
-            if (this.isOnPath(x, z)) continue;
-            if (this.isNearBuilding(x, z)) continue;
-
-            const tree = this.createRedwood(trunkMat, foliageMatPool[i % 3]);
+            if (this.isOnPath(x, z) || this.isNearBuilding(x, z)) continue;
+            const tree = this.makeNurseryTree('coastRedwood', 21);
             tree.position.set(x, this.getTerrainHeight(x, z), z);
-            tree.scale.setScalar(0.7 + Math.random() * 0.9);
+            tree.scale.setScalar(0.7 + this.treeRandom() * 0.9);
             this.group.add(tree);
         }
-    }
-
-    createRedwood(trunkMat, foliageMat) {
-        const tree = new THREE.Group();
-        const h = 16 + Math.random() * 10;
-        const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.35, 0.7, h, 8), trunkMat
-        );
-        trunk.position.y = h / 2;
-        trunk.castShadow = true;
-        tree.add(trunk);
-
-        const layers = [
-            { y: h * 0.55, r: 3.2, fh: 3.8 },
-            { y: h * 0.7, r: 2.7, fh: 3.2 },
-            { y: h * 0.85, r: 2.1, fh: 2.6 },
-            { y: h * 0.98, r: 1.4, fh: 2.2 }
-        ];
-        layers.forEach(l => {
-            const cone = new THREE.Mesh(
-                new THREE.ConeGeometry(l.r, l.fh, 8), foliageMat
-            );
-            cone.position.y = l.y;
-            cone.castShadow = true;
-            tree.add(cone);
-        });
-        return tree;
     }
 
     // ============================================================
@@ -2641,50 +2610,20 @@ export class UCBerkeleyCampus {
 
     _addTelegraphStreetTrees() {
         const T = this.TELEGRAPH;
-        const trunkMat = new THREE.MeshStandardMaterial({
-            color: 0x5E4331, roughness: 0.9
-        });
-        const leafMat = new THREE.MeshStandardMaterial({
-            color: new THREE.Color().setHSL(0.29, 0.4, 0.32), roughness: 0.82
-        });
-
-        // Trees in tree wells along both sidewalks, spaced every ~12m,
-        // skipping spots too close to intersections.
+        // Deliberate urban planting in wells on the sidewalks, clear of crossings.
         for (const side of [-1, 1]) {
-            const xT = side * (T.ROAD_HALFWIDTH + 1.5); // Tree well just in from curb
+            const xT = side * (T.ROAD_HALFWIDTH + 1.5);
             for (let z = T.BANCROFT_Z + 6; z < T.SOUTH_END_Z - 4; z += 12) {
-                // Skip near intersections
                 const nearCrossing = [T.BANCROFT_Z, T.DURANT_Z, T.CHANNING_Z, T.HASTE_Z, T.DWIGHT_Z]
                     .some(cz => Math.abs(z - cz) < T.ROAD_HALFWIDTH + 3);
                 if (nearCrossing) continue;
-
-                const tree = new THREE.Group();
-                const h = 7 + Math.random() * 2;
-                const trunk = new THREE.Mesh(
-                    new THREE.CylinderGeometry(0.22, 0.3, h, 8), trunkMat
-                );
-                trunk.position.y = h / 2;
-                trunk.castShadow = true;
-                tree.add(trunk);
-
-                const canopy = new THREE.Mesh(
-                    new THREE.SphereGeometry(2.4, 10, 8), leafMat
-                );
-                canopy.position.y = h + 0.3;
-                canopy.scale.set(1, 0.85, 1);
-                canopy.castShadow = true;
-                tree.add(canopy);
-
-                // Tree-well: dark square on the sidewalk
-                const well = new THREE.Mesh(
-                    new THREE.PlaneGeometry(1.6, 1.6),
-                    new THREE.MeshStandardMaterial({ color: 0x3C3630, roughness: 0.9 })
-                );
+                const tree = this.makeNurseryTree('californiaSycamore', 8);
+                const well = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6),
+                    new THREE.MeshStandardMaterial({ color: 0x3C3630, roughness: 0.9 }));
                 well.rotation.x = -Math.PI / 2;
                 well.position.y = 0.16;
                 well.userData.noCollision = true;
                 tree.add(well);
-
                 tree.position.set(xT, this.getTerrainHeight(xT, z), z);
                 this.group.add(tree);
             }
@@ -2972,108 +2911,37 @@ export class UCBerkeleyCampus {
 
     // ===== Eucalyptus grove (west side) =====
     createEucalyptusGrove() {
-        const trunkMat = new THREE.MeshStandardMaterial({
-            color: 0x9B7E6A, roughness: 0.85
-        });
-        const leafMat = new THREE.MeshStandardMaterial({
-            color: new THREE.Color().setHSL(0.28, 0.35, 0.45), roughness: 0.8
-        });
-
-        for (let i = 0; i < 55; i++) {
-            const x = -160 + Math.random() * 80;
-            const z = -120 + Math.random() * 240;
-            if (this.isOnPath(x, z)) continue;
-            const tree = this.createEucalyptus(trunkMat, leafMat);
-            tree.position.set(x, this.getTerrainHeight(x, z), z);
-            tree.scale.setScalar(0.8 + Math.random() * 0.7);
-            this.group.add(tree);
-        }
-
-        // A few scattered eucalyptus elsewhere for variety
-        for (let i = 0; i < 12; i++) {
-            const x = -60 + Math.random() * 120;
-            const z = -100 + Math.random() * 200;
+        for (let i = 0; i < 67; i++) {
+            const x = i < 55 ? -160 + this.treeRandom() * 80 : -60 + this.treeRandom() * 120;
+            const z = i < 55 ? -120 + this.treeRandom() * 240 : -100 + this.treeRandom() * 200;
             if (this.isNearBuilding(x, z) || this.isOnPath(x, z)) continue;
-            const tree = this.createEucalyptus(trunkMat, leafMat);
+            const tree = this.makeNurseryTree('blueGum', 22);
             tree.position.set(x, this.getTerrainHeight(x, z), z);
-            tree.scale.setScalar(0.7 + Math.random() * 0.6);
+            tree.scale.setScalar(0.8 + this.treeRandom() * 0.6);
             this.group.add(tree);
         }
     }
 
-    createEucalyptus(trunkMat, leafMat) {
-        const tree = new THREE.Group();
-        const th = 18 + Math.random() * 10;
-
-        const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.35, 0.55, th, 8), trunkMat
-        );
-        trunk.position.y = th / 2;
-        trunk.castShadow = true;
-        tree.add(trunk);
-
-        // Tall sparse leaf canopy (eucalyptus silhouette)
-        const canopyCount = 3 + Math.floor(Math.random() * 3);
-        for (let i = 0; i < canopyCount; i++) {
-            const r = 2 + Math.random() * 2;
-            const leaf = new THREE.Mesh(
-                new THREE.SphereGeometry(r, 8, 6), leafMat
-            );
-            leaf.position.set(
-                (Math.random() - 0.5) * 3,
-                th * 0.6 + i * 3 + Math.random() * 2,
-                (Math.random() - 0.5) * 3
-            );
-            leaf.scale.set(1, 0.7, 1);
-            leaf.castShadow = true;
-            tree.add(leaf);
-        }
-        return tree;
-    }
-
-    // ===== Scattered oak trees =====
     createOakTrees() {
-        const trunkMat = new THREE.MeshStandardMaterial({
-            color: 0x5A3C28, roughness: 0.92
-        });
-        const leafMat = new THREE.MeshStandardMaterial({
-            color: new THREE.Color().setHSL(0.3, 0.55, 0.3), roughness: 0.85
-        });
-
         for (let i = 0; i < 28; i++) {
-            const x = (Math.random() - 0.5) * 300;
-            const z = (Math.random() - 0.5) * 280;
-            if (this.isNearBuilding(x, z) || this.isOnPath(x, z)) continue;
-            if (Math.abs(z - 55) < 6) continue; // Stay out of creek
-
-            const tree = this.createOak(trunkMat, leafMat);
+            const x = (this.treeRandom() - 0.5) * 300;
+            const z = (this.treeRandom() - 0.5) * 280;
+            if (this.isNearBuilding(x, z) || this.isOnPath(x, z) || Math.abs(z - 55) < 6) continue;
+            const tree = this.makeNurseryTree('coastLiveOak', 10);
             tree.position.set(x, this.getTerrainHeight(x, z), z);
-            tree.scale.setScalar(0.7 + Math.random() * 0.7);
+            tree.scale.setScalar(0.7 + this.treeRandom() * 0.7);
             this.group.add(tree);
         }
     }
 
-    createOak(trunkMat, leafMat) {
-        const tree = new THREE.Group();
-        const th = 6 + Math.random() * 3;
+    treeRandom() {
+        this.treeRandomState = (Math.imul(this.treeRandomState, 1664525) + 1013904223) >>> 0;
+        return this.treeRandomState / 4294967296;
+    }
 
-        const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.5, 0.8, th, 8), trunkMat
-        );
-        trunk.position.y = th / 2;
-        trunk.castShadow = true;
-        tree.add(trunk);
-
-        // Spreading canopy
-        const canopy = new THREE.Mesh(
-            new THREE.SphereGeometry(5, 12, 10), leafMat
-        );
-        canopy.scale.set(1.3, 0.85, 1.3);
-        canopy.position.y = th + 1.5;
-        canopy.castShadow = true;
-        tree.add(canopy);
-
-        return tree;
+    makeNurseryTree(species, height) {
+        return this.treeNursery.createTree({ species, height,
+            seed: `berkeley-${species}-${this.treeSerial++}` });
     }
 
     // ===== Benches =====
@@ -3330,6 +3198,8 @@ export class UCBerkeleyCampus {
         }
         return false;
     }
+
+    dispose() { this.treeNursery.dispose(); }
 
     getInteractables() {
         const out = [];

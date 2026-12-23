@@ -1,0 +1,31 @@
+/** Expo 67 and beyond: Habitat, the Biosphère, and the Olympic Stadium on the skyline. */
+import * as THREE from 'three';
+import { gps, landmark, ngon } from './model.js';
+import { MODULES } from '../styles.js';
+
+/** Stories of concrete modules on a 6 m grid, read from the lidar surface: rows run south, columns run west. */
+const HABITAT = ['0000002340000000', '0000004465000000', '0000023687000000', '0000023887042000', '0000024ABBA65000', '0000000BCCB85220', '00000000BBA87430', '000000000BA95440', '000000000AA95440', '00004500BBA86430', '0000357BCCC95220', '0003468ABAA85000', '0000468888553000', '0000258886400000', '0000341497500000', '0000356887400000', '0000478887400000', '00000689BA965000', '0004467ACCB85300', '00033400CBB86432', '000000000BA85442', '0000000009B95441', '00000000ACD86432', '00000000CCCA5000', '0000000ABBB95000', '02400ABCA8753000', '03569CCCA7300000', '03579ABA85300000', '0158888632000000', '0127788500000000', '0333188600000000', '0048887500000000', '0068888643000000', '00579ABAA6000000', '04567CCCB7300000', '034409BB99653000', '0000000ACBB96000', '00000000CCC96321', '0000000069B87442', '0000000008B95440', '000000000AA96442', '00000000BCB87332', '00000008CCCA6300', '000002299AA84000', '0000023787432000', '0000023477500000', '0000003445000000', '0000001220000000'];
+function habitat(m) {
+    // Frame looks north-south along the building: x = west side to the right of a viewer facing south
+    const n = HABITAT.length, K = HABITAT[0].length, S = 6, F = 3.05, at = (i, j) => parseInt(HABITAT[i]?.[j] ?? '0', 16) || 0, TONE = ['#a59c8b', '#aba292', '#9e9585', '#b0a797'], q = (i, j, l) => { const s = Math.sin(i * 12.9 + j * 78.2 + l * 37.7) * 43758.5; return s - Math.floor(s); };
+    for (let i = 0; i < n; i++) for (let j = 0; j < K; j++) { const H = at(i, j); for (let l = 0; l < H; l++) { if (at(i - 1, j) > l && at(i + 1, j) > l && at(i, j - 1) > l && at(i, j + 1) > l) continue; const u = q(i, j, l), x = (K / 2 - j - .5) * S, z = -(n / 2 - i - .5) * S, along = (l + (i >> 1)) % 2, dx = along ? (u - .5) * 2.4 : 0, dz = along ? 0 : (u - .5) * 2.4, open = l > 1 && l < H - 1 && u < .13; if (open) continue; m.box(x + dx, l * F, z + dz, along ? 7 : 5.7, F - .06, along ? 5.7 : 7, { style: MODULES, color: TONE[u * 4 | 0], floor: F, bay: 5.6, roof: { color: '#a39b8b', cover: 'membrane' } }); if (l === H - 1 && u > .4) { m.block3(x + dx, H * F, z + dz + 2.6, 5, .95, .12, '#b9b1a1'); if (u > .7) m.ball(x + dx + 1, H * F + .5, z + dz, .8, '#5d7440', 'matte', .8); } } if (H) { const [wx, wz] = m.world2((K / 2 - j - .5) * S, -(n / 2 - i - .5) * S); m.kit.solids.box(wx, wz, S, S, 0, m.kit.origin.y - 2, m.kit.origin.y + H * F); } }
+}
+/** Buckminster Fuller's United States pavilion: a 76 m sphere cut below its middle, in steel tubes, 1967. */
+function biosphere(m) {
+    const R = 38, C = 23.8, steel = '#c3c9cb', edges = (detail, r, t) => { const g = new THREE.IcosahedronGeometry(r, detail), p = g.attributes.position, seen = new Set(), k = i => `${p.getX(i).toFixed(1)},${p.getY(i).toFixed(1)},${p.getZ(i).toFixed(1)}`; for (let i = 0; i < p.count; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const A = k(i + a), B = k(i + b), id = A < B ? A + B : B + A; if (seen.has(id)) continue; seen.add(id); const P = [p.getX(i + a), p.getY(i + a) + C, p.getZ(i + a)], Q = [p.getX(i + b), p.getY(i + b) + C, p.getZ(i + b)]; if (Math.min(P[1], Q[1]) < -.5) continue; m.bar(P, Q, t, steel, 'metal', 3); } g.dispose(); };
+    edges(13, R, .085); edges(8, R - 1.3, .07);
+    // Museum floors inside
+    for (const [x, z, w, d, y0, y1] of [[-6, 2, 24, 18, 0, 5], [2, -4, 26, 20, 9, 13.5], [-4, 4, 18, 22, 18, 22], [5, 3, 14, 12, 26, 30]]) m.box(x, y0, z, w, y1 - y0, d, { style: 'greenGlass', color: '#a9b1b3', floor: y1 - y0, bay: 3, roof: { color: '#8f9598', cover: 'membrane' } }); m.box(-14, 0, -6, 6, 34, 6, { style: 'ashlar', color: '#b9b6ae' }); for (const [x, z] of [[10, 8], [10, -10], [-12, 10]]) m.cyl(x, 0, z, .7, .7, 26, '#b9b6ae', 'matte', 10);
+    m.block(ngon(28, 33), -2, 5); m.prism(ngon(36, 33), -1.5, .3, { color: '#a7a49b' });
+}
+/** Roger Taillibert's stadium and leaning tower, 1976, about six kilometers north of the harbor: a silhouette outside the walkable map. */
+function stadium(m) {
+    const C = '#cfcac0'; m.lathe(0, 0, 0, [[150, -20], [152, 6], [138, 24], [112, 37], [82, 42], [60, 40]], C, 'matte', 64); m.cyl(0, 38, 0, 66, 20, 9, '#dcdad4', 'matte', 40, true);
+    const pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14; pts.push([-150 + 128 * Math.pow(t, 1.15), t * 165, 46 * (1 - t) + 15 * t]); } for (let i = 0; i < 14; i++) { const [x0, y0, w0] = pts[i], [x1, y1, w1] = pts[i + 1], g = new THREE.BufferGeometry(), a = [[x0 - w0 * .42, y0, -w0 / 2], [x0 + w0 * .42, y0, -w0 / 2], [x0 + w0 * .42, y0, w0 / 2], [x0 - w0 * .42, y0, w0 / 2]], b = [[x1 - w1 * .42, y1, -w1 / 2], [x1 + w1 * .42, y1, -w1 / 2], [x1 + w1 * .42, y1, w1 / 2], [x1 - w1 * .42, y1, w1 / 2]], v = []; for (let k = 0; k < 4; k++) { const l = (k + 1) % 4; v.push(...a[k], ...a[l], ...b[l], ...a[k], ...b[l], ...b[k]); } if (i === 13) v.push(...b[0], ...b[1], ...b[2], ...b[0], ...b[2], ...b[3]); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(Array.from({ length: v.length / 3 }, (_, q) => q)); m.add(g, C); }
+    for (let i = 0; i < 12; i++) { const a = (i / 12 - .5) * Math.PI * 1.5; m.bar([-24, 160, 0], [Math.cos(a) * 52, 45, Math.sin(a) * 52], .5, '#dcdad4', 'matte', 3); }
+}
+export default [
+    landmark('Habitat 67', gps(1062, 536), 175.7, ['w440195613'], habitat, { y: 13.2, radius: 60, description: 'Moshe Safdie worked out this idea in a student thesis at McGill and built it for Expo 67: 354 concrete boxes, cast on the site and stacked by crane into 158 homes. Each one had a garden on a neighbor’s roof.' }),
+    landmark('Biosphère', gps(2013, -1043), 300, ['w26288030'], biosphere, { y: 12.2, radius: 52, description: 'The United States pavilion of Expo 67 by Buckminster Fuller. Straight steel bars make triangles outside and hexagons inside, and together they form most of a sphere 76 meters across. The clear acrylic skin burned off in 1976 in under an hour; the steel survived.' }),
+    landmark('Stade olympique', gps(430, -5924), 304, [], stadium, { y: 44 })
+];

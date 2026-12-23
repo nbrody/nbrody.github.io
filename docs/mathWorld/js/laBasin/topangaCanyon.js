@@ -26,6 +26,9 @@
  */
 
 import * as THREE from 'three';
+import { gradedHeight, heightOnGrid, smoothstep, distanceToRect } from '../shared/gradedTerrain.js';
+import { createSign } from '../../devTools/signStudio/signs.js';
+import { createTreeNursery } from '../../devTools/treeNursery/trees.js';
 
 // ---- Canyon constants ----
 const FLOOR_Y = 0;
@@ -74,7 +77,7 @@ export class TopangaCanyon {
     //
     // Plus a creek carved along CREEK_X, and sinuous ridge noise for
     // natural feel.
-    localHeight(x, z) {
+    authoredHeight(x, z) {
         const absX = Math.abs(x);
         let h = 0;
 
@@ -125,22 +128,23 @@ export class TopangaCanyon {
     }
 
     // Returns terrain height blended with the regional terrain at the edges
+    localHeight(x, z) {
+        // Keep the road, creek and cabin corridor graded as built; integrate
+        // the regional elevation on the surrounding canyon slopes and ridges.
+        const distance = Math.max(0, Math.abs(x) - 100);
+        const weight = .85 * smoothstep(0, 110, distance);
+        return gradedHeight(this.authoredHeight(x, z), this.regionalTerrainFn, x, z, weight, this.worldSize, 80);
+    }
+
     getTerrainHeight(x, z) {
-        const half = this.worldSize / 2;
-        const margin = 60;
-        const absX = Math.abs(x), absZ = Math.abs(z);
-        if (absX < half - margin && absZ < half - margin) {
+        const rendered = heightOnGrid(this._terrainPositions, this.worldSize, this.terrainResolution, x, z);
+        if (rendered !== null) return rendered;
+        if (!this._terrainPositions && Math.abs(x) <= this.worldSize / 2 && Math.abs(z) <= this.worldSize / 2) {
             return this.localHeight(x, z);
         }
-        if (this.regionalTerrainFn) {
-            if (absX < half && absZ < half) {
-                const edgeDist = Math.min(half - absX, half - absZ);
-                const t = Math.max(0, Math.min(1, edgeDist / margin));
-                const local = this.localHeight(x, z);
-                const regional = this.regionalTerrainFn(x, z);
-                return local * t + regional * (1 - t);
-            }
-            return this.regionalTerrainFn(x, z);
+        if (typeof this.regionalTerrainFn === 'function') {
+            const regional = this.regionalTerrainFn(x, z);
+            if (Number.isFinite(regional)) return regional;
         }
         return this.localHeight(x, z);
     }
@@ -195,6 +199,7 @@ export class TopangaCanyon {
             colors[i * 3 + 2] = Math.max(0, Math.min(1, b + n));
         }
 
+        this._terrainPositions = pos;
         geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geo.computeVertexNormals();
 
@@ -204,6 +209,7 @@ export class TopangaCanyon {
         const terrain = new THREE.Mesh(geo, mat);
         terrain.rotation.x = -Math.PI / 2;
         terrain.receiveShadow = true;
+        terrain.userData.noCollision = true;
         terrain.userData.noCollision = true;  // player uses getTerrainHeight
         this.group.add(terrain);
     }
@@ -238,7 +244,7 @@ export class TopangaCanyon {
             const segLen = Math.sqrt(dx * dx + dz * dz);
 
             // Water ribbon — follows the deepest part of the V
-            const waterY = this.localHeight(cx, cz) + 0.15;
+            const waterY = this.getTerrainHeight(cx, cz) + 0.15;
             const water = new THREE.Mesh(
                 new THREE.PlaneGeometry(1.8, segLen + 0.2), waterMat
             );
@@ -260,7 +266,7 @@ export class TopangaCanyon {
                 new THREE.DodecahedronGeometry(0.2 + Math.random() * 0.6, 0),
                 rockMat
             );
-            rock.position.set(x, this.localHeight(x, z) + 0.05, z);
+            rock.position.set(x, this.getTerrainHeight(x, z) + 0.05, z);
             rock.rotation.set(Math.random(), Math.random(), Math.random());
             rock.scale.y = 0.5 + Math.random() * 0.4;
             this.group.add(rock);
@@ -278,7 +284,7 @@ export class TopangaCanyon {
             bank.rotation.x = -Math.PI / 2;
             bank.position.set(
                 meander + side,
-                this.localHeight(meander + side, z) + 0.04,
+                this.getTerrainHeight(meander + side, z) + 0.04,
                 z
             );
             bank.userData.noCollision = true;
@@ -323,7 +329,7 @@ export class TopangaCanyon {
             );
             shoulder.rotation.x = -Math.PI / 2;
             shoulder.rotation.z = angle;
-            shoulder.position.set(cx, this.localHeight(cx, cz) + 0.04, cz);
+            shoulder.position.set(cx, this.getTerrainHeight(cx, cz) + 0.04, cz);
             shoulder.userData.noCollision = true;
             shoulder.receiveShadow = true;
             this.group.add(shoulder);
@@ -335,7 +341,7 @@ export class TopangaCanyon {
             );
             asphalt.rotation.x = -Math.PI / 2;
             asphalt.rotation.z = angle;
-            asphalt.position.set(cx, this.localHeight(cx, cz) + 0.08, cz);
+            asphalt.position.set(cx, this.getTerrainHeight(cx, cz) + 0.08, cz);
             asphalt.userData.noCollision = true;
             asphalt.receiveShadow = true;
             this.group.add(asphalt);
@@ -352,7 +358,7 @@ export class TopangaCanyon {
                 const offsetZ = -side * (ROAD_HALF_WIDTH - 0.1) * Math.sin(angle);
                 edge.position.set(
                     cx + offsetX,
-                    this.localHeight(cx, cz) + 0.10,
+                    this.getTerrainHeight(cx, cz) + 0.10,
                     cz + offsetZ
                 );
                 edge.userData.noCollision = true;
@@ -376,7 +382,7 @@ export class TopangaCanyon {
             );
             stripe.rotation.x = -Math.PI / 2;
             stripe.rotation.z = angle;
-            stripe.position.set(cx, this.localHeight(cx, cz) + 0.11, cz);
+            stripe.position.set(cx, this.getTerrainHeight(cx, cz) + 0.11, cz);
             stripe.userData.noCollision = true;
             this.group.add(stripe);
             z += dashLen + gapLen;
@@ -559,7 +565,7 @@ export class TopangaCanyon {
         this._addRockingChair(store, -W / 2 + 2.5, 0.5, D / 2 + porchDepth - 0.8);
 
         // Position: origin of the level
-        store.position.set(0, this.localHeight(0, 0), 0);
+        store.position.set(0, this.getTerrainHeight(0, 0), 0);
         this.group.add(store);
     }
 
@@ -703,7 +709,7 @@ export class TopangaCanyon {
         gallery.add(sign);
 
         // Position west of the Country Store, across the valley
-        gallery.position.set(-22, this.localHeight(-22, 15), 15);
+        gallery.position.set(-22, this.getTerrainHeight(-22, 15), 15);
         gallery.rotation.y = 0.1;
         this.group.add(gallery);
     }
@@ -803,7 +809,7 @@ export class TopangaCanyon {
 
         // Position: ~80 m north of the Country Store, off the main road
         const tx = 8, tz = -80;
-        theatre.position.set(tx, this.localHeight(tx, tz), tz);
+        theatre.position.set(tx, this.getTerrainHeight(tx, tz), tz);
         // Orient stage so audience faces roughly NE (toward the road)
         theatre.rotation.y = Math.PI;
         this.group.add(theatre);
@@ -825,7 +831,7 @@ export class TopangaCanyon {
         );
         board.position.y = 2.2;
         sign.add(board);
-        sign.position.set(tx + 12, this.localHeight(tx + 12, tz + 8), tz + 8);
+        sign.position.set(tx + 12, this.getTerrainHeight(tx + 12, tz + 8), tz + 8);
         this.group.add(sign);
     }
 
@@ -855,7 +861,7 @@ export class TopangaCanyon {
             const cabin = this._buildCabin(p);
             cabin.userData.name = `Canyon Cabin #${idx + 1}`;
             cabin.position.set(
-                spec.x, this.localHeight(spec.x, spec.z), spec.z
+                spec.x, this.getTerrainHeight(spec.x, spec.z), spec.z
             );
             cabin.rotation.y = spec.rotY;
             this.group.add(cabin);
@@ -994,7 +1000,7 @@ export class TopangaCanyon {
         const towardRoadX = cabinX + (Math.sign(dxToRoad) || 1) *
             Math.min(Math.abs(dxToRoad), 8);
         const mbZ = cabinZ + 3;
-        mb.position.set(towardRoadX, this.localHeight(towardRoadX, mbZ), mbZ);
+        mb.position.set(towardRoadX, this.getTerrainHeight(towardRoadX, mbZ), mbZ);
         this.group.add(mb);
     }
 
@@ -1028,7 +1034,7 @@ export class TopangaCanyon {
             // Skip spots near the road, buildings, or creek
             if (this._nearBuilding(x, z) || this._onRoad(x, z)) continue;
             const tree = this._buildOak(trunkMat, leafMatPool[i % 3]);
-            tree.position.set(x, this.localHeight(x, z), z);
+            tree.position.set(x, this.getTerrainHeight(x, z), z);
             tree.scale.setScalar(0.75 + Math.random() * 0.55);
             tree.rotation.y = Math.random() * Math.PI * 2;
             this.group.add(tree);
@@ -1042,57 +1048,16 @@ export class TopangaCanyon {
             if (this._nearBuilding(x, z) || this._onRoad(x, z)) continue;
             if (Math.abs(x - CREEK_X) < 6) continue;
             const tree = this._buildOak(trunkMat, leafMatPool[i % 3]);
-            tree.position.set(x, this.localHeight(x, z), z);
+            tree.position.set(x, this.getTerrainHeight(x, z), z);
             tree.scale.setScalar(0.9 + Math.random() * 0.4);
             this.group.add(tree);
         }
     }
 
     _buildOak(trunkMat, leafMat) {
-        const tree = new THREE.Group();
-        const h = 7 + Math.random() * 4;  // 7-11 m
-        const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.35, 0.55, h * 0.55, 7), trunkMat
-        );
-        trunk.position.y = h * 0.55 / 2;
-        trunk.rotation.z = (Math.random() - 0.5) * 0.25; // Oak lean
-        trunk.castShadow = true;
-        tree.add(trunk);
-
-        // Several overlapping crowns — coast live oaks have dense,
-        // wide, rounded silhouettes.
-        const crownY = h * 0.55;
-        const clumpCount = 3 + Math.floor(Math.random() * 3);
-        for (let i = 0; i < clumpCount; i++) {
-            const r = 2.2 + Math.random() * 1.6;
-            const clump = new THREE.Mesh(
-                new THREE.SphereGeometry(r, 8, 6), leafMat
-            );
-            clump.position.set(
-                (Math.random() - 0.5) * 2.2,
-                crownY + i * 0.6 + Math.random() * 0.5,
-                (Math.random() - 0.5) * 2.2
-            );
-            clump.scale.y = 0.7 + Math.random() * 0.3;
-            clump.castShadow = true;
-            tree.add(clump);
-        }
-
-        // A couple of exposed branches
-        for (let b = 0; b < 2; b++) {
-            const branch = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.08, 0.15,
-                    1.5 + Math.random() * 1.5, 5),
-                trunkMat
-            );
-            branch.position.y = crownY * (0.7 + Math.random() * 0.3);
-            branch.rotation.z = Math.PI / 2 + (Math.random() - 0.5) * 0.6;
-            branch.rotation.y = Math.random() * Math.PI * 2;
-            branch.position.x = Math.cos(branch.rotation.y) * 0.8;
-            branch.position.z = Math.sin(branch.rotation.y) * 0.8;
-            tree.add(branch);
-        }
-        return tree;
+        this.treeNursery ||= createTreeNursery();
+        this.treeSeed = (this.treeSeed || 0) + 1;
+        return this.treeNursery.createTree({ species: 'coastLiveOak', seed: this.treeSeed, height: undefined });
     }
 
     // ==========================================================
@@ -1122,7 +1087,7 @@ export class TopangaCanyon {
             const tree = this._buildSycamore(
                 Math.random() > 0.5 ? trunkMat : trunkDarkMat, leafMat
             );
-            tree.position.set(x, this.localHeight(x, z), z);
+            tree.position.set(x, this.getTerrainHeight(x, z), z);
             tree.scale.setScalar(0.85 + Math.random() * 0.5);
             tree.rotation.y = Math.random() * Math.PI * 2;
             this.group.add(tree);
@@ -1130,58 +1095,9 @@ export class TopangaCanyon {
     }
 
     _buildSycamore(trunkMat, leafMat) {
-        const tree = new THREE.Group();
-        const h = 14 + Math.random() * 6;  // 14-20 m
-        // Main trunk — crooked, with a noticeable bend
-        const trunkSegs = 3;
-        let py = 0;
-        for (let s = 0; s < trunkSegs; s++) {
-            const segH = h * 0.35 / trunkSegs * 2;
-            const r0 = 0.6 * (1 - s / trunkSegs * 0.5);
-            const r1 = 0.55 * (1 - (s + 1) / trunkSegs * 0.5);
-            const seg = new THREE.Mesh(
-                new THREE.CylinderGeometry(r1, r0, segH, 7), trunkMat
-            );
-            seg.position.y = py + segH / 2;
-            seg.rotation.z = (Math.random() - 0.5) * 0.4; // Crooked
-            seg.castShadow = true;
-            tree.add(seg);
-            py += segH;
-        }
-
-        // Several branching limbs spreading outward
-        for (let b = 0; b < 4; b++) {
-            const limbLen = 3 + Math.random() * 2;
-            const limb = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.15, 0.35, limbLen, 6), trunkMat
-            );
-            limb.position.y = py;
-            limb.rotation.z = (Math.PI / 3) + (Math.random() - 0.5) * 0.6;
-            limb.rotation.y = b * (Math.PI / 2) + Math.random() * 0.4;
-            limb.position.x = Math.cos(limb.rotation.y) * 0.6;
-            limb.position.z = Math.sin(limb.rotation.y) * 0.6;
-            tree.add(limb);
-        }
-
-        // Sparse, upper-canopy leaf clusters
-        const crownCount = 5 + Math.floor(Math.random() * 3);
-        for (let c = 0; c < crownCount; c++) {
-            const angle = Math.random() * Math.PI * 2;
-            const spread = 3 + Math.random() * 2;
-            const clump = new THREE.Mesh(
-                new THREE.SphereGeometry(2.4 + Math.random() * 0.9, 8, 6),
-                leafMat
-            );
-            clump.position.set(
-                Math.cos(angle) * spread,
-                py + Math.random() * 3,
-                Math.sin(angle) * spread
-            );
-            clump.scale.y = 0.7;
-            clump.castShadow = true;
-            tree.add(clump);
-        }
-        return tree;
+        this.treeNursery ||= createTreeNursery();
+        this.treeSeed = (this.treeSeed || 0) + 1;
+        return this.treeNursery.createTree({ species: 'californiaSycamore', seed: this.treeSeed, height: undefined });
     }
 
     // ==========================================================
@@ -1216,7 +1132,7 @@ export class TopangaCanyon {
                 shrubMats[i % 3]
             );
             shrub.scale.y = 0.55 + Math.random() * 0.2;
-            shrub.position.set(x, this.localHeight(x, z) + 0.35, z);
+            shrub.position.set(x, this.getTerrainHeight(x, z) + 0.35, z);
             shrub.rotation.y = Math.random() * Math.PI * 2;
             this.group.add(shrub);
         }
@@ -1235,7 +1151,7 @@ export class TopangaCanyon {
                 ),
                 rockMat
             );
-            rock.position.set(x, this.localHeight(x, z) - 0.2, z);
+            rock.position.set(x, this.getTerrainHeight(x, z) - 0.2, z);
             rock.rotation.set(Math.random(), Math.random(), Math.random());
             rock.castShadow = true;
             this.group.add(rock);
@@ -1266,7 +1182,7 @@ export class TopangaCanyon {
             const post = new THREE.Mesh(
                 new THREE.BoxGeometry(0.12, 0.9, 0.12), railPostMat
             );
-            post.position.set(railX, this.localHeight(railX, z) + 0.45, z);
+            post.position.set(railX, this.getTerrainHeight(railX, z) + 0.45, z);
             this.group.add(post);
         }
         // Continuous rail (run it as a thin beam)
@@ -1289,7 +1205,7 @@ export class TopangaCanyon {
                 new THREE.IcosahedronGeometry(1.6 + Math.random() * 0.8, 0),
                 bigRockMat
             );
-            boulder.position.set(b.x, this.localHeight(b.x, b.z) + 0.5, b.z);
+            boulder.position.set(b.x, this.getTerrainHeight(b.x, b.z) + 0.5, b.z);
             boulder.rotation.set(Math.random(), Math.random(), Math.random());
             boulder.scale.y = 0.8;
             boulder.castShadow = true;
@@ -1327,43 +1243,14 @@ export class TopangaCanyon {
         plate.position.y = 2.5;
         shield.add(plate);
 
-        shield.position.set(17, this.localHeight(17, -8), -8);
+        shield.position.set(17, this.getTerrainHeight(17, -8), -8);
         this.group.add(shield);
 
-        // "Welcome to Topanga" style sign
-        const welcome = new THREE.Group();
-        welcome.userData = {
-            name: 'Welcome to Topanga',
-            type: 'sign'
-        };
-        const wPost = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.09, 0.09, 2.3, 6), postMat
-        );
-        wPost.position.y = 1.15;
-        welcome.add(wPost);
-        const wBoard = new THREE.Mesh(
-            new THREE.BoxGeometry(2.8, 0.9, 0.08),
-            new THREE.MeshStandardMaterial({
-                color: 0x3A2A1A, roughness: 0.85
-            })
-        );
-        wBoard.position.y = 2.1;
-        welcome.add(wBoard);
-        const wText = new THREE.Mesh(
-            new THREE.PlaneGeometry(2.7, 0.82),
-            new THREE.MeshBasicMaterial({
-                map: this._makePaintedSignTexture('Topanga', 0x3A2A1A),
-                transparent: true, side: THREE.DoubleSide
-            })
-        );
-        wText.position.set(0, 2.1, 0.05);
-        welcome.add(wText);
-        const wTextBack = wText.clone();
-        wTextBack.position.z = -0.05;
-        wTextBack.rotation.y = Math.PI;
-        welcome.add(wTextBack);
-
-        welcome.position.set(-2, this.localHeight(-2, 200), 200);
+        // A shared park sign keeps the wording legible and the local character warm.
+        const welcome = createSign({ title: 'Topanga', subtitle: 'Canyon community', preset: 'park', width: 2.8, height: .9, postHeight: 1.65 });
+        welcome.userData.name = 'Welcome to Topanga';
+        welcome.userData.type = 'sign';
+        welcome.position.set(-2, this.getTerrainHeight(-2, 200), 200);
         welcome.rotation.y = Math.PI;
         this.group.add(welcome);
     }

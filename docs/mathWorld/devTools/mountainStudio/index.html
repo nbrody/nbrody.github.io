@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mountain Studio · MathWorld</title>
+  <link rel="stylesheet" href="../treeNursery/nursery.css">
+  <script type="importmap">{"imports":{"three":"../../vendor/three/three.module.min.js"}}</script>
+</head>
+<body><main class="app">
+  <header class="header"><a href="../">← Asset workshop</a><span>DEV TOOLS <i>/</i> MOUNTAIN STUDIO</span></header>
+  <section class="intro"><div><p class="eyebrow">FIELD STUDIES / 03</p><h1>Mountain Studio<span>.</span></h1><p>Shape a landscape in the same visual language as MathWorld. Choose a landform, change its proportions, and plant the result in a scene.</p></div><div class="badge">PROCEDURAL<br><b>LAND / 03</b></div></section>
+  <div class="workspace">
+    <aside class="controls" aria-label="Mountain settings">
+      <div class="section-title"><span>01 / LANDFORM</span><span>LIVE STUDY</span></div>
+      <label for="preset">Landscape</label><select id="preset"></select><p class="species-latin" id="description"></p>
+      <div class="rule"></div><div class="section-title"><span>02 / FORM</span><span>WORLD UNITS</span></div>
+      <label for="width">Width <output id="width-value"></output></label><input id="width" type="range" min="20" max="400" step="5"><div class="scale"><span>20 m</span><span>400 m</span></div>
+      <label for="height">Height <output id="height-value"></output></label><input id="height" type="range" min="10" max="300" step="5"><div class="scale"><span>10 m</span><span>300 m</span></div>
+      <label for="depth">Depth <output id="depth-value"></output></label><input id="depth" type="range" min="20" max="400" step="5"><div class="scale"><span>20 m</span><span>400 m</span></div>
+      <label for="roughness">Silhouette <output id="roughness-value"></output></label><input id="roughness" type="range" min="0" max="1" step="0.05" value="0.45"><div class="scale"><span>Gentle</span><span>Rugged</span></div>
+      <label for="seed">Variation seed</label><div class="seed-row"><input id="seed" value="ridge-01"><button id="vary" type="button">New variation</button></div>
+      <p class="note">Drag to orbit and scroll to zoom. The same seed and settings produce the same landform.</p>
+    </aside>
+    <section class="stage" aria-label="Mountain preview"><div class="stage-top"><span>LANDSCAPE VIEW</span><span>● &nbsp; REALTIME</span></div><canvas id="view" aria-label="Three-dimensional mountain preview"></canvas><div class="stage-caption"><div><span>SELECTED LANDFORM</span><strong id="stage-name"></strong></div><span>DRAG TO ROTATE ↗</span></div></section>
+  </div>
+  <section class="code-section"><div><p class="eyebrow">READY FOR THE WORLD</p><h2>Place this mountain.</h2><p>Create the landform with a seed, then position its base at the local terrain height.</p></div><div class="code-card"><div class="code-head"><span>JAVASCRIPT / ES MODULE</span><button id="copy" type="button">Copy code</button></div><pre><code id="snippet"></code></pre></div></section>
+  <footer>MathWorld · Mountain Studio <a href="README.md">API &amp; guidance ↗</a></footer>
+</main><script type="module" src="preview.js"></script></body></html>

@@ -734,6 +734,29 @@ body {
     font-weight: 600;
 }
 
+#street-name {
+    max-width: 220px;
+    padding: 6px 12px;
+    border-radius: var(--radius-md);
+    background: var(--color-bg-glass);
+    border: 1px solid var(--color-bg-glass-light);
+    color: var(--color-text);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-align: right;
+}
+
+#street-name.hidden {
+    display: none;
+}
+
+#map-credit {
+    margin: 14px 0 0;
+    font-size: 0.6875rem;
+    line-height: 1.5;
+    color: var(--color-text-subtle);
+}
+
 /* ============================================
    Speed Boost Indicator
    ============================================ */
@@ -1525,3 +1548,68 @@ body {
         transition: none !important;
     }
 }
+/* A quiet arrival: the rendered landscape becomes the start screen backdrop. */
+#loading-screen {
+    background: #101d1c;
+}
+#start-screen {
+    align-items: flex-end;
+    justify-content: flex-start;
+    background: linear-gradient(90deg, rgba(9, 24, 24, .95) 0%, rgba(9, 24, 24, .73) 40%, rgba(9, 24, 24, .12) 100%),
+                linear-gradient(0deg, rgba(9, 24, 24, .55), transparent 70%);
+}
+.welcome-content {
+    text-align: left;
+    max-width: 660px;
+    padding: clamp(32px, 7vw, 100px);
+    animation: none;
+}
+.welcome-eyebrow {
+    color: #dfc68a;
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .19em;
+    margin: 0 0 24px;
+}
+.welcome-title {
+    color: #f4f3e9;
+    background: none;
+    -webkit-text-fill-color: currentColor;
+    font-family: Georgia, serif;
+    font-size: clamp(3.2rem, 8vw, 6rem);
+    font-weight: 400;
+    letter-spacing: -.05em;
+    line-height: 1;
+    margin-bottom: 20px;
+}
+#loading-screen .welcome-title { font-size: clamp(2.4rem, 5vw, 4.5rem); }
+.welcome-tagline { color: #d0dcd3; line-height: 1.5; margin-bottom: 32px; }
+.welcome-footer { align-items: flex-start; min-height: 0; gap: 22px; }
+.welcome-status { color: #c4d2c7; letter-spacing: .1em; line-height: 1.5; }
+#start-button, .welcome-retry {
+    background: #e8d29c;
+    color: #182823;
+    border: 0;
+    border-radius: 4px;
+    box-shadow: none;
+    padding: 15px 22px;
+    font: 600 1rem inherit;
+    cursor: pointer;
+}
+#start-button:hover { box-shadow: none; background: #f3dfac; }
+#start-button:disabled { opacity: .6; cursor: wait; transform: none; }
+.welcome-retry { margin-top: 24px; font-family: inherit; font-size: 1rem; font-weight: 600; }
+@media (max-width: 600px) {
+    #start-screen { background: linear-gradient(0deg, rgba(9,24,24,.96), rgba(9,24,24,.45) 72%); }
+    .welcome-content { padding: 36px 28px 56px; }
+}
+
+/* The headset entry shares the existing landing and pause-screen design. */
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.vr-entry { min-height: 52px; padding: 12px 22px; color: #f1f2e9; background: rgba(15,35,32,.68); border: 1px solid #a7b8a5; border-radius: 4px; font-family: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; }
+.vr-entry:hover { background: #2e4940; border-color: #e8d29c; }
+.vr-entry:focus-visible { outline: 2px solid #e8d29c; outline-offset: 3px; }
+.vr-entry:disabled { opacity: .55; cursor: wait; }
+.vr-status { max-width: 350px; margin: -8px 0 0; color: #c4d2c7; font-size: .8rem; line-height: 1.45; }
+.vr-status:empty { display: none; }
+.vr-entry.hidden, #pause-vr.hidden { display: none; }

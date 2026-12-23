@@ -1,9 +1,10 @@
 /**
  * Santa Barbara - Regional Terrain Generator
- * Covers the Santa Barbara area with topographically accurate terrain
+ * Covers the Santa Barbara area using sampled elevation with a procedural fallback
  * Bounds: NW (34.48641, -119.90244) to SE (34.36017, -119.60151)
  */
 import * as THREE from 'three';
+import { sampleElevation } from '../geography/elevation.js';
 
 // Geographic bounds
 export const SB_BOUNDS = {
@@ -77,6 +78,10 @@ export const DOWNTOWN_SB_OVERRIDE = (() => {
  * - Pacific Ocean to the south
  */
 export function getElevation(lat, lon) {
+    // Offline georeferenced elevation where covered; the preexisting model
+    // remains a fallback beyond the bundled regional data bounds.
+    const measured = sampleElevation('santaBarbara', lat, lon);
+    if (measured !== null) return measured;
     // Normalize to 0-1 within bounds
     const nx = (lon - SB_BOUNDS.west) / LON_RANGE;
     const ny = (lat - SB_BOUNDS.south) / LAT_RANGE;

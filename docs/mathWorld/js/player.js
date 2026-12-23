@@ -74,6 +74,11 @@ export class Player {
         this.collisionRaycaster = new THREE.Raycaster();
         this.playerRadius = 0.4; // Player collision radius
         this.stepHeight = 0.5;   // Max step height player can walk up
+        // Locations are static once built. Rebuild these lists when the scene
+        // changes instead of walking thousands of meshes on every frame.
+        this.collidables = [];
+        this.interactables = [];
+        this.refreshSceneObjects();
 
         this.setupEventListeners();
     }
@@ -186,6 +191,9 @@ export class Player {
 
     update(delta) {
         if (!this.enabled) return;
+        // A background tab or stalled frame must not become a multi-metre
+        // physics step. Input and gravity resume smoothly on the next frame.
+        delta = Math.max(0, Math.min(Number.isFinite(delta) ? delta : 0, 0.05));
 
         // Update shift hold time and speed multiplier
         if (this.keys.run) {
@@ -253,8 +261,9 @@ export class Player {
         const targetVelocityX = this.direction.x * speed;
         const targetVelocityZ = this.direction.z * speed;
 
-        this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, targetVelocityX, 10 * delta);
-        this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, targetVelocityZ, 10 * delta);
+        const acceleration = 1 - Math.exp(-10 * delta);
+        this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, targetVelocityX, acceleration);
+        this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, targetVelocityZ, acceleration);
 
         // Flight: holding Space (or mobile jump) floats up
         if (wantsFly) {
@@ -267,14 +276,22 @@ export class Player {
             this.velocity.y -= this.gravity * delta;
         }
 
+        // Remember the previous height so downward collision tests can catch
+        // a platform crossed during this frame instead of tunneling through it.
+        const previousY = this.localPosition.y;
+
         // Calculate proposed new position
         const newX = this.localPosition.x + this.velocity.x * delta;
         const newZ = this.localPosition.z + this.velocity.z * delta;
         const newY = this.localPosition.y + this.velocity.y * delta;
 
-        // Check horizontal collision with buildings/objects
-        const horizontalCollision = this.checkObjectCollision(newX, newZ);
-        if (horizontalCollision.blocked) {
+        // Cities resolve sliding collisions themselves, without raycasting.
+        const place = this.mathWorld?.inInterior ? null : this.mathWorld?.locationContent;
+        const horizontalCollision = place?.move ? { blocked: false } : this.checkObjectCollision(newX, newZ);
+        if (place?.move) {
+            [this.localPosition.x, this.localPosition.z] = place.move(this.localPosition.x, this.localPosition.z,
+                newX, newZ, this.localPosition.y - this.eyeHeight);
+        } else if (horizontalCollision.blocked) {
             // Hit a wall - can't move horizontally in that direction
             // Try to slide along the wall
             if (!this.checkObjectCollision(newX, this.localPosition.z).blocked) {
@@ -283,8 +300,10 @@ export class Player {
             } else if (!this.checkObjectCollision(this.localPosition.x, newZ).blocked) {
                 this.localPosition.z = newZ;
                 this.velocity.x = 0;
+            } else {
+                this.velocity.x = 0;
+                this.velocity.z = 0;
             }
-            // Otherwise, completely blocked
         } else {
             this.localPosition.x = newX;
             this.localPosition.z = newZ;
@@ -295,7 +314,9 @@ export class Player {
 
         // Get effective ground height (terrain or building roof)
         const terrainY = this.getGroundHeight(this.localPosition.x, this.localPosition.z);
-        const objectY = this.getObjectSurfaceHeight(this.localPosition.x, this.localPosition.y, this.localPosition.z);
+        const objectY = this.velocity.y <= 0
+            ? this.getObjectSurfaceHeight(this.localPosition.x, this.localPosition.y, this.localPosition.z, previousY)
+            : -Infinity;
         const groundY = Math.max(terrainY, objectY);
 
         if (this.localPosition.y <= groundY + this.eyeHeight) {
@@ -361,119 +382,90 @@ export class Player {
         }
 
         const result = { blocked: false, hitObject: null };
+        const place = this.mathWorld.inInterior ? null : this.mathWorld.locationContent;
+        if (place?.move) {
+            const [mx, mz] = place.move(this.localPosition.x, this.localPosition.z, x, z, this.localPosition.y - this.eyeHeight);
+            result.blocked = Math.hypot(mx - x, mz - z) > 0.05;
+            return result;
+        }
 
-        // Player position in local coordinates
         const feetY = this.localPosition.y - this.eyeHeight;
-        const checkHeight = feetY + this.stepHeight + 0.1; // Check at step height
-
-        // Get world position for raycasting
-        const localPos = new THREE.Vector3(x, checkHeight, z);
-        const worldPos = localPos.clone();
-        this.locationGroup.localToWorld(worldPos);
-
-        // Cast rays in multiple directions to detect walls
-        const directions = [
-            new THREE.Vector3(1, 0, 0),
-            new THREE.Vector3(-1, 0, 0),
-            new THREE.Vector3(0, 0, 1),
-            new THREE.Vector3(0, 0, -1),
-        ];
-
-        // Check distance from current position to proposed position
-        const currentWorldPos = this.localPosition.clone();
-        currentWorldPos.y = checkHeight;
-        this.locationGroup.localToWorld(currentWorldPos);
-
         const moveDir = new THREE.Vector3(x - this.localPosition.x, 0, z - this.localPosition.z);
         const moveDist = moveDir.length();
-
         if (moveDist < 0.001) return result;
-
         moveDir.normalize();
-
-        // Transform direction to world space
-        const worldMoveDir = moveDir.clone();
-        // Apply only rotation (not translation) from locationGroup
-        worldMoveDir.applyQuaternion(this.locationGroup.quaternion);
-
-        this.collisionRaycaster.set(currentWorldPos, worldMoveDir);
+        this.locationGroup.updateWorldMatrix(true, false);
+        const worldMoveDir = moveDir.clone().transformDirection(this.locationGroup.matrixWorld);
+        const side = new THREE.Vector3(-moveDir.z, 0, moveDir.x);
         this.collisionRaycaster.far = moveDist + this.playerRadius;
-
-        // Get all collidable objects from scene
         const collidables = this.getCollidables();
-        const intersects = this.collisionRaycaster.intersectObjects(collidables, true);
 
-        if (intersects.length > 0) {
-            const hit = intersects[0];
-            if (hit.distance < moveDist + this.playerRadius) {
-                result.blocked = true;
-                result.hitObject = hit.object;
+        // Sample both sides as well as the centre, at foot and torso height.
+        // This approximates the width of the player and catches corners that a
+        // single centre ray misses, while retaining wall sliding below.
+        for (const height of [feetY + this.stepHeight + 0.1, feetY + this.eyeHeight - 0.2]) {
+            for (const offset of [0, -this.playerRadius * 0.8, this.playerRadius * 0.8]) {
+                const origin = new THREE.Vector3(this.localPosition.x, height, this.localPosition.z)
+                    .addScaledVector(side, offset);
+                this.locationGroup.localToWorld(origin);
+                this.collisionRaycaster.set(origin, worldMoveDir);
+                const hit = this.collisionRaycaster.intersectObjects(collidables, false)[0];
+                if (hit && hit.distance < moveDist + this.playerRadius) {
+                    result.blocked = true;
+                    result.hitObject = hit.object;
+                    return result;
+                }
             }
         }
 
         return result;
     }
 
-    // Get height of any object surface at the given position (for standing on roofs)
-    getObjectSurfaceHeight(x, y, z) {
-        if (!this.mathWorld || !this.locationGroup) {
-            return -Infinity;
+    // Find the highest surface crossed by the feet during this downward step.
+    // The step-height allowance also lets the player walk onto low curbs.
+    getObjectSurfaceHeight(x, y, z, previousY = y) {
+        if (!this.mathWorld || !this.locationGroup) return -Infinity;
+        const oldFeet = previousY - this.eyeHeight;
+        const newFeet = y - this.eyeHeight;
+        const place = this.mathWorld.inInterior ? null : this.mathWorld.locationContent;
+        if (place?.surfaceHeight) return place.surfaceHeight(x, z, Math.max(oldFeet, newFeet) + this.stepHeight);
+        const top = Math.max(oldFeet, newFeet) + this.stepHeight + 0.01;
+        const bottom = Math.min(oldFeet, newFeet) - 0.01;
+        const origin = new THREE.Vector3(x, top, z);
+        this.locationGroup.updateWorldMatrix(true, false);
+        this.locationGroup.localToWorld(origin);
+        const down = new THREE.Vector3(0, -1, 0).transformDirection(this.locationGroup.matrixWorld);
+        this.collisionRaycaster.set(origin, down);
+        this.collisionRaycaster.far = top - bottom;
+        for (const hit of this.collisionRaycaster.intersectObjects(this.getCollidables(), false)) {
+            const surface = this.locationGroup.worldToLocal(hit.point.clone()).y;
+            if (surface <= oldFeet + this.stepHeight && surface >= newFeet - 0.01) return surface;
         }
-
-        // Ray from above the player, pointing down
-        const maxCheckHeight = y + 5; // Check from slightly above player
-        const localPos = new THREE.Vector3(x, maxCheckHeight, z);
-        const worldPos = localPos.clone();
-        this.locationGroup.localToWorld(worldPos);
-
-        const downDir = new THREE.Vector3(0, -1, 0);
-        this.collisionRaycaster.set(worldPos, downDir);
-        this.collisionRaycaster.far = maxCheckHeight + 10; // Check below
-
-        const collidables = this.getCollidables();
-        const intersects = this.collisionRaycaster.intersectObjects(collidables, true);
-
-        if (intersects.length > 0) {
-            // Find the highest surface below the player's feet
-            const feetY = y - this.eyeHeight;
-            for (const hit of intersects) {
-                // Convert hit point back to local coordinates
-                const hitLocal = hit.point.clone();
-                this.locationGroup.worldToLocal(hitLocal);
-
-                // Check if this surface is below our current feet but reachable
-                if (hitLocal.y <= feetY + this.stepHeight && hitLocal.y > feetY - 1) {
-                    return hitLocal.y;
-                }
-            }
-        }
-
         return -Infinity;
     }
 
-    // Get all objects that can be collided with
+    // Call after adding or removing objects from an already active location.
+    refreshSceneObjects() {
+        this.collidables = [];
+        this.interactables = [];
+        if (!this.locationGroup) return;
+
+        const visit = (object, noCollision = false, inInteractable = false) => {
+            const excluded = noCollision || !!object.userData?.noCollision;
+            const isInteractable = !!object.userData?.isInteractable;
+            // A parent interactable already includes its descendants in raycasts.
+            if (isInteractable && !inInteractable) this.interactables.push(object);
+            if (object.isMesh && !excluded &&
+                !(object.geometry?.boundingSphere && object.geometry.boundingSphere.radius < 0.1)) {
+                this.collidables.push(object);
+            }
+            for (const child of object.children) visit(child, excluded, inInteractable || isInteractable);
+        };
+        visit(this.locationGroup);
+    }
+
     getCollidables() {
-        if (!this.mathWorld) return [];
-
-        const collidables = [];
-
-        // Add all solid objects in the current location
-        if (this.locationGroup) {
-            this.locationGroup.traverse(obj => {
-                // Only mesh objects can be collided with
-                if (obj.isMesh) {
-                    // Skip objects marked as non-collidable (like water, particles, etc.)
-                    if (obj.userData && obj.userData.noCollision) return;
-                    // Skip very small objects
-                    if (obj.geometry && obj.geometry.boundingSphere) {
-                        if (obj.geometry.boundingSphere.radius < 0.1) return;
-                    }
-                    collidables.push(obj);
-                }
-            });
-        }
-
-        return collidables;
+        return this.collidables;
     }
 
     checkInteraction() {
@@ -482,12 +474,12 @@ export class Player {
         this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
         this.raycaster.far = this.interactionRange;
 
-        const interactables = this.mathWorld.getInteractables();
-        const intersects = this.raycaster.intersectObjects(interactables, true);
+        const intersects = this.raycaster.intersectObjects(this.interactables, true);
 
-        if (intersects.length > 0) {
-            const hit = intersects[0];
-            const interactable = this.findInteractableParent(hit.object);
+        const nearby = intersects.length || this.mathWorld.inInterior ? null
+            : this.mathWorld.locationContent?.findInteractable?.(this.localPosition, this.yaw);
+        if (intersects.length > 0 || nearby) {
+            const interactable = nearby || this.findInteractableParent(intersects[0].object);
 
             if (interactable && interactable !== this.currentInteractable) {
                 this.currentInteractable = interactable;
@@ -560,11 +552,20 @@ export class Player {
 
     setPositionOnGround(x, y, z, preserveOrientation = false) {
         this.localPosition.set(x, y, z);
+        this.velocity.set(0, 0, 0);
         if (!preserveOrientation) {
             this.yaw = Math.PI; // Face forward (negative Z)
             this.pitch = 0;
         }
         this.updateCamera();
+    }
+
+    // The terrain function must already refer to the destination. This avoids
+    // a frame of falling or snapping when a location's origin is not at y=0.
+    placeOnTerrain(x, z, preserveOrientation = false) {
+        const place = this.mathWorld?.inInterior ? null : this.mathWorld?.locationContent;
+        const height = place?.arrivalHeight ? place.arrivalHeight(x, z) : this.getGroundHeight(x, z);
+        this.setPositionOnGround(x, (Number.isFinite(height) ? height : 0) + this.eyeHeight, z, preserveOrientation);
     }
 
     // Set yaw/pitch to match current camera orientation
@@ -581,6 +582,9 @@ export class Player {
 
     setLocationGroup(group) {
         this.locationGroup = group;
+        this.currentInteractable = null;
+        this.hideInteractionPrompt();
+        this.refreshSceneObjects();
     }
 
     setTerrainFunction(fn) {

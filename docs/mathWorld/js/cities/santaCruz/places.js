@@ -1,0 +1,45 @@
+/** Places with something to read, checked against the references in SOURCES.md. Coordinates are city meters. */
+import { BOARDS, RAMPS } from './landmarks/encounters.js';
+
+const place = (name, x, z, radius, description, more = {}) => ({ name, x, z, radius, description, ...more });
+
+export const places = [
+    // Beach and Boardwalk
+    place('Giant Dipper', 1400, 1012, 32, 'A wooden roller coaster designed by Prior and Church and built by Arthur Looff. It opened on May 17, 1924. The track is about half a mile long, starts with a dark tunnel, climbs to 70 feet, and reaches about 55 miles per hour. It is a National Historic Landmark, together with the carousel nearby.'),
+    place('Looff Carousel', 1187, 1090, 18, 'Charles I. D. Looff, one of the first great American carousel makers, delivered this carousel in 1911. It has 73 carved horses and one of the last working ring dispensers: outside riders reach for a ring and try to throw it into a target. The music comes from a band organ built in 1894.'),
+    place('Casino and Cocoanut Grove', 985, 1090, 34, 'This hall opened in 1907, designed by William H. Weeks after a fire destroyed the first casino. "Casino" meant a place for amusement, not gambling. Its ballroom, the Cocoanut Grove, hosted the big bands of the 1930s and 1940s.'),
+    place('Neptune\'s Kingdom', 1036, 1112, 20, 'An indoor amusement hall with miniature golf. The building was the Plunge, a heated saltwater swimming pool, from 1907 until the early 1960s.'),
+    place('Santa Cruz Beach Boardwalk', 1085, 1064, 16, 'The oldest surviving amusement park in California, open since 1907. There is no fence and no gate: anyone can walk through, from the arcade at the west end to the river mouth at the east end, with the beach alongside.'),
+    place('Logger\'s Revenge and the Sky Glider', 1290, 1066, 20, 'The log flume opened in 1977 and recalls the redwood logging that built the town. The chairs of the Sky Glider have carried people above the midway since 1967.'),
+    place('Municipal Wharf', 700, 1318, 24, 'The wharf opened in 1914 so that deep-water ships could load and unload. It stands on about 4,400 Douglas fir piles. At more than half a mile it was the longest wharf on the West Coast; waves broke off a stretch near the far end in December 2024.', { y: 6 }),
+    place('Sea lions under the wharf', 1155, 1735, 40, 'California sea lions haul out on the beams below the deck. Openings with railings let people look down at them. They bark all day and most of the night, and the sound carries to shore.', { y: 6.7 }),
+    place('Railroad bridge at the river mouth', 1546, 948, 24, 'Two steel trusses and a plate girder, built in 1905, carry the branch railroad over the San Lorenzo River. The walkway beside the track connects the Boardwalk with Seabright.'),
+    // West side of the bay
+    place('Mark Abbott Memorial Lighthouse', 372, 2502, 26, 'Chuck and Esther Abbott paid for this brick lighthouse in memory of their son Mark, who drowned while bodysurfing nearby in 1965. It was finished in 1967. The first lighthouse on the point dates from 1869. The Santa Cruz Surfing Museum has been inside since 1986.'),
+    place('Steamer Lane', 425, 2502, 18, 'One of the best known surf breaks in California. Waves wrap around the point and run toward Cowell Beach, close enough to the cliff that people on the path can talk to surfers. The wetsuit grew up here: Jack O\'Neill ran his surf shop in Santa Cruz.'),
+    place('Seal Rock', 402, 2548, 14, 'The flat rock just off Lighthouse Point belongs to sea lions, cormorants and pelicans. On rough days waves break right over it.'),
+    place('To Honor Surfing', 526, 2160, 14, 'A bronze surfer with a longboard, by Brian Curtis and Thomas Marsh, unveiled in 1992. Local surfers raised the money. People hang flower garlands on it and dress it up for holidays.'),
+    place('West Cliff Drive', 470, 2325, 14, 'The path follows the edge of the bluff for almost three miles, from the wharf to Natural Bridges. The bluff is soft mudstone and sandstone; winter storms take bites out of it, and in 2023 they took part of the road.'),
+    place('Lighthouse Field', 300, 2330, 60, 'An open field with Monterey cypress and Monterey pine, saved from a planned hotel and convention center in the 1970s. It is now a state beach property. Monarch butterflies rest in its trees in some winters.'),
+    place('Natural Bridges', -2300, 2736, 24, 'There were three arches in this point of mudstone. The outermost fell early in the twentieth century, another in a storm in 1980. The middle one still stands. At low tide the flat rock to the west is full of pools with anemones, sea stars and hermit crabs.'),
+    place('Monarch grove', -2262, 2315, 40, 'Monarch butterflies spend the winter in this eucalyptus grove, usually from October into January. The trees stand in a small canyon that blocks the wind. On cool mornings the butterflies hang in clusters that look like dead leaves until the sun warms them.'),
+    // Downtown and Mission Hill
+    place('Town Clock', 343, -341, 22, 'The clock came from the Odd Fellows building of 1873 on Pacific Avenue. It was taken down in 1964 and put on this brick tower for the national bicentennial in 1976. It stands at the top of Pacific Avenue and is the usual meeting point for marches and celebrations.'),
+    place('Pacific Avenue', 402, -60, 22, 'The main street of downtown. The Loma Prieta earthquake of October 17, 1989 was centered about ten miles from here and destroyed much of the old brick business district. Shops worked in tents for up to three years while the street was rebuilt.'),
+    place('Cooper House corner', 410, -86, 18, 'The first Cooper House was the county courthouse of 1895, later turned into shops and cafes. It was torn down after the 1989 earthquake. The present building took the name.'),
+    place('The Octagon', 459, -99, 14, 'An eight-sided brick building of 1882 that held the county records. It later became a history museum and now belongs to the plaza beside the Museum of Art and History.'),
+    place('Palomar', 420, -14, 20, 'A seven-story hotel by William H. Weeks, from about 1929, and still the tallest thing on the avenue. It came through the 1989 earthquake and is now housing.'),
+    place('Del Mar Theatre', 456, 181, 18, 'An Art Deco movie house from 1936, designed by J. Lloyd Conrich. It was cut into small screens, nearly closed for good, and was restored in 2002.'),
+    place('The Catalyst', 480, 309, 18, 'The best known music club in town. It began as a coffeehouse and delicatessen in the old St. George Hotel in the 1960s and moved into this former bowling alley in 1976.'),
+    place('Civic Auditorium and City Hall', 142, 2, 24, 'The auditorium opened around 1940 and has held everything from basketball to the Cabrillo Festival of Contemporary Music. City Hall across the street is built around a garden courtyard.'),
+    place('Holy Cross Church', 78, -488, 24, 'A Gothic Revival church of 1889, brick painted white, on the site of the Santa Cruz mission. The granite arch beside it was set up for the hundredth anniversary of the mission in 1891.'),
+    place('Mission Santa Cruz', 100, -438, 20, 'The mission was founded in 1791 on the land of the Awaswas-speaking people, who were brought here to live and work, and most of whom died of disease. Its church fell after earthquakes in 1857. This chapel is a copy at about half size, built in 1931.'),
+    // Harbor and campus
+    place('Walton Lighthouse', 2540, 1478, 22, 'The light at the harbor mouth was dedicated in 2002. The white tower is about 42 feet tall and shows a green light. The breakwater is a good place to watch boats come home on Wednesday evenings in summer, when there are informal races.'),
+    place('Small Craft Harbor', 2650, 1100, 40, 'The harbor opened in 1964 in what was Woods Lagoon. Sand drifting along the coast fills its mouth every winter, so a dredge works there for much of the year.'),
+    place('Barn Theater and the Cowell Ranch', -2075, -392, 26, 'The campus was a ranch and lime works before it was a university. This horse barn became a theater in 1968. The kilns, the cook house and the cooperage, where barrels for the lime were made, are just up the road.'),
+    place('McHenry Library', -2498, -2378, 60, 'The main library of the University of California, Santa Cruz stands among redwoods in the middle of campus. Step inside to visit it.', { verb: 'Visit', onInteract: () => window.mathWorld?.teleportTo('mchenryLibrary') }),
+    // Mathematics
+    ...BOARDS.map(([, x, z, , name, description]) => place(name, x, z, 7, description, { type: 'math', verb: 'Study' })),
+    place('The fastest slide', RAMPS.x, RAMPS.z, 9, 'Three balls start together and roll to the same finish line. The straight ramp is the shortest, yet it loses. The winner is the red curve, a cycloid: the path traced by a point on the rim of a rolling wheel. It drops steeply first, so the ball gains speed early. Johann Bernoulli posed this as a challenge in 1696, and Isaac Newton is said to have solved it in one night.', { type: 'math', verb: 'Watch' })
+];

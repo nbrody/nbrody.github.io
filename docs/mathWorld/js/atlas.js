@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { gpsToLocal, getElevation } from './santaCruz/santaCruz.js';
 import { SANTA_CRUZ_LOCATIONS } from './santaCruz/locations.js';
 import { REGIONAL_LOCATIONS } from './regionalLocations.js';
+import { CITY_NODES, cityChildren, cityOf } from './cities/index.js';
 
 // Hierarchical location tree
 //
@@ -20,7 +21,8 @@ import { REGIONAL_LOCATIONS } from './regionalLocations.js';
 //       canada     → banff / montreal / britishColumbia
 //       mexico     → cabo / mexicoCity
 //       newYork    → nyc
-//       illinois   → chicago
+//       illinois   → chicago / chillicothe
+//       caribbean  → barbuda
 //       idaho      → boise
 //       hawaii     → maui
 //       texas, florida (placeholder states)
@@ -35,7 +37,7 @@ const LOCATION_TREE = {
         children: ['northAmerica', 'eurasia', 'southAmerica', 'africa', 'australia']
     },
     northAmerica: {
-        children: ['western', 'canada', 'mexico', 'newYork', 'illinois',
+        children: ['western', 'canada', 'mexico', 'caribbean', 'newYork', 'illinois',
                    'idaho', 'hawaii', 'texas', 'florida'],
         focusLat: 45, focusLon: -100, focusHeight: 4000000
     },
@@ -46,7 +48,7 @@ const LOCATION_TREE = {
 
     // Regional layer (under a continent)
     western: {
-        children: ['norcal', 'socal', 'arizona'],
+        children: ['norcal', 'socal', 'arizona', 'nevada'],
         focusLat: 36.0, focusLon: -116.5, focusHeight: 1900000
     },
 
@@ -58,6 +60,10 @@ const LOCATION_TREE = {
     mexico: {
         children: ['cabo', 'mexicoCity'],
         focusLat: 23.63, focusLon: -102.55, focusHeight: 2500000
+    },
+    caribbean: {
+        children: ['barbuda'],
+        focusLat: 18, focusLon: -64, focusHeight: 1300000
     },
 
     // Country folders inside Eurasia
@@ -78,7 +84,7 @@ const LOCATION_TREE = {
 
     // State-level folders / leaves
     newYork:         { children: ['nyc'],     focusLat: 40.71, focusLon: -74.01,  focusHeight: 600000 },
-    illinois:        { children: ['chicago'], focusLat: 40.00, focusLon: -89.00,  focusHeight: 600000 },
+    illinois:        { children: ['chicago', 'chillicothe'], focusLat: 40.00, focusLon: -89.00,  focusHeight: 600000 },
     idaho:           { children: ['boise'],   focusLat: 44.07, focusLon: -114.74, focusHeight: 600000 },
     hawaii:          { children: ['maui'],    focusLat: 20.80, focusLon: -156.00, focusHeight: 600000 },
     texas:           { children: [],          focusLat: 31.97, focusLon: -99.90,  focusHeight: 600000 },
@@ -87,7 +93,7 @@ const LOCATION_TREE = {
 
     // Sub-regions
     norcal: {
-        children: ['bayArea', 'santaCruz', 'yosemite'],
+        children: ['bayArea', 'santaCruz', 'monterey', 'russianRiver', 'yosemite'],
         focusLat: 37.4, focusLon: -121.8, focusHeight: 400000
     },
     socal: {
@@ -99,22 +105,24 @@ const LOCATION_TREE = {
         focusLat: 34.87, focusLon: -111.76, focusHeight: 550000
     },
 
+    nevada: { children: ['vegas'], focusLat: 38.8, focusLon: -116.4, focusHeight: 550000 },
+
     // City clusters
     bayArea: {
         children: ['berkeley', 'sanFrancisco', 'oakland', 'paloAlto', 'stanford'],
         focusLat: 37.75, focusLon: -122.40, focusHeight: 80000
     },
     santaCruz: {
-        children: ['ucsc', 'boardwalk', 'steamerLane', 'naturalBridges', 'westCliff', 'downtownSC'],
+        children: ['ucsc', ...cityChildren('santaCruz')],
         focusLat: 36.9741, focusLon: -122.0308, focusHeight: 16000
     },
     santaBarbara: {
-        children: ['islaVista', 'ucsb', 'downtownSB'],
+        children: cityChildren('santaBarbara'),
         focusLat: 34.42, focusLon: -119.70, focusHeight: 20000
     },
     la: {
-        children: ['topanga', 'venice', 'ucla', 'laguna'],
-        focusLat: 34.05, focusLon: -118.30, focusHeight: 50000
+        children: ['topanga', 'venice', 'santaMonica', 'malibu', 'ucla', 'laguna'],
+        focusLat: 33.88, focusLon: -118.30, focusHeight: 110000
     },
 
     // Campus group (drills to specific buildings)
@@ -125,31 +133,36 @@ const LOCATION_TREE = {
 
     // NorCal city + nature leaves
     berkeley:     { children: [], focusLat: 37.8719, focusLon: -122.2578, focusHeight: 6000 },
-    sanFrancisco: { children: [], focusLat: 37.7749, focusLon: -122.4194, focusHeight: 10000 },
+    monterey:     { children: [], focusLat: 36.618293, focusLon: -121.9013432, focusHeight: 8000 },
+    russianRiver: { children: [], focusLat: 38.50000, focusLon: -122.99417, focusHeight: 8000 },
+    sanFrancisco: { children: [], focusLat: 37.7955487, focusLon: -122.3934746, focusHeight: 10000 },
     oakland:      { children: [], focusLat: 37.8044, focusLon: -122.2712, focusHeight: 8000 },
     paloAlto:     { children: [], focusLat: 37.4419, focusLon: -122.1430, focusHeight: 8000 },
-    stanford:     { children: [], focusLat: 37.4275, focusLon: -122.1697, focusHeight: 6000 },
+    stanford:     { children: [], focusLat: 37.42692, focusLon: -122.17052, focusHeight: 6000 },
     yosemite:     { children: [], focusLat: 37.8651, focusLon: -119.5383, focusHeight: 60000 },
 
     // Santa Barbara area leaves
-    islaVista:  { children: [], focusLat: 34.4133, focusLon: -119.8610, focusHeight: 4000 },
-    ucsb:       { children: [], focusLat: 34.4140, focusLon: -119.8489, focusHeight: 4000 },
-    downtownSB: { children: [], focusLat: 34.4208, focusLon: -119.6982, focusHeight: 4000 },
+    // (arrival points inside the real-data cities take their position from js/cities)
 
     // LA area leaves
     topanga: { children: [], focusLat: 34.0934, focusLon: -118.6020, focusHeight: 4000 },
     venice:  { children: [], focusLat: 33.9850, focusLon: -118.4695, focusHeight: 5000 },
+    santaMonica: { children: [], focusLat: 34.009924, focusLon: -118.496405, focusHeight: 5000 },
+    malibu:  { children: [], focusLat: 34.0023179, focusLon: -118.8062573, focusHeight: 6500 },
     ucla:    { children: [], focusLat: 34.0689, focusLon: -118.4452, focusHeight: 5000 },
     laguna:  { children: [], focusLat: 33.5427, focusLon: -117.7854, focusHeight: 5000 },
 
     // North America leaves (non-California)
     nyc:      { children: [], focusLat: 40.7128, focusLon: -74.0060,  focusHeight: 20000 },
-    chicago:  { children: [], focusLat: 41.8781, focusLon: -87.6298,  focusHeight: 15000 },
-    boise:    { children: [], focusLat: 43.6150, focusLon: -116.2023, focusHeight: 10000 },
+    chicago:  { children: [], focusLat: 41.8826813, focusLon: -87.6233399, focusHeight: 15000 },
+    chillicothe: { children: [], focusLat: 40.893847, focusLon: -89.503581, focusHeight: 8000 },
+    barbuda:  { children: [], focusLat: 17.549845, focusLon: -61.766146, focusHeight: 8000 },
+    boise:    { children: [], focusLat: 43.60488, focusLon: -116.20634, focusHeight: 10000 },
     maui:     { children: [], focusLat: 20.7984, focusLon: -156.3319, focusHeight: 40000 },
     sedona:   { children: [], focusLat: 34.8245, focusLon: -111.8063, focusHeight: 12000 },
+    vegas:    { children: [], focusLat: 36.1182, focusLon: -115.1714, focusHeight: 12000 },
     banff:    { children: [], focusLat: 51.1784, focusLon: -115.5708, focusHeight: 60000 },
-    montreal: { children: [], focusLat: 45.5017, focusLon: -73.5673,  focusHeight: 12000 },
+    montreal: { children: cityChildren('montreal'), focusLat: 45.507, focusLon: -73.569, focusHeight: 12000 },
     cabo:     { children: [], focusLat: 22.8905, focusLon: -109.9167, focusHeight: 12000 },
     mexicoCity: { children: [], focusLat: 19.4326, focusLon: -99.1332, focusHeight: 20000 },
 
@@ -160,7 +173,7 @@ const LOCATION_TREE = {
     // Asia leaves
     tokyo:     { children: [], focusLat: 35.6762, focusLon: 139.6503, focusHeight: 25000 },
     mumbai:    { children: [], focusLat: 19.0760, focusLon: 72.8777,  focusHeight: 18000 },
-    singapore: { children: [], focusLat: 1.3521,  focusLon: 103.8198, focusHeight: 10000 },
+    singapore: { children: [], focusLat: 1.292851966, focusLon: 103.7796155, focusHeight: 10000 },
 
     // South America leaves
     rioDeJaneiro: { children: [], focusLat: -22.9068, focusLon: -43.1729, focusHeight: 20000 }
@@ -175,6 +188,7 @@ export class Atlas {
         this.currentNode = 'world';  // Current drill-down node
         this.navStack = [];          // Stack of parent nodes for back-navigation
         this.selectedIndex = 0;      // Keyboard/mouse-highlighted child in current folder
+        this.cameraAnimation = 0;
 
         // Store camera state when entering atlas
         this.savedCameraPosition = null;
@@ -188,6 +202,10 @@ export class Atlas {
         // Globe
         this.globe = null;
         this.radius = 6371000;
+        // Geography is initially expressed relative to Santa Cruz. Re-anchor
+        // the whole map around the active scene before every ascent.
+        this.mapFrame = new THREE.Group();
+        this.mathWorld.scene.add(this.mapFrame);
 
         // Raycaster for clicking markers
         this.raycaster = new THREE.Raycaster();
@@ -214,7 +232,7 @@ export class Atlas {
         this.globe.rotation.y = (-scLon - 90) * (Math.PI / 180);
         this.globe.rotation.x = (scLat - 90) * (Math.PI / 180);
 
-        this.mathWorld.scene.add(this.globe);
+        this.mapFrame.add(this.globe);
 
         // Load high-resolution coastline data and render to texture
         this.loadCoastlines();
@@ -225,10 +243,9 @@ export class Atlas {
         const geometry = new THREE.SphereGeometry(this.radius, segments, segments);
 
         // Start with a basic ocean-colored material; coastline texture applied later
-        const material = new THREE.MeshStandardMaterial({
+        // The map should remain legible regardless of the current region's lights.
+        const material = new THREE.MeshBasicMaterial({
             color: 0x1a5276,
-            roughness: 0.7,
-            metalness: 0.05,
             transparent: true,
             opacity: 0.95
         });
@@ -249,51 +266,82 @@ export class Atlas {
     }
 
     /**
-     * Load Natural Earth GeoJSON and render land polygons onto a canvas texture.
-     * This gives us proper coastline detail — California, Italy, Japan, all distinguishable.
+     * Bundle Natural Earth land rather than depending on a cross-origin fetch.
+     * At city zoom a global texture gives only a handful of pixels to the entire
+     * view, so render a local crop and remap the globe's equirectangular UVs.
+     * Natural Earth 1:50m land is public domain: naturalearthdata.com.
      */
     loadCoastlines() {
-        const texSize = 4096;
-        const canvas = document.createElement('canvas');
-        canvas.width = texSize;
-        canvas.height = texSize / 2;
-        const ctx = canvas.getContext('2d');
-
-        // Ocean base
-        ctx.fillStyle = '#1a5276';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        // Load land polygons
-        fetch('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_land.geojson')
-            .then(res => res.json())
-            .then(geojson => {
-                // Draw land fill
-                ctx.fillStyle = '#3a7d44';
-                for (const feature of geojson.features) {
-                    this.drawGeoJSONFeature(ctx, feature, canvas.width, canvas.height);
-                }
-
-                // Apply latitude-based coloring overlay
-                this.applyLatitudeColoring(ctx, canvas.width, canvas.height);
-
-                // Draw coastline outlines for definition
-                ctx.strokeStyle = 'rgba(20, 60, 30, 0.6)';
-                ctx.lineWidth = 1.5;
-                for (const feature of geojson.features) {
-                    this.strokeGeoJSONFeature(ctx, feature, canvas.width, canvas.height);
-                }
-
-                // Create texture from canvas
-                const texture = new THREE.CanvasTexture(canvas);
-                texture.wrapS = THREE.RepeatWrapping;
-                this.globe.material.map = texture;
-                this.globe.material.color.set(0xFFFFFF);
-                this.globe.material.needsUpdate = true;
+        // A lightweight offline fallback keeps land visible even if this asset
+        // is missing or a server cannot load it. Detailed data replaces it.
+        this.landFeatures = [{ geometry: { type: 'Polygon', coordinates: [[
+            [-168,72],[-141,69],[-129,55],[-125,48],[-124,42],[-122,38],
+            [-117,33],[-112,28],[-105,24],[-97,26],[-90,29],[-82,25],
+            [-80,31],[-75,37],[-67,45],[-60,51],[-75,60],[-95,70],[-130,72],[-168,72]
+        ]] } }];
+        this.updateMapTexture();
+        fetch(new URL('../assets/ne_50m_land.geojson', import.meta.url))
+            .then(response => {
+                if (!response.ok) throw new Error(`Map data: ${response.status}`);
+                return response.json();
             })
-            .catch(() => {
-                // Fallback: just use the blue sphere
-                console.warn('Could not load coastline data, using plain globe');
-            });
+            .then(data => {
+                if (!Array.isArray(data.features)) throw new Error('Invalid map data');
+                this.landFeatures = data.features;
+                this.updateMapTexture();
+            })
+            .catch(error => console.warn('Using simplified offline atlas map:', error));
+    }
+
+    updateMapTexture() {
+        if (!this.globe || !this.landFeatures) return;
+        const node = LOCATION_TREE[this.currentNode];
+        const height = node?.focusHeight ?? 15000000;
+        const isLocal = Number.isFinite(node?.focusLat) && Number.isFinite(node?.focusLon) && height < 1000000;
+        const lat = node?.focusLat ?? 0, lon = node?.focusLon ?? 0;
+        const latSpan = isLocal ? Math.min(180, Math.max(3, Math.max(height, 80000) * 5 / 111000)) : 180;
+        const lonSpan = isLocal ? Math.min(360, latSpan * 2 / Math.max(0.3, Math.cos(lat * Math.PI / 180))) : 360;
+        const left = isLocal ? lon - lonSpan / 2 : -180;
+        const bottom = isLocal ? lat - latSpan / 2 : -90;
+        const top = bottom + latSpan;
+        const canvas = document.createElement('canvas');
+        canvas.width = 2048;
+        canvas.height = 1024;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#397b93';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#95ae82';
+        ctx.strokeStyle = '#d6d0a0';
+        ctx.lineWidth = 2;
+        for (const feature of this.landFeatures) {
+            const geometry = feature.geometry;
+            if (!geometry) continue;
+            const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] :
+                geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
+            for (const polygon of polygons) {
+                ctx.beginPath();
+                for (const ring of polygon) {
+                    for (let i = 0; i < ring.length; i++) {
+                        const x = (ring[i][0] - left) / lonSpan * canvas.width;
+                        const y = (top - ring[i][1]) / latSpan * canvas.height;
+                        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                    }
+                    ctx.closePath();
+                }
+                ctx.fill('evenodd');
+                ctx.stroke();
+            }
+        }
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+        texture.repeat.set(360 / lonSpan, 180 / latSpan);
+        texture.offset.set(-(left + 180) / lonSpan, -(bottom + 90) / latSpan);
+        const old = this.globe.material.map;
+        this.globe.material.map = texture;
+        this.globe.material.color.set(0xffffff);
+        this.globe.material.needsUpdate = true;
+        if (old) old.dispose();
     }
 
     drawGeoJSONFeature(ctx, feature, w, h) {
@@ -409,7 +457,7 @@ export class Atlas {
     setupMarkers() {
         this.markerGroup = new THREE.Group();
         this.markerGroup.visible = false;
-        this.mathWorld.scene.add(this.markerGroup);
+        this.mapFrame.add(this.markerGroup);
 
         // Create markers for ALL locations (local + regional)
         for (const [id, data] of Object.entries(SANTA_CRUZ_LOCATIONS)) {
@@ -444,7 +492,7 @@ export class Atlas {
             // Spherical projection for regional markers
             const phi = (90 - locData.lat) * (Math.PI / 180);
             const theta = (locData.lon) * (Math.PI / 180);
-            const r = this.radius + 50000;
+            const r = this.radius + 100;
 
             const p = new THREE.Vector3();
             p.setFromSphericalCoords(r, phi, theta + Math.PI / 2);
@@ -457,6 +505,8 @@ export class Atlas {
             p.applyMatrix4(rotX);
 
             marker.position.set(p.x, p.y - this.radius, p.z);
+            // Orient pins and rings to the local surface instead of world-up.
+            marker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().normalize());
         }
 
         // Smaller marker: pin + sphere + ring
@@ -519,6 +569,16 @@ export class Atlas {
     }
 
     handleKeyDown(e) {
+        if (this.traveling) {
+            if (e.code === 'Escape' && this.cancelTravel) this.cancelTravel();
+            return true;
+        }
+        // Text entry and native button activation must retain their normal behavior.
+        const target = e.target;
+        const isTyping = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+        if (this.isActive && isTyping && e.code !== 'Escape') return false;
+        if (this.isActive && target && target.closest('button') &&
+            (e.code === 'Enter' || e.code === 'Space')) return false;
         if (e.code === 'KeyM') {
             this.toggle();
             return true;
@@ -618,7 +678,7 @@ export class Atlas {
      */
     zoomOut() {
         if (this.currentNode === 'world' && this.navStack.length === 0) {
-            this.close();
+            this.returnToWorld();
             return;
         }
         // Go up one level
@@ -630,14 +690,16 @@ export class Atlas {
         if (this.mathWorld.introPhase !== 'ready') return;
 
         this.isActive = true;
+        this.anchorMapToCurrentLocation();
 
-        // Start at the city-cluster level matching the player's current region.
-        // Both santaCruz and bayArea sit at the same depth in the tree so the
-        // nav stack is the same up to that level.
-        const currentRegion = this.mathWorld.currentRegion;
-        const startNode = (currentRegion === 'bayArea') ? 'bayArea' : 'santaCruz';
+        // Open at the current destination's parent, with its real ancestry.
+        const path = this.pathTo(this.mathWorld.currentLocationId) ||
+            this.pathTo(CITY_NODES[cityOf(this.mathWorld.currentRegion)] || ({ bayArea: 'bayArea', santaBarbara: 'santaBarbara',
+                laBasin: 'la', laguna: 'laguna', sedona: 'sedona', vegas: 'vegas', chicago: 'chicago', barbuda: 'barbuda', chillicothe: 'chillicothe', russianRiver: 'russianRiver', santaMonica: 'santaMonica', malibu: 'malibu', boise: 'boise', singapore: 'singapore', santaCruz: 'santaCruz' })[this.mathWorld.currentRegion]) || ['world'];
+        if (path.length > 1 && this.childStatus(path[path.length - 1]) !== 'folder') path.pop();
+        const startNode = path[path.length - 1];
         this.currentNode = startNode;
-        this.navStack = ['world', 'northAmerica', 'western', 'norcal'];
+        this.navStack = path.slice(0, -1);
         this.selectedIndex = 0;
 
         // Exit pointer lock
@@ -649,6 +711,21 @@ export class Atlas {
         this.savedCameraPosition = this.mathWorld.camera.position.clone();
         this.savedCameraQuaternion = this.mathWorld.camera.quaternion.clone();
         this.savedPlayerEnabled = this.mathWorld.player.enabled;
+        // Regional implementations expose different meshes (including very
+        // large Pacific/bay water planes), so preserve the actual tracked
+        // objects instead of assuming every region is named like Santa Cruz.
+        this.savedTerrainState = (this.mathWorld.terrain?.addedObjects || this.mathWorld.terrain?.objects || [])
+            .filter(object => !object.isLight)
+            .map(object => ({ object, visible: object.visible,
+                materials: (Array.isArray(object.material) ? object.material : [object.material])
+                    .filter(Boolean).map(material => ({ material, opacity: material.opacity })) }));
+        this.savedLocationVisible = this.mathWorld.locationGroup?.visible;
+
+        // Hide the gameplay legend while the atlas is open, preserving the
+        // player's preference for when they return to the world.
+        const controlsHint = this.mathWorld.controlsHint;
+        this.controlsHintWasHidden = controlsHint?.classList.contains('hidden');
+        controlsHint?.classList.add('hidden');
 
         // Disable player
         this.mathWorld.player.disable();
@@ -676,26 +753,18 @@ export class Atlas {
 
         // Animate to the starting cluster view.
         const startTree = LOCATION_TREE[startNode];
-        let targetPos;
-        if (startNode === 'santaCruz') {
-            // SC scene uses local coords; put camera directly above SC origin.
-            const local = gpsToLocal(startTree.focusLat, startTree.focusLon);
-            targetPos = new THREE.Vector3(local.x, startTree.focusHeight, local.z);
-        } else {
-            // Bay Area (and anything else) uses spherical globe coords.
-            targetPos = this.gpsToGlobePosition(
-                startTree.focusLat, startTree.focusLon, startTree.focusHeight
-            );
-        }
+        const targetPos = startNode === 'world' ? this.worldOverviewPosition() :
+            this.resolveCameraTarget(startNode, startTree, startTree.focusHeight || 4000000);
         this.animateCameraTo(targetPos, 1.0);
 
         this.showCurrentLevel();
     }
 
-    close() {
+    close({ resume = true } = {}) {
         if (!this.isActive) return;
 
         this.isActive = false;
+        this.cameraAnimation++; // Cancel any pending camera transition.
         this.currentNode = 'world';
         this.navStack = [];
 
@@ -704,6 +773,9 @@ export class Atlas {
         this.globe.visible = false;
 
         this.hideOverlay();
+        if (this.mathWorld.controlsHint && this.controlsHintWasHidden === false) {
+            this.mathWorld.controlsHint.classList.remove('hidden');
+        }
 
         // Restore camera
         if (this.savedCameraPosition) {
@@ -711,43 +783,26 @@ export class Atlas {
             this.mathWorld.camera.quaternion.copy(this.savedCameraQuaternion);
         }
 
-        // Re-enable player
-        this.mathWorld.player.enable();
-        this.mathWorld.isRunning = true;
-
-        if (this.mathWorld.mobileControls && this.mathWorld.mobileControls.isTouch()) {
-            this.mathWorld.mobileControls.enable();
-        } else {
-            setTimeout(() => this.mathWorld.requestPointerLock(), 100);
-        }
-
-        // Restore terrain/ocean/sky to full visibility
-        const terrain = this.mathWorld.terrain;
-        if (terrain) {
-            if (terrain.terrainMesh) {
-                terrain.terrainMesh.visible = true;
-                terrain.terrainMesh.material.opacity = 1;
-            }
-            if (terrain.shorelineMesh) {
-                terrain.shorelineMesh.visible = true;
-                terrain.shorelineMesh.material.opacity = 1;
-            }
-            if (terrain.oceanMesh) {
-                terrain.oceanMesh.visible = true;
-                terrain.oceanMesh.material.opacity = 0.8;
-            }
-            if (terrain.coastlineFoam) {
-                terrain.coastlineFoam.visible = true;
-                terrain.coastlineFoam.material.opacity = 0.4;
-            }
-            if (terrain.skyMesh) {
-                terrain.skyMesh.visible = true;
+        // A travel transition owns controls until it succeeds or fails.
+        if (resume) {
+            this.mathWorld.player.enable();
+            this.mathWorld.isRunning = true;
+            if (this.mathWorld.mobileControls && this.mathWorld.mobileControls.isTouch()) {
+                this.mathWorld.mobileControls.enable();
+            } else {
+                setTimeout(() => this.mathWorld.requestPointerLock(), 100);
             }
         }
 
-        // Restore location group visibility
-        if (this.mathWorld.locationGroup) {
-            this.mathWorld.locationGroup.visible = true;
+        // Restore exact visibility and opacity, including region-specific water
+        // planes and deliberately hidden objects (such as an exterior interior).
+        for (const state of this.savedTerrainState || []) {
+            state.object.visible = state.visible;
+            for (const entry of state.materials) entry.material.opacity = entry.opacity;
+        }
+        this.savedTerrainState = [];
+        if (this.mathWorld.locationGroup && this.savedLocationVisible !== undefined) {
+            this.mathWorld.locationGroup.visible = this.savedLocationVisible;
         }
 
         // Restore fog + background to the current region's atmosphere
@@ -789,7 +844,7 @@ export class Atlas {
      */
     goBack() {
         if (this.navStack.length === 0) {
-            this.close();
+            this.returnToWorld();
             return;
         }
 
@@ -800,15 +855,41 @@ export class Atlas {
         const tree = LOCATION_TREE[this.currentNode];
         let targetPos;
         if (this.currentNode === 'world') {
-            targetPos = new THREE.Vector3(0, 15000000, 0);
+            targetPos = this.worldOverviewPosition();
         } else if (tree) {
             const focusHeight = tree.focusHeight || 4000000;
             targetPos = this.resolveCameraTarget(this.currentNode, tree, focusHeight);
         } else {
-            targetPos = new THREE.Vector3(0, 15000000, 0);
+            targetPos = this.worldOverviewPosition();
         }
 
         this.animateCameraTo(targetPos, 0.8);
+        this.updateOverlay();
+    }
+
+    // Find a route by walking the actual tree rather than maintaining a second
+    // hand-written ancestry table as destinations are added.
+    pathTo(target, node = 'world', path = []) {
+        if (!target) return null;
+        const next = [...path, node];
+        if (node === target) return next;
+        for (const child of (LOCATION_TREE[node]?.children || [])) {
+            const found = this.pathTo(target, child, next);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    navigateToAncestor(index) {
+        if (index < 0 || index >= this.navStack.length) return;
+        this.currentNode = this.navStack[index];
+        this.navStack = this.navStack.slice(0, index);
+        this.selectedIndex = 0;
+        this.showCurrentLevel();
+        const tree = LOCATION_TREE[this.currentNode];
+        const position = this.currentNode === 'world' ? this.worldOverviewPosition() :
+            this.resolveCameraTarget(this.currentNode, tree, tree.focusHeight || 4000000);
+        this.animateCameraTo(position, 0.8);
         this.updateOverlay();
     }
 
@@ -827,20 +908,13 @@ export class Atlas {
      */
     resolveCameraTarget(nodeId, tree, focusHeight) {
         const isSCNode = nodeId === 'santaCruz' || this.isSantaCruzChild(nodeId);
-        const sceneIsSC = this.mathWorld.currentRegion === 'santaCruz';
-
-        if (isSCNode && sceneIsSC) {
-            const locData = REGIONAL_LOCATIONS[nodeId] || SANTA_CRUZ_LOCATIONS[nodeId];
-            if (locData) {
-                const local = gpsToLocal(locData.lat, locData.lon);
-                return new THREE.Vector3(local.x, focusHeight, local.z);
-            }
-            return new THREE.Vector3(0, focusHeight, 0);
-        }
-
-        const focusLat = (tree && tree.focusLat) || 0;
-        const focusLon = (tree && tree.focusLon) || 0;
-        return this.gpsToGlobePosition(focusLat, focusLon, focusHeight);
+        const cityNode = CITY_NODES[cityOf(this.mathWorld.currentRegion)];
+        const nearLocalTerrain = isSCNode && this.mathWorld.currentRegion === 'santaCruz' ||
+            !!cityNode && (nodeId === cityNode || LOCATION_TREE[cityNode].children.includes(nodeId));
+        const meta = this.getLocationMeta(nodeId);
+        const focusLat = tree?.focusLat ?? meta?.lat ?? 0;
+        const focusLon = tree?.focusLon ?? meta?.lon ?? 0;
+        return this.gpsToGlobePosition(focusLat, focusLon, nearLocalTerrain ? focusHeight : Math.max(focusHeight, 80000));
     }
 
     /**
@@ -864,11 +938,12 @@ export class Atlas {
         }
 
         this.updateSelectedMarkerHighlight();
+        this.updateMapTexture();
     }
 
     // ==================== CAMERA ====================
 
-    gpsToGlobePosition(lat, lon, altitude) {
+    gpsToBasePosition(lat, lon, altitude) {
         const phi = (90 - lat) * (Math.PI / 180);
         const theta = lon * (Math.PI / 180);
         const r = this.radius + altitude;
@@ -886,43 +961,127 @@ export class Atlas {
         return new THREE.Vector3(p.x, p.y - this.radius, p.z);
     }
 
-    animateCameraTo(targetPos, duration) {
+    gpsToGlobePosition(lat, lon, altitude) {
+        const p = this.gpsToBasePosition(lat, lon, altitude);
+        if (this.mapFrame) { this.mapFrame.updateMatrixWorld(true); this.mapFrame.localToWorld(p); }
+        return p;
+    }
+
+    globeCenter() {
+        const p = new THREE.Vector3(0, -this.radius, 0);
+        if (this.mapFrame) { this.mapFrame.updateMatrixWorld(true); this.mapFrame.localToWorld(p); }
+        return p;
+    }
+
+    worldOverviewPosition() {
+        return this.globeCenter().add(new THREE.Vector3(0, this.radius + 15000000, 0));
+    }
+
+    anchorMapToCurrentLocation() {
+        if (!this.mapFrame) return;
+        const meta = this.getLocationMeta(this.mathWorld.currentLocationId);
+        const origin = this.mathWorld.locationGroup?.position;
+        if (!meta || !origin || !Number.isFinite(meta.lat) || !Number.isFinite(meta.lon)) return;
+        const point = this.gpsToBasePosition(meta.lat, meta.lon, 0);
+        const center = new THREE.Vector3(0, -this.radius, 0);
+        const normal = point.clone().sub(center).normalize();
+        // First put the local radial direction up, then align geographic north
+        // with the game's -Z direction. This works in every region.
+        const tilt = new THREE.Quaternion().setFromUnitVectors(normal, new THREE.Vector3(0, 1, 0));
+        const northPoint = this.gpsToBasePosition(Math.min(meta.lat + .001, 89.999), meta.lon, 0);
+        const north = northPoint.sub(point).applyQuaternion(tilt); north.y = 0; north.normalize();
+        const heading = new THREE.Quaternion().setFromUnitVectors(north, new THREE.Vector3(0, 0, -1));
+        this.mapFrame.quaternion.copy(heading.multiply(tilt));
+        this.mapFrame.position.copy(origin).sub(point.applyQuaternion(this.mapFrame.quaternion));
+        this.mapFrame.updateMatrixWorld(true);
+    }
+
+    // One cancellable flight at a time. Camera follows a great-circle arc and
+    // never takes the chord through the globe.
+    animateCameraTo(targetPos, duration = 1) {
         const camera = this.mathWorld.camera;
+        const token = ++this.cameraAnimation;
+        const center = this.globeCenter();
         const startPos = camera.position.clone();
         const startQuat = camera.quaternion.clone();
-        const startTime = performance.now();
-
-        // Target quaternion: looking toward globe center from targetPos
+        const from = startPos.clone().sub(center), to = targetPos.clone().sub(center);
+        const startRadius = from.length(), endRadius = to.length();
+        const fromNormal = from.normalize(), toNormal = to.normalize();
+        const arc = new THREE.Quaternion().setFromUnitVectors(fromNormal, toNormal);
+        const angle = fromNormal.angleTo(toNormal);
         const targetQuat = new THREE.Quaternion();
-        const m = new THREE.Matrix4();
-        // Look from targetPos toward (0, -this.radius, 0) which is globe center
-        // Use North (-Z) as up for consistency
-        const lookTarget = new THREE.Vector3(0, Math.min(0, targetPos.y * 0.3), 0);
-        m.lookAt(targetPos, lookTarget, new THREE.Vector3(0, 0, -1));
-        targetQuat.setFromRotationMatrix(m);
+        const up = new THREE.Vector3(0, 0, -1);
+        if (Math.abs(toNormal.dot(up)) > .98) up.set(0, 1, 0);
+        targetQuat.setFromRotationMatrix(new THREE.Matrix4().lookAt(targetPos, center, up));
+        if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) duration = 0;
+        const startTime = performance.now();
+        return new Promise(resolve => {
+            const animate = () => {
+                if (!this.isActive || token !== this.cameraAnimation) { resolve(false); return; }
+                const t = duration <= 0 ? 1 : Math.min((performance.now() - startTime) / (duration * 1000), 1);
+                const eased = t * t * (3 - 2 * t);
+                const turn = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), arc, eased);
+                const normal = fromNormal.clone().applyQuaternion(turn);
+                const lift = this.radius * Math.sin(angle / 2) * Math.sin(Math.PI * eased) * .3;
+                camera.position.copy(center).addScaledVector(normal, THREE.MathUtils.lerp(startRadius, endRadius, eased) + lift);
+                camera.quaternion.slerpQuaternions(startQuat, targetQuat, eased);
+                if (t < 1) requestAnimationFrame(animate); else resolve(true);
+            };
+            animate();
+        });
+    }
 
-        const animate = () => {
-            if (!this.isActive) return;
+    // Local descent starts above the actual destination, after the coordinate
+    // handoff; there is no proxy scene or pre-rendered arrival.
+    async descendToPlayer() {
+        const camera = this.mathWorld.camera;
+        const end = camera.position.clone(), endRotation = camera.quaternion.clone();
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(endRotation);
+        forward.y = 0; if (forward.lengthSq() < .001) forward.set(0, 0, -1); forward.normalize();
+        const start = end.clone().addScaledVector(forward, -90).add(new THREE.Vector3(0, 180, 0));
+        camera.position.copy(start); camera.lookAt(end.clone().addScaledVector(forward, 20));
+        const startRotation = camera.quaternion.clone();
+        const reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const startTime = performance.now();
+        await new Promise(resolve => {
+            const animate = () => {
+                const t = reduce || this.skipLanding ? 1 : Math.min((performance.now() - startTime) / 1900, 1);
+                const eased = t * t * (3 - 2 * t);
+                camera.position.lerpVectors(start, end, eased);
+                camera.quaternion.slerpQuaternions(startRotation, endRotation, eased);
+                if (t < 1) requestAnimationFrame(animate); else resolve();
+            };
+            animate();
+        });
+    }
 
-            const elapsed = (performance.now() - startTime) / 1000;
-            const t = Math.min(elapsed / duration, 1);
-            const eased = 1 - Math.pow(1 - t, 3);
-
-            camera.position.lerpVectors(startPos, targetPos, eased);
-            camera.quaternion.slerpQuaternions(startQuat, targetQuat, eased);
-
-            if (t < 1) {
-                requestAnimationFrame(animate);
-            }
-        };
-
-        animate();
+    showTravelStatus(name) {
+        const layer = document.createElement('div');
+        layer.setAttribute('role', 'status'); layer.setAttribute('aria-live', 'polite');
+        Object.assign(layer.style, {position:'fixed', inset:'0', zIndex:'1800', pointerEvents:'none',
+            background:'rgba(6,15,17,0)', transition:'background 250ms ease', color:'#f4f4e9', fontFamily:'system-ui,sans-serif'});
+        const card = document.createElement('div');
+        Object.assign(card.style, {position:'absolute', left:'max(24px, env(safe-area-inset-left))', bottom:'max(28px, env(safe-area-inset-bottom))',
+            background:'rgba(12,28,27,.92)', border:'1px solid rgba(230,220,175,.25)', borderRadius:'10px', padding:'16px 20px',
+            boxShadow:'0 12px 35px rgba(0,0,0,.2)', pointerEvents:'auto', minWidth:'230px'});
+        const label = document.createElement('div'); label.textContent = 'TRAVELLING TO';
+        Object.assign(label.style, {fontSize:'.65rem', letterSpacing:'.16em', color:'#d7c28d', fontWeight:'700'});
+        const title = document.createElement('div'); title.textContent = name;
+        Object.assign(title.style, {fontSize:'1.05rem', fontWeight:'600', marginTop:'5px'});
+        const detail = document.createElement('div'); detail.textContent = 'Flying over the map…';
+        Object.assign(detail.style, {fontSize:'.8rem', color:'#d0ddd5', marginTop:'6px'});
+        const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Cancel flight';
+        Object.assign(button.style, {marginTop:'12px', background:'transparent', color:'#f4f4e9', border:'1px solid #9eb2a4',
+            borderRadius:'5px', padding:'7px 12px', cursor:'pointer', font:'inherit', fontSize:'.8rem'});
+        button.addEventListener('click', () => this.cancelTravel?.());
+        card.append(label,title,detail,button); layer.append(card); document.body.append(layer);
+        return { layer, detail, button };
     }
 
     // ==================== INTERACTION ====================
 
     onClick(event) {
-        if (!this.isActive) return;
+        if (!this.isActive || this.traveling) return;
 
         const locId = this.pickMarker(event);
         if (!locId) return;
@@ -936,7 +1095,7 @@ export class Atlas {
     }
 
     onMouseMove(event) {
-        if (!this.isActive) return;
+        if (!this.isActive || this.traveling) return;
 
         const locId = this.pickMarker(event);
 
@@ -984,26 +1143,94 @@ export class Atlas {
         this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
         this.raycaster.setFromCamera(this.mouse, this.mathWorld.camera);
-        const intersects = this.raycaster.intersectObjects(this.markerGroup.children, true);
-        if (intersects.length === 0) return null;
+        const active = this.getCurrentChildrenIds()
+            .map(id => this.markers[id]).filter(marker => marker && marker.visible);
+        const intersects = this.raycaster.intersectObjects(active, true);
+        const center = this.globeCenter();
+        for (const hit of intersects) {
+            let obj = hit.object;
+            while (obj.parent && !obj.userData.locationId) obj = obj.parent;
+            if (!obj.userData.locationId) continue;
+            // Reject pins on the far side of the globe.
+            const worldPosition = obj.getWorldPosition(new THREE.Vector3());
+            const normal = worldPosition.clone().sub(center).normalize();
+            const toCamera = this.mathWorld.camera.position.clone().sub(worldPosition);
+            if (normal.dot(toCamera) >= 0) return obj.userData.locationId;
+        }
+        return null;
+    }
 
-        let obj = intersects[0].object;
-        while (obj.parent && !obj.userData.locationId) obj = obj.parent;
-        return obj.userData.locationId || null;
+    returnToWorld() {
+        const id = this.mathWorld.currentLocationId;
+        if (id && this.getLocationMeta(id)) this.selectLocation(id);
+        else this.close();
     }
 
     async selectLocation(locationId) {
-        let targetId = locationId;
-        if (locationId === 'santaCruz') targetId = 'boardwalk';
-
+        if (this.traveling) return;
+        const targetId = locationId === 'santaCruz' && locationId !== this.mathWorld.currentLocationId ? 'boardwalk' : locationId;
         const locData = SANTA_CRUZ_LOCATIONS[targetId] || REGIONAL_LOCATIONS[targetId];
-        if (!locData || !locData.hasContent) {
-            this.showLockedLocation(locData?.name || locationId);
-            return;
+        if (!locData || !locData.hasContent) { this.showLockedLocation(locData?.name || locationId); return; }
+        this.traveling = true;
+        this.travelCancelled = false;
+        this.skipLanding = false;
+        this.cancelTravel = () => { this.travelCancelled = true; this.cameraAnimation++; };
+        const panel = this.overlay?.querySelector('.atlas-panel-rt');
+        if (panel) { panel.style.opacity = '0'; panel.style.pointerEvents = 'none'; }
+        const status = this.showTravelStatus(locData.name);
+        let committed = false, failure = null;
+        try {
+            const target = this.gpsToGlobePosition(locData.lat, locData.lon, 80000);
+            const arrived = await this.animateCameraTo(target, 1.6);
+            if (!arrived || this.travelCancelled) return;
+            // Momentarily obscure the discontinuity between geographic Earth
+            // coordinates and the destination's local scene coordinates.
+            status.detail.textContent = 'Preparing the destination…';
+            status.button.disabled = true;
+            status.layer.style.background = 'rgba(6,15,17,1)';
+            await new Promise(resolve => setTimeout(resolve, 280));
+            if (this.travelCancelled) return;
+            this.close({ resume: false });
+            if (targetId !== this.mathWorld.currentLocationId) {
+                await this.mathWorld.teleportTo(targetId, { holdControls: true });
+            }
+            committed = true;
+            this.mathWorld.player.disable(); this.mathWorld.isRunning = false;
+            if (this.mathWorld.mobileControls) this.mathWorld.mobileControls.disable();
+            status.detail.textContent = 'Descending into the world…';
+            status.button.textContent = 'Skip descent'; status.button.disabled = false;
+            this.cancelTravel = () => { this.skipLanding = true; };
+            const descent = this.descendToPlayer();
+            // Let the first aerial scene frame render under the opaque mask.
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            status.layer.style.background = 'rgba(6,15,17,0)';
+            await descent;
+            this.mathWorld.isRunning = true; this.mathWorld.player.enable();
+            if (this.mathWorld.mobileControls?.isTouch()) this.mathWorld.mobileControls.enable();
+            else this.mathWorld.requestPointerLock();
+            this.mathWorld.showLocation(locData.name);
+        } catch (error) {
+            console.error('Atlas travel failed:', error);
+            failure = `Could not travel to ${locData.name}. Please try again.`;
+            if (!this.isActive) this.open();
+        } finally {
+            if (panel) { panel.style.opacity = ''; panel.style.pointerEvents = ''; }
+            status.layer.remove(); this.traveling = false; this.cancelTravel = null;
+            // A cancelled flight returns to the map at its previous level.
+            if (!committed && this.isActive) {
+                this.updateOverlay();
+                if (this.travelCancelled) {
+                    const tree = LOCATION_TREE[this.currentNode];
+                    const position = this.currentNode === 'world' ? this.worldOverviewPosition() :
+                        this.resolveCameraTarget(this.currentNode, tree, tree?.focusHeight || 4000000);
+                    this.animateCameraTo(position, .8);
+                }
+                if (failure && this.hoverHint) {
+                    this.hoverHint.textContent = failure;
+                    this.hoverHint.classList.add('atlas-travel-error');
+                }
+            }
         }
-
-        this.close();
-        await this.mathWorld.teleportTo(targetId);
     }
 
     showLockedLocation(name) {
@@ -1026,72 +1253,95 @@ export class Atlas {
     }
 
     updateOverlay() {
-        // Build breadcrumb trail
-        const nameFor = (nodeId) => {
-            const loc = this.getLocationMeta(nodeId);
-            return loc ? loc.name : (nodeId === 'world' ? 'Earth' : nodeId);
-        };
-
-        const currentName = nameFor(this.currentNode);
-        const breadcrumbs = this.navStack.map(nameFor).join(' › ');
-
+        const nameFor = (id) => this.getLocationMeta(id)?.name || (id === 'world' ? 'Earth' : id);
+        const escape = (value) => String(value).replace(/[&<>"']/g, c => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[c]);
         const childIds = this.getCurrentChildrenIds();
         this.clampSelectedIndex();
-        const canGoBack = this.navStack.length > 0;
-
-        const STATUS_ICON = { folder: '▸', leaf: '✦', locked: '✕' };
-        const STATUS_LABEL = { folder: 'Explore', leaf: 'Visit', locked: 'Locked' };
-
+        const STATUS_ICON = { folder: '▸', leaf: '✦', locked: '·' };
+        const STATUS_LABEL = { folder: 'Explore', leaf: 'Visit', locked: 'Coming soon' };
         const listHTML = childIds.length === 0
-            ? '<li class="atlas-list-empty">Nothing to explore here.</li>'
+            ? '<li class="atlas-list-empty">Nothing to explore here yet.</li>'
             : childIds.map((id, i) => {
-                const meta = this.getLocationMeta(id);
                 const status = this.childStatus(id);
                 const sel = i === this.selectedIndex ? ' selected' : '';
-                const label = (meta && meta.name) || id;
-                return (
-                    `<li class="atlas-list-item ${status}${sel}" data-loc-id="${id}" data-index="${i}">` +
-                        `<span class="atlas-list-icon ${status}">${STATUS_ICON[status]}</span>` +
-                        `<span class="atlas-list-name">${label}</span>` +
-                        `<span class="atlas-list-badge ${status}">${STATUS_LABEL[status]}</span>` +
-                    `</li>`
-                );
+                const label = escape(nameFor(id));
+                return `<li><button type="button" class="atlas-list-item ${status}${sel}" data-loc-id="${escape(id)}" data-index="${i}" ${status === 'locked' ? 'aria-disabled="true"' : ''}>` +
+                    `<span class="atlas-list-icon ${status}" aria-hidden="true">${STATUS_ICON[status]}</span>` +
+                    `<span class="atlas-list-name">${label}</span>` +
+                    `<span class="atlas-list-badge ${status}">${STATUS_LABEL[status]}</span></button></li>`;
             }).join('');
-
-        const upLabel = canGoBack ? 'Up' : 'Close';
-
+        const breadcrumbs = this.navStack.map((id, i) =>
+            `<button type="button" class="atlas-crumb" data-ancestor="${i}">${escape(nameFor(id))}</button>`
+        ).join('<span aria-hidden="true"> / </span>');
+        // List only directly visitable leaves. Folders with content (e.g.
+        // Santa Cruz) are intentionally excluded to avoid duplicate aliases.
+        const destinations = Object.entries({ ...REGIONAL_LOCATIONS, ...SANTA_CRUZ_LOCATIONS })
+            .filter(([id, meta]) => meta.hasContent && this.childStatus(id) === 'leaf')
+            .sort((a, b) => a[1].name.localeCompare(b[1].name));
+        const destinationsHTML = destinations.map(([id, meta]) =>
+            `<li><button type="button" class="atlas-destination" data-destination="${escape(id)}" data-search="${escape(`${meta.name} ${meta.description || ''}`.toLowerCase())}">` +
+            `<span>${escape(meta.name)}</span><span aria-hidden="true">↗</span></button></li>`
+        ).join('');
+        const hadFocus = this.overlay.contains(document.activeElement);
         this.overlay.innerHTML = `
-            <div class="atlas-panel-rt">
-                ${breadcrumbs ? `<div class="atlas-breadcrumbs">${breadcrumbs}</div>` : ''}
-                <div class="atlas-current">${currentName}</div>
-                <ul class="atlas-list">${listHTML}</ul>
-                <div class="atlas-legend">
-                    <span><kbd>↑</kbd><kbd>↓</kbd> Select</span>
-                    <span><kbd>↵</kbd> Go</span>
-                    <span><kbd>M</kbd>/<kbd>Esc</kbd> ${upLabel}</span>
+            <section class="atlas-panel-rt" aria-label="Atlas navigation">
+                <div class="atlas-toolbar"><span class="atlas-eyebrow">Atlas</span>
+                    <button type="button" class="atlas-close-action" aria-label="Close atlas">Close <span aria-hidden="true">×</span></button>
                 </div>
-            </div>
-            <div class="atlas-location-hint" id="atlas-hover-hint"></div>
-        `;
+                <nav class="atlas-breadcrumbs" aria-label="Location path">${breadcrumbs}</nav>
+                <div class="atlas-heading"><h2 class="atlas-current" tabindex="-1">${escape(nameFor(this.currentNode))}</h2>
+                    <button type="button" class="atlas-back-action">${this.navStack.length ? '← Back' : '← Close'}</button></div>
+                <ul class="atlas-list">${listHTML}</ul>
+                <details class="atlas-destinations" open>
+                    <summary>Places to visit <span>${destinations.length}</span></summary>
+                    <label class="atlas-search-label" for="atlas-search">Find a place</label>
+                    <input id="atlas-search" class="atlas-search" type="search" placeholder="Search destinations" autocomplete="off">
+                    <ul class="atlas-destination-list">${destinationsHTML}</ul>
+                    <p class="atlas-no-results" hidden>No matching places.</p>
+                </details>
+                <div class="atlas-legend"><span><kbd>↑</kbd><kbd>↓</kbd> Select</span>
+                    <span><kbd>↵</kbd> Go</span><span><kbd>Esc</kbd> Back</span></div>
+            </section>
+            <div class="atlas-location-hint" id="atlas-hover-hint" aria-live="polite"></div>`;
         this.hoverHint = document.getElementById('atlas-hover-hint');
-
-        // Wire up list row interactions.
-        this.overlay.querySelectorAll('.atlas-list-item').forEach(li => {
-            const index = parseInt(li.dataset.index, 10);
-            const id = li.dataset.locId;
-            li.addEventListener('click', (ev) => {
-                ev.stopPropagation();
+        this.overlay.querySelector('.atlas-close-action').addEventListener('click', () => this.returnToWorld());
+        this.overlay.querySelector('.atlas-back-action').addEventListener('click', () => this.goBack());
+        this.overlay.querySelectorAll('.atlas-crumb').forEach(button =>
+            button.addEventListener('click', () => this.navigateToAncestor(Number(button.dataset.ancestor))));
+        this.overlay.querySelectorAll('.atlas-list-item').forEach(button => {
+            const index = Number(button.dataset.index);
+            const id = button.dataset.locId;
+            button.addEventListener('click', () => {
                 this.selectedIndex = index;
                 this.activateChild(id);
                 this.refreshListSelection(false);
             });
-            li.addEventListener('mouseenter', () => {
+            button.addEventListener('focus', () => {
+                this.selectedIndex = index;
+                this.refreshListSelection(false);
+            });
+            button.addEventListener('mouseenter', () => {
                 if (this.selectedIndex !== index) {
                     this.selectedIndex = index;
                     this.refreshListSelection(false);
                 }
             });
         });
+        this.overlay.querySelectorAll('.atlas-destination').forEach(button =>
+            button.addEventListener('click', () => this.selectLocation(button.dataset.destination)));
+        this.overlay.querySelector('.atlas-search').addEventListener('input', event => {
+            const query = event.target.value.trim().toLowerCase();
+            let count = 0;
+            this.overlay.querySelectorAll('.atlas-destination').forEach(button => {
+                const match = button.dataset.search.includes(query);
+                button.parentElement.hidden = !match;
+                if (match) count++;
+            });
+            this.overlay.querySelector('.atlas-no-results').hidden = count !== 0;
+        });
+        if (hadFocus) this.overlay.querySelector('.atlas-current').focus({ preventScroll: true });
     }
 
     /**
@@ -1155,9 +1405,17 @@ export class Atlas {
     update(delta) {
         if (!this.isActive) return;
 
-        const cameraHeight = this.mathWorld.camera.position.y;
+        const globeCenter = this.globeCenter();
+        const cameraHeight = Math.max(1, this.mathWorld.camera.position.distanceTo(globeCenter) - this.radius);
         const time = performance.now() * 0.001;
         const terrain = this.mathWorld.terrain;
+
+        // Restore source visibility before the per-frame fade below. At globe
+        // height all region geometry is hidden after the fade: its tangent-plane
+        // water would otherwise sit above and obscure the curved earth.
+        if (cameraHeight < 50000) {
+            for (const state of this.savedTerrainState || []) state.object.visible = state.visible;
+        }
 
         // ===== SMOOTH MULTI-SCALE CROSSFADE =====
         // The key insight: overlap the fade-out of terrain with the fade-in of the globe
@@ -1242,8 +1500,12 @@ export class Atlas {
                     (cameraHeight - locFadeStart) / (locFadeEnd - locFadeStart),
                     0.0, 1.0
                 );
-                this.mathWorld.locationGroup.visible = locT < 0.99;
+                this.mathWorld.locationGroup.visible = this.savedLocationVisible !== false && locT < 0.99;
             }
+        }
+
+        if (cameraHeight >= 50000) {
+            for (const state of this.savedTerrainState || []) state.object.visible = false;
         }
 
         // --- Sky / space transition ---

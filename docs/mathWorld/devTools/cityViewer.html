@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>City viewer</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ea}canvas{display:block}#t{position:fixed;left:12px;bottom:10px;font:13px Inter,system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #0009}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.min.js"}}</script>
+<div id="t">Loading</div>
+<!-- Fast look at one city without booting the game: cityViewer.html?city=santaCruz . Driven by cityShot.mjs, or fly with WASD + drag. -->
+<script type="module">
+import * as THREE from 'three';
+import { createCity } from '../js/cities/index.js';
+const q = new URLSearchParams(location.search), t = document.getElementById('t'), R = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, preserveDrawingBuffer: true });
+R.setSize(innerWidth, innerHeight); R.setPixelRatio(+q.get('dpr') || Math.min(devicePixelRatio, 2)); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.info.autoReset = false; document.body.append(R.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, .1, 1e8); cam.rotation.order = 'YXZ';
+const t0 = performance.now(), world = await createCity('city:' + (q.get('city') || 'santaCruz'), scene, R), marks = [];
+await world.generate(m => { marks.push([m, Math.round(performance.now() - t0)]); t.textContent = m; }); world.setVisible(true);
+const a = world.atmosphere; scene.fog = new THREE.Fog(a.color, a.near, a.far); scene.background = new THREE.Color(a.color);
+let time = 0; const draw = dt => { time += dt; world.update(dt, time, cam.position, cam); R.info.reset(); R.render(scene, cam); };
+/** Stand at lat/lon, `h` meters above the surface, facing a compass heading, pitch in degrees. */
+async function view(lat, lon, h = 1.7, heading = 0, pitch = 0, fov = 60, abs = false) {
+    const p = world.frame.toLocal(lat, lon); cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(p.x, abs ? h : Math.max(0, world.surfaceAt(p.x, p.z, h > 40 ? Infinity : world.field.at(p.x, p.z) + 6)) + h, p.z); cam.rotation.set(pitch * Math.PI / 180, -heading * Math.PI / 180, 0); cam.updateMatrixWorld();
+    const s0 = performance.now(); await world.settle(p.x, p.z); for (let i = 0; i < 4; i++) draw(.05); const s1 = performance.now(); const g = R.getContext(), px = new Uint8Array(4); for (let i = 0; i < 12; i++) { draw(.016); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); }
+    return { street: world.streetAt(p.x, p.z), ground: +world.field.at(p.x, p.z).toFixed(1), x: +p.x.toFixed(1), z: +p.z.toFixed(1), settle: Math.round(s1 - s0), ms: +((performance.now() - s1) / 12).toFixed(1), calls: R.info.render.calls, tris: R.info.render.triangles };
+}
+/** Points along a named street: street('Pacific Avenue') gives up to 12 [lat, lon, heading] to use with view(). */
+const street = (name, n = 12) => { const o = []; for (const r of world.furniture.roads) if (r.n?.toLowerCase().includes(name.toLowerCase())) for (let i = 0; i + 3 < r.q.length; i += 2) { const x = (r.q[i] + r.q[i + 2]) / 2, z = (r.q[i + 1] + r.q[i + 3]) / 2, a = world.frame.toGps ? world.frame.toGps(x, z) : { lat: world.frame.lat0 - z / world.frame.mLat, lon: world.frame.lon0 + x / world.frame.mLon }; o.push([+a.lat.toFixed(6), +a.lon.toFixed(6), Math.round((Math.atan2(r.q[i + 2] - r.q[i], -(r.q[i + 3] - r.q[i + 1])) * 180 / Math.PI + 360) % 360)]); } return o.filter((_, i) => i % Math.ceil(o.length / n) === 0); };
+/** Stand in the middle of a named street at fraction t of its mapped pieces. */
+const stand = (name, t = .5, turn = 0, ...rest) => { const s = street(name, 400), p = s[Math.min(s.length - 1, s.length * t | 0)]; if (!p) throw new Error('No street ' + name); return view(p[0], p[1], 1.7, p[2] + turn, ...rest); };
+Object.assign(window, { street, stand, THREE, world, cam, scene, R, view, draw, marks }); window.ready = { load: Math.round(performance.now() - t0), marks, geometries: R.info.memory.geometries, textures: R.info.memory.textures }; t.textContent = '';
+if (!q.has('shot')) {
+    const o = Object.values((await import(`../js/cities/${q.get('city') || 'santaCruz'}/destinations.js`)).default)[0]; await view(o.lat, o.lon, 1.7, o.heading);
+    const K = {}; onkeydown = e => K[e.code] = 1; onkeyup = e => K[e.code] = 0; onpointermove = e => { if (e.buttons) { cam.rotation.y += e.movementX * .003; cam.rotation.x += e.movementY * .003; } }; let l = performance.now();
+    R.setAnimationLoop(n => { const d = Math.min(.05, (n - l) / 1000); l = n; const v = (K.ShiftLeft ? 60 : 8) * d, f = new THREE.Vector3(+!!K.KeyD - +!!K.KeyA, 0, +!!K.KeyS - +!!K.KeyW).multiplyScalar(v).applyQuaternion(cam.quaternion); cam.position.add(f); if (K.Space) cam.position.y += v; cam.position.y = Math.max(cam.position.y, world.field.at(cam.position.x, cam.position.z) + 1.7); draw(d); });
+}
+</script>

@@ -8,11 +8,23 @@
  * - Arcade buildings
  */
 import * as THREE from 'three';
+import { createTreeNursery } from '../../devTools/treeNursery/trees.js';
 
 export class BeachBoardwalk {
-    constructor(locationGroup) {
+    constructor(locationGroup, terrainHeightFn = null) {
         this.group = locationGroup;
+        this.terrainHeightFn = terrainHeightFn;
         this.animatedObjects = [];
+        this.treeNursery = createTreeNursery();
+        this.treeSerial = 0;
+    }
+
+    // The boardwalk and beach are intentionally graded flat around the
+    // measured coastal origin; outside the built area use regional terrain.
+    getTerrainHeight(x, z) {
+        if (Math.abs(x) <= 125 && z >= -35 && z <= -5) return .5;
+        if (Math.abs(x) <= 150 && z >= -35 && z <= 80) return 0;
+        return this.terrainHeightFn ? this.terrainHeightFn(x, z) : 0;
     }
 
     async generate() {
@@ -44,6 +56,7 @@ export class BeachBoardwalk {
         beach.rotation.x = -Math.PI / 2;
         beach.position.set(0, 0, 30);
         beach.receiveShadow = true;
+        beach.userData.noCollision = true;
         this.group.add(beach);
 
         // Beach umbrellas
@@ -1123,53 +1136,8 @@ export class BeachBoardwalk {
     }
 
     createPalmTree() {
-        const palm = new THREE.Group();
-
-        // Trunk
-        const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.3, 0.5, 8, 8),
-            new THREE.MeshStandardMaterial({ color: 0x8B7355 })
-        );
-        trunk.position.y = 4;
-        palm.add(trunk);
-
-        // Fronds
-        const frondMat = new THREE.MeshStandardMaterial({
-            color: 0x228B22,
-            side: THREE.DoubleSide
-        });
-        for (let i = 0; i < 8; i++) {
-            const angle = (i / 8) * Math.PI * 2;
-            const frond = new THREE.Mesh(
-                new THREE.ConeGeometry(0.5, 4, 4),
-                frondMat
-            );
-            frond.position.set(
-                Math.cos(angle) * 1.5,
-                8,
-                Math.sin(angle) * 1.5
-            );
-            frond.rotation.x = Math.PI / 2 + 0.5;
-            frond.rotation.z = angle;
-            palm.add(frond);
-        }
-
-        // Coconuts
-        const coconutMat = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
-        for (let i = 0; i < 3; i++) {
-            const coconut = new THREE.Mesh(
-                new THREE.SphereGeometry(0.2, 8, 8),
-                coconutMat
-            );
-            coconut.position.set(
-                (Math.random() - 0.5) * 0.8,
-                7.5,
-                (Math.random() - 0.5) * 0.8
-            );
-            palm.add(coconut);
-        }
-
-        return palm;
+        return this.treeNursery.createTree({ species: 'mexicanFanPalm',
+            seed: `boardwalk-palm-${this.treeSerial++}`, height: 9 });
     }
 
     createArcadeBuildings() {
@@ -1249,6 +1217,8 @@ export class BeachBoardwalk {
             }
         });
     }
+
+    dispose() { this.treeNursery.dispose(); }
 
     getInteractables() {
         const interactables = [];

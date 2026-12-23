@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Building Studio · MathWorld</title>
+<link rel="stylesheet" href="../treeNursery/nursery.css"><link rel="stylesheet" href="studio.css">
+<script type="importmap">{"imports":{"three":"../../vendor/three/three.module.min.js"}}</script></head>
+<body><main class="app">
+<header class="header"><a href="../">← Asset workshop</a><span>DEV TOOLS <i>/</i> BUILDING STUDIO</span></header>
+<section class="intro"><div><p class="eyebrow">FORM STUDIES / 02</p><h1>Building Studio<span>.</span></h1><p>Give each place its own architecture within a shared visual language. Tune a form, then use it in the world.</p></div><div class="badge">PROCEDURAL<br><b>01 — 06</b></div></section>
+<div class="workspace"><aside class="controls" aria-label="Building settings">
+<div class="section-title"><span>01 / LANGUAGE</span><span>LIVE STUDY</span></div>
+<label for="style">Building style</label><select id="style"></select><p class="species-latin" id="description"></p><div class="rule"></div>
+<div class="section-title"><span>02 / FORM</span><span>WORLD UNITS</span></div>
+<label for="width">Width <output id="width-value"></output></label><input id="width" type="range" min="6" max="32" step="1"><div class="scale"><span>6 m</span><span>32 m</span></div>
+<label for="depth">Depth <output id="depth-value"></output></label><input id="depth" type="range" min="5" max="24" step="1"><div class="scale"><span>5 m</span><span>24 m</span></div>
+<label for="height">Height <output id="height-value"></output></label><input id="height" type="range" min="4" max="50" step="1"><div class="scale"><span>4 m</span><span>50 m</span></div>
+<label for="floors">Floors <output id="floors-value"></output></label><input id="floors" type="range" min="1" max="12" step="1">
+<label for="seed">Variation seed</label><div class="seed-row"><input id="seed" value="block-01"><button id="vary" type="button">New variation</button></div>
+<p class="note">Drag to rotate. Scroll to zoom. Building dimensions are in world units and variations are repeatable.</p>
+</aside><section class="stage" aria-label="Building preview"><div class="stage-top"><span>BUILDING VIEW</span><span>● &nbsp; REALTIME</span></div><canvas id="view" aria-label="Three-dimensional building preview"></canvas><div class="stage-caption"><div><span>SELECTED STYLE</span><strong id="stage-name"></strong></div><span>DRAG TO ROTATE ↗</span></div></section></div>
+<section class="code-section"><div><p class="eyebrow">READY FOR THE WORLD</p><h2>Place this building.</h2><p>Create one studio per level, then place each building at terrain height. Entrances are decorative; bespoke interiors remain separate.</p></div><div class="code-card"><div class="code-head"><span>JAVASCRIPT / ES MODULE</span><button id="copy" type="button">Copy code</button></div><pre><code id="snippet"></code></pre></div></section>
+<footer>MathWorld · Building Studio <a href="README.md">API &amp; design notes ↗</a></footer></main><script type="module" src="preview.js"></script></body></html>

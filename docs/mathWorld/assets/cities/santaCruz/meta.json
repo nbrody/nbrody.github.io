@@ -1,0 +1,60 @@
+{
+ "id": "santaCruz",
+ "name": "Santa Cruz, California",
+ "origin": {
+  "lat": 36.9741,
+  "lon": -122.0308
+ },
+ "mPerLat": 110977.1644,
+ "mPerLon": 89041.9395,
+ "bounds": {
+  "x0": -4225,
+  "x1": 2943,
+  "z0": -3684,
+  "z1": 3484
+ },
+ "height": {
+  "cols": 2390,
+  "rows": 2390,
+  "cell": 3,
+  "scale": 0.02,
+  "offset": -60
+ },
+ "ground": {
+  "nx": 7,
+  "nz": 7,
+  "size": 1024
+ },
+ "far": {
+  "radius": 45000,
+  "n": 512,
+  "scale": 0.05,
+  "offset": -60
+ },
+ "trees": 260000,
+ "species": [
+  "broadleaf",
+  "oak",
+  "maple",
+  "redwood",
+  "conifer",
+  "cypress",
+  "eucalyptus",
+  "palmFan",
+  "palmDate",
+  "pine",
+  "birch",
+  "shrub",
+  "willow",
+  "sycamore",
+  "jacaranda",
+  "olive"
+ ],
+ "built": "2026-12-22",
+ "credits": [
+  "© OpenStreetMap contributors (ODbL)",
+  "Overture Maps Foundation",
+  "USGS 3DEP and NAIP (public domain)",
+  "Canopy height: Meta / World Resources Institute (CC BY 4.0)"
+ ]
+}

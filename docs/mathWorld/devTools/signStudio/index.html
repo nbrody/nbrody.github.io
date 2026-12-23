@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign Studio · MathWorld</title>
+  <link rel="stylesheet" href="../treeNursery/nursery.css">
+  <script type="importmap">{"imports":{"three":"../../vendor/three/three.module.min.js"}}</script>
+</head>
+<body><main class="app">
+  <header class="header"><a href="../">← Asset workshop</a><span>DEV TOOLS <i>/</i> SIGN STUDIO</span></header>
+  <section class="intro"><div><p class="eyebrow">FIELD STUDIES / 04</p><h1>Sign Studio<span>.</span></h1><p>Make a clear, consistent sign for a trail, a campus, or a night on the promenade.</p></div><div class="badge">WAYFINDING<br><b>01 — 03</b></div></section>
+  <div class="workspace">
+    <aside class="controls" aria-label="Sign settings">
+      <div class="section-title"><span>01 / MESSAGE</span><span>LIVE STUDY</span></div>
+      <label for="title">Title</label><input id="title" maxlength="100" value="RED ROCK CROSSING">
+      <label for="subtitle">Subtitle</label><input id="subtitle" maxlength="100" value="Oak Creek · Viewpoint">
+      <label for="arrow">Direction</label><select id="arrow"><option value="none">No arrow</option><option value="left">Left</option><option value="right" selected>Right</option></select>
+      <label for="preset">Style</label><select id="preset"></select>
+      <div class="rule"></div><div class="section-title"><span>02 / FORM</span><span>WORLD UNITS</span></div>
+      <label for="mount">Mount</label><select id="mount"><option value="post">Ground post</option><option value="wall">Wall panel</option></select>
+      <label for="width">Panel width <output id="width-value"></output></label><input id="width" type="range" min="1" max="12" step="0.1" value="4"><div class="scale"><span>1 m</span><span>12 m</span></div>
+      <label for="height">Panel height <output id="height-value"></output></label><input id="height" type="range" min="0.5" max="5" step="0.1" value="1.6"><div class="scale"><span>0.5 m</span><span>5 m</span></div>
+      <p class="note">Drag the sign to rotate the view; scroll to zoom. The readable face points toward local +Z.</p>
+    </aside>
+    <section class="stage" aria-label="Sign preview"><div class="stage-top"><span>SIGN VIEW</span><span>● &nbsp; REALTIME</span></div><canvas id="view" aria-label="Three-dimensional sign preview"></canvas><div class="stage-caption"><div><span>SELECTED STYLE</span><strong id="stage-name"></strong></div><span>DRAG TO ROTATE ↗</span></div></section>
+  </div>
+  <section class="code-section"><div><p class="eyebrow">READY FOR THE WORLD</p><h2>Place this sign.</h2><p>Place a post sign on the terrain or align a wall panel to a facade. Rotate it so the readable front faces the visitor.</p></div><div class="code-card"><div class="code-head"><span>JAVASCRIPT / ES MODULE</span><button id="copy" type="button">Copy code</button></div><pre><code id="snippet"></code></pre></div></section>
+  <footer>MathWorld · Sign Studio <a href="README.md">API &amp; placement guide ↗</a></footer>
+</main><script type="module" src="preview.js"></script></body></html>

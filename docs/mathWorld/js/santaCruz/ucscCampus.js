@@ -4,14 +4,65 @@
  * Local details only - terrain handled by regional santaCruz.js
  */
 import * as THREE from 'three';
+import { createTreeNursery, pickSpecies, SPECIES } from '../../devTools/treeNursery/trees.js';
+import { createBuildingStudio } from '../../devTools/buildingStudio/buildings.js';
+import { createUcscLandmarkStudio } from '../../devTools/buildingStudio/ucscLandmarks.js';
+import { createSign } from '../../devTools/signStudio/signs.js';
 import { chalkTexture, chalkDescription } from '../shared/chalkboards.js';
+import { bridgeRavineDepth, createMcHenryBridge } from './mchenryBridge.js';
+import { campusRouteSegments, createCampusPaths } from './campusPaths.js';
+import { QUARRY_PADS, inQuarryClearing, createQuarryPlaza } from './quarryPlaza.js';
+
+// Geographic datum is offset from McHenry's mapped center to account for
+// the authored library model's local center around (5,-24); see refs/README.md.
+const UCSC_DATUM = { lat: 36.9954384, lon: -122.0588675 };
+const toLocal = (lat, lon) => ({
+    x: (lon - UCSC_DATUM.lon) * 111000 * Math.cos(UCSC_DATUM.lat * Math.PI / 180),
+    z: (UCSC_DATUM.lat - lat) * 111000
+});
+// Existing OSM centers and UCSC's official facilities GIS centers. Footprints
+// are simplified, interpretive studio models rather than architectural surveys.
+const CAMPUS_BUILDINGS = [
+    { id: 'arc', name: 'Academic Resources Center', ...toLocal(36.9942954, -122.0595083), width: 24, depth: 16, height: 9, floors: 2, style: 'campusConcrete', description: 'Academic Resources Center, south of McHenry Library.' },
+    { id: 'darc', name: 'Digital Arts Research Center', ...toLocal(36.9938544, -122.0605582), width: 20, depth: 14, height: 10, floors: 2, style: 'modernGlass', description: 'Digital Arts Research Center, a campus setting for art, media and research.' },
+    { id: 'elena-baskin', name: 'Elena Baskin Visual Arts Center', ...toLocal(36.9946885, -122.0608294), width: 24, depth: 16, height: 9, floors: 2, style: 'campusConcrete', description: 'Elena Baskin Visual Arts Center, in the campus arts area west of McHenry Library.' },
+    { id: 'arc-multipurpose', name: 'Academic Resource Center Multipurpose Building', ...toLocal(36.99411643, -122.05894524), width: 15, depth: 22, rotation: .202, height: 7, floors: 1, style: 'campusConcrete', description: 'A multipurpose space just southeast of the Academic Resource Center.' },
+    { id: 'baskin-b', name: 'Elena Baskin Building B', ...toLocal(36.99487841, -122.06094707), width: 7, depth: 5, rotation: .044, height: 6, floors: 1, style: 'campusConcrete', description: 'One of the studios and classrooms in the Visual Arts complex.' },
+    { id: 'baskin-g', name: 'Elena Baskin Building G', ...toLocal(36.99439723, -122.06053681), width: 22, depth: 17, rotation: .044, height: 7, floors: 1, style: 'campusConcrete', description: 'A building in UCSC’s Visual Arts complex.' },
+    { id: 'baskin-i', name: 'Elena Baskin Building I', ...toLocal(36.99459163, -122.06010642), width: 10, depth: 10, rotation: -.482, height: 7, floors: 1, style: 'campusConcrete', description: 'Part of the wooded Visual Arts complex west of the library.' },
+    { id: 'baskin-j', name: 'Elena Baskin Building J', ...toLocal(36.99433674, -122.06022285), width: 15, depth: 12, rotation: .044, height: 7, floors: 1, style: 'campusConcrete', description: 'One of the Visual Arts complex’s smaller buildings.' },
+    { id: 'media-theater', name: 'Media Theater', ...toLocal(36.99520649, -122.06164246), width: 18, depth: 28, rotation: .102, height: 10, floors: 1, style: 'campusConcrete', description: 'The Media Theater in the Theater Arts complex.' },
+    { id: 'hahn', name: 'Hahn Student Services', ...toLocal(36.99607934, -122.05701666), width: 40, depth: 40, rotation: -.152, height: 14, floors: 3, style: 'campusConcrete', description: 'Student services and advising, across the campus core east of McHenry.' },
+    { id: 'kerr', name: 'Kerr Hall', ...toLocal(36.99699586, -122.0619657), width: 26, depth: 62, height: 14, floors: 3, style: 'campusConcrete', description: 'A campus administration building northwest of McHenry Library.' }
+];
+// Conservative axis-aligned extents contain each rotated studio footprint.
+const boundsFor = b => {
+    const c = Math.abs(Math.cos(b.rotation || 0)), s = Math.abs(Math.sin(b.rotation || 0));
+    return { halfX: (b.width * c + b.depth * s) / 2, halfZ: (b.width * s + b.depth * c) / 2 };
+};
+const CAMPUS_PADS = [
+    { x: 0, z: -35, minX: -29, maxX: 40, minZ: -60, maxZ: 32, margin: 14, arrival: true },
+    ...CAMPUS_BUILDINGS.map(b => {
+        const { halfX, halfZ } = boundsFor(b);
+        return { ...b, minX: b.x - halfX - 3, maxX: b.x + halfX + 3,
+            minZ: b.z - halfZ - 3, maxZ: b.z + halfZ + 3, margin: 8 };
+    }),
+    ...QUARRY_PADS
+];
 
 export class UCSCCampus {
-    constructor(campusGroup, terrainHeightFn = null) {
+    constructor(campusGroup, terrainHeightFn = null, regionalTerrain = null) {
         this.group = campusGroup;
-        this.worldSize = 300;
+        this.regionalTerrain = regionalTerrain;
+        this.worldSize = 700;
+        this.terrainResolution = 350; // two-metre vertices
         // Terrain height function provided by main.js to query regional terrain
         this.terrainHeightFn = terrainHeightFn;
+        this.randomState = 0x55435343;
+        this.treeNursery = createTreeNursery();
+        this.buildingStudio = createBuildingStudio();
+        this.landmarkStudio = createUcscLandmarkStudio(this.buildingStudio);
+        this.treeSerial = 0;
     }
 
     // Set terrain height function after construction if needed
@@ -29,14 +80,18 @@ export class UCSCCampus {
         this.createBoulders();
         this.createPaths();
         this.createMcHenryLibrary();
-        this.createGulchAndBridge();
+        this.createArrivalCourt();
+        this.createCampusBuildings();
+        createQuarryPlaza(this.group, (x,z) => this.getTerrainHeight(x,z), this.buildingStudio, this.treeNursery);
+        this.createArrivalMarkers();
+        this.createMcHenryBridge();
         this.createChalkboards();
         this.createStudyCabins();
         this.createBenches();
     }
 
     createTerrain() {
-        const geo = new THREE.PlaneGeometry(this.worldSize, this.worldSize, 150, 150);
+        const geo = new THREE.PlaneGeometry(this.worldSize, this.worldSize, this.terrainResolution, this.terrainResolution);
         const pos = geo.attributes.position;
         for (let i = 0; i < pos.count; i++) {
             // PlaneGeometry lives in XY plane; after the -π/2 rotation, local
@@ -55,6 +110,9 @@ export class UCSCCampus {
         const terrain = new THREE.Mesh(geo, mat);
         terrain.rotation.x = -Math.PI / 2;
         terrain.receiveShadow = true;
+        // Ground is handled by the height field; it must not act as a wall
+        // against the player's horizontal collision rays on a slope.
+        terrain.userData.noCollision = true;
         this.group.add(terrain);
     }
 
@@ -94,6 +152,9 @@ export class UCSCCampus {
     // as a visible step/ridge. By making the edge base match this
     // low-pass version, the seam closes cleanly.
     _regionalRenderedHeight(x, z) {
+        if (this.regionalTerrain?.getRenderedElevationAtLocal) {
+            return this.regionalTerrain.getRenderedElevationAtLocal(this.group.position.x + x, this.group.position.z + z) - this.group.position.y;
+        }
         if (!this.terrainHeightFn) return 0;
         // 24 m spacing matches the Santa Cruz shoreline patch grid (~23×13).
         // Exact alignment to the regional grid isn't critical — any spacing
@@ -124,7 +185,7 @@ export class UCSCCampus {
     // Interior (blend=1): height = raw analytical + campus detail
     //   → full high-frequency detail, sharp gulch, etc.
     // Between: smoothstep transition over an 80 m margin.
-    _combinedHeight(x, z) {
+    _naturalHeight(x, z) {
         if (!this.terrainHeightFn) return 0;
         const blend = this._edgeBlend(x, z);
         // Interior fast path: most vertices have blend=1 and the
@@ -139,87 +200,178 @@ export class UCSCCampus {
         return rendered + highFreqResidual * blend + this._campusDetail(x, z) * blend;
     }
 
-    createRedwoods() {
-        for (let i = 0; i < 120; i++) {
-            let x, z;
-            do { x = (Math.random() - 0.5) * 280; z = (Math.random() - 0.5) * 280; }
-            while (this.isNearBuilding(x, z));
-            const tree = this.createRedwood();
-            tree.position.set(x, this.getTerrainHeight(x, z), z);
-            tree.scale.setScalar(0.6 + Math.random() * 0.8);
-            this.group.add(tree);
+    // Flat foundations blend into the supplied regional terrain. The approach
+    // slopes gently down from the library to give the front court its steps.
+    _combinedHeight(x, z) {
+        let height = this._naturalHeight(x, z);
+        const smooth = t => t * t * (3 - 2 * t);
+        // The strongest pad wins where graded margins meet. Applying the
+        // blends serially would tilt a neighboring building's flat footprint.
+        let strongest = 0, target = height;
+        for (const pad of CAMPUS_PADS) {
+            const dx = Math.max(pad.minX - x, 0, x - pad.maxX);
+            const dz = Math.max(pad.minZ - z, 0, z - pad.maxZ);
+            const distance = Math.hypot(dx, dz);
+            if (distance >= pad.margin) continue;
+            const weight = smooth(1 - distance / pad.margin);
+            if (weight <= strongest) continue;
+            let level = this._naturalHeight(pad.x, pad.z);
+            if (pad.arrival) level -= 1.15 * smooth(THREE.MathUtils.clamp((z - 8) / 24, 0, 1));
+            strongest = weight;
+            target = level;
         }
+        return THREE.MathUtils.lerp(height, target, strongest) - bridgeRavineDepth(x, z);
     }
 
-    createRedwood() {
-        const tree = new THREE.Group();
-        const h = 15 + Math.random() * 8;
-        const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.4, 0.8, h, 10),
-            new THREE.MeshStandardMaterial({ color: 0x5C3D2E, roughness: 0.95 })
-        );
-        trunk.position.y = h / 2;
-        trunk.castShadow = true;
-        tree.add(trunk);
+    // Stable layout makes the campus recognizable between visits.
+    random() {
+        this.randomState = (Math.imul(this.randomState, 1664525) + 1013904223) >>> 0;
+        return this.randomState / 4294967296;
+    }
 
-        const fm = new THREE.MeshStandardMaterial({
-            color: new THREE.Color().setHSL(0.35, 0.7, 0.18 + Math.random() * 0.08), roughness: 0.85
-        });
-        [{ y: h * 0.5, r: 3.5, fh: 4 }, { y: h * 0.65, r: 3, fh: 3.5 }, { y: h * 0.8, r: 2.5, fh: 3 },
-        { y: h * 0.95, r: 1.8, fh: 2.5 }, { y: h * 1.05, r: 1, fh: 2 }].forEach(l => {
-            const f = new THREE.Mesh(new THREE.ConeGeometry(l.r, l.fh, 8), fm);
-            f.position.y = l.y;
-            f.castShadow = true;
-            tree.add(f);
-        });
-        return tree;
+    distanceToPath(x, z, a, b) {
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+        return Math.hypot(x - (a.x + t * dx), z - (a.z + t * dz));
+    }
+
+    isNearRoute(x, z, clearance = 5) {
+        return this.routeSegments().some(([a, b]) => this.distanceToPath(x, z, a, b) < clearance);
+    }
+
+    routeSegments() {
+        return campusRouteSegments();
+    }
+
+    createRedwoods() {
+        // UCSC's central campus is second-growth redwood and mixed-evergreen
+        // forest, with open courts and grassland. These are interpretive
+        // stands, not surveyed individual tree positions.
+        const stands = [
+            { x: -115, z: -115, rx: 100, rz: 90, count: 95 },
+            { x: 110, z: -125, rx: 100, rz: 85, count: 95 },
+            { x: -145, z: 30, rx: 95, rz: 95, count: 75 },
+            { x: 145, z: 20, rx: 95, rz: 100, count: 75 },
+            { x: -70, z: 135, rx: 95, rz: 65, count: 45 },
+            { x: 100, z: 125, rx: 90, rz: 65, count: 45 }
+        ];
+        const plantings = [];
+        for (const stand of stands) {
+            let placed = 0;
+            for (let attempt = 0; attempt < stand.count * 14 && placed < stand.count; attempt++) {
+                const x = stand.x + (this.random() * 2 - 1) * stand.rx;
+                const z = stand.z + (this.random() * 2 - 1) * stand.rz;
+                if (Math.abs(x) > 270 || Math.abs(z) > 270 || this.isNearBuilding(x, z) ||
+                    this.isNearRoute(x, z, 9) || Math.hypot(x, z - 12) < 18 ||
+                    plantings.some(tree => Math.hypot(tree.x - x, tree.z - z) < 5.5)) continue;
+                const seed = `ucsc-forest-${this.treeSerial++}`;
+                const species = pickSpecies('santaCruz', seed);
+                const height = SPECIES[species].height * (.75 + this.random() * .65);
+                plantings.push({ x, y: this.getTerrainHeight(x, z), z, seed, species, height,
+                    rotation: this.random() * Math.PI * 2 });
+                placed++;
+            }
+        }
+        this.group.add(this.treeNursery.createForest(plantings, { cellSize: 120 }));
+        this.createForestUnderstory(plantings);
+    }
+
+    createForestUnderstory(plantings) {
+        // Sparse stylized sword ferns, an actual shade-tolerant UCSC forest
+        // understory species. A single low-poly batch keeps VR draw cost low.
+        const vertices = [];
+        for (let frond = 0; frond < 7; frond++) {
+            const angle = frond * Math.PI * 2 / 7;
+            const dx = Math.cos(angle), dz = Math.sin(angle), sx = -dz, sz = dx;
+            for (let leaf = 1; leaf <= 5; leaf++) {
+                const t = leaf / 6, radius = t * .8, y = .08 + .7 * t - .38 * t * t;
+                const width = .14 * (1 - t * .6), back = .12;
+                for (const side of [-1, 1]) vertices.push(
+                    dx * radius, y, dz * radius,
+                    dx * (radius - back) + sx * width * side, y - .035, dz * (radius - back) + sz * width * side,
+                    dx * (radius - back), y - .06, dz * (radius - back)
+                );
+            }
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+        geometry.computeVertexNormals();
+        const positions = [];
+        for (let i = 0; i < plantings.length; i += 2) {
+            const tree = plantings[i], angle = this.random() * Math.PI * 2, distance = 1.3 + this.random() * 2.5;
+            const x = tree.x + Math.cos(angle) * distance, z = tree.z + Math.sin(angle) * distance;
+            if (this.isNearBuilding(x, z) || this.isNearRoute(x, z, 7)) continue;
+            positions.push({ x, z, y: this.getTerrainHeight(x, z), scale: .7 + this.random() * .8, rotation: this.random() * Math.PI * 2 });
+        }
+        const ferns = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ color: 0x3e663d, roughness: 1, side: THREE.DoubleSide }), positions.length);
+        ferns.name = 'Forest sword ferns'; ferns.userData.noCollision = true;
+        const dummy = new THREE.Object3D();
+        positions.forEach((p, i) => { dummy.position.set(p.x, p.y, p.z); dummy.rotation.y = p.rotation; dummy.scale.setScalar(p.scale); dummy.updateMatrix(); ferns.setMatrixAt(i, dummy.matrix); });
+        ferns.instanceMatrix.needsUpdate = true; ferns.computeBoundingSphere();
+        this.group.add(ferns);
     }
 
     getTerrainHeight(x, z) {
-        // Returns the same value that `createTerrain` sculpts into the mesh,
-        // so every tree/building placed via this function sits on the ground
-        // exactly instead of floating above it or sinking below.
+        const half = this.worldSize / 2;
+        // The mesh is a 2 m triangulated grid. Sampling its triangles keeps
+        // feet and placed objects on the rendered surface between vertices.
+        if (Math.abs(x) <= half && Math.abs(z) <= half) return this.renderedTerrainHeight(x, z);
         return this._combinedHeight(x, z);
     }
 
     createMeadowFlowers() {
         const colors = [0xFFAA00, 0xFFD700, 0x9B59B6, 0xE74C3C, 0xFFFFFF];
+        const flowers = [];
         for (let i = 0; i < 300; i++) {
-            const x = (Math.random() - 0.5) * 200, z = (Math.random() - 0.5) * 200;
-            if (Math.sqrt(x * x + (z + 20) * (z + 20)) < 15 || Math.sqrt(x * x + (z + 20) * (z + 20)) > 60) continue;
-            const flower = this.createFlower(colors[Math.floor(Math.random() * colors.length)]);
-            flower.position.set(x, this.getTerrainHeight(x, z), z);
-            flower.scale.setScalar(0.4 + Math.random() * 0.4);
-            this.group.add(flower);
+            const x = (this.random() - 0.5) * 200, z = (this.random() - 0.5) * 200;
+            if (Math.sqrt(x * x + (z + 20) * (z + 20)) < 15 || Math.sqrt(x * x + (z + 20) * (z + 20)) > 60 || this.isNearRoute(x, z, 4) || this.isNearBuilding(x, z)) continue;
+            const color = colors[Math.floor(this.random() * colors.length)];
+            const scale = 0.4 + this.random() * 0.4;
+            flowers.push({ x, z, y: this.getTerrainHeight(x, z), color, scale });
         }
-    }
+        if (!flowers.length) return;
 
-    createFlower(color) {
-        const f = new THREE.Group();
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.4, 5),
-            new THREE.MeshStandardMaterial({ color: 0x228B22 }));
-        stem.position.y = 0.2;
-        f.add(stem);
-        const pm = new THREE.MeshStandardMaterial({ color });
-        for (let i = 0; i < 5; i++) {
-            const p = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), pm);
-            p.position.set(Math.cos((i / 5) * Math.PI * 2) * 0.1, 0.4, Math.sin((i / 5) * Math.PI * 2) * 0.1);
-            f.add(p);
+        // These are tiny decorative objects. Batch like parts across the whole
+        // meadow rather than submitting seven draw calls and collision targets
+        // for each blossom. Positions, colors and scales stay seed-stable.
+        const stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.015, 0.02, 0.4, 5),
+            new THREE.MeshStandardMaterial({ color: 0x228B22 }), flowers.length);
+        const petals = new THREE.InstancedMesh(new THREE.SphereGeometry(0.08, 6, 5),
+            new THREE.MeshStandardMaterial({ color: 0xFFFFFF }), flowers.length * 5);
+        const centers = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 6, 5),
+            new THREE.MeshStandardMaterial({ color: 0xFFD700 }), flowers.length);
+        stems.name = 'Meadow flower stems'; petals.name = 'Meadow flower petals'; centers.name = 'Meadow flower centers';
+        const transform = new THREE.Object3D();
+        flowers.forEach((flower, index) => {
+            const { x, y, z, scale } = flower;
+            transform.position.set(x, y + .2 * scale, z);
+            transform.scale.setScalar(scale); transform.updateMatrix(); stems.setMatrixAt(index, transform.matrix);
+            transform.position.set(x, y + .4 * scale, z);
+            transform.updateMatrix(); centers.setMatrixAt(index, transform.matrix);
+            for (let petal = 0; petal < 5; petal++) {
+                const angle = petal * Math.PI * 2 / 5;
+                transform.position.set(x + Math.cos(angle) * .1 * scale, y + .4 * scale, z + Math.sin(angle) * .1 * scale);
+                transform.updateMatrix();
+                const offset = index * 5 + petal;
+                petals.setMatrixAt(offset, transform.matrix);
+                petals.setColorAt(offset, new THREE.Color(flower.color));
+            }
+        });
+        for (const mesh of [stems, petals, centers]) {
+            mesh.userData.noCollision = true;
+            mesh.instanceMatrix.needsUpdate = true;
+            if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+            this.group.add(mesh);
         }
-        const c = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5),
-            new THREE.MeshStandardMaterial({ color: 0xFFD700 }));
-        c.position.y = 0.4;
-        f.add(c);
-        return f;
     }
 
     createBoulders() {
         for (let i = 0; i < 25; i++) {
-            const x = (Math.random() - 0.5) * 200, z = (Math.random() - 0.5) * 200;
-            if (Math.sqrt(x * x + z * z) < 20) continue;
+            const x = (this.random() - 0.5) * 200, z = (this.random() - 0.5) * 200;
+            if (Math.sqrt(x * x + z * z) < 20 || this.isNearRoute(x, z, 7) || this.isNearBuilding(x, z)) continue;
             const b = this.createBoulder();
             b.position.set(x, this.getTerrainHeight(x, z), z);
-            b.scale.setScalar(0.5 + Math.random() * 1.5);
+            b.scale.setScalar(0.5 + this.random() * 1.5);
             this.group.add(b);
         }
     }
@@ -228,35 +380,118 @@ export class UCSCCampus {
         const geo = new THREE.IcosahedronGeometry(1, 1);
         const pos = geo.attributes.position;
         for (let i = 0; i < pos.count; i++) {
-            const d = 0.7 + Math.random() * 0.5;
+            const d = 0.7 + this.random() * 0.5;
             pos.setXYZ(i, pos.getX(i) * d, pos.getY(i) * d * 0.7, pos.getZ(i) * d);
         }
         geo.computeVertexNormals();
         return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-            color: new THREE.Color().setHSL(0.08, 0.15, 0.45 + Math.random() * 0.15),
+            color: new THREE.Color().setHSL(0.08, 0.15, 0.45 + this.random() * 0.15),
             roughness: 0.95, flatShading: true
         }));
     }
 
+    // Sample the same triangles used by PlaneGeometry, including coarse terrain interpolation.
+    renderedTerrainHeight(x, z) {
+        const resolution = this.terrainResolution;
+        const step = this.worldSize / resolution;
+        const half = this.worldSize / 2;
+        const gx = Math.max(0, Math.min(resolution - 1, Math.floor((x + half) / step)));
+        const gz = Math.max(0, Math.min(resolution - 1, Math.floor((z + half) / step)));
+        const x0 = -half + gx * step, z0 = -half + gz * step;
+        const tx = Math.max(0, Math.min(1, (x - x0) / step));
+        const tz = Math.max(0, Math.min(1, (z - z0) / step));
+        const a = this._combinedHeight(x0, z0), b = this._combinedHeight(x0, z0 + step);
+        const c = this._combinedHeight(x0 + step, z0 + step), d = this._combinedHeight(x0 + step, z0);
+        return tx + tz <= 1 ? a * (1 - tx - tz) + b * tz + d * tx
+            : b * (1 - tx) + c * (tx + tz - 1) + d * (1 - tz);
+    }
+
     createPaths() {
-        const mat = new THREE.MeshStandardMaterial({ color: 0x9B8B7A, roughness: 0.9 });
-        [[{ x: 0, z: 20 }, { x: 5, z: 5 }, { x: 3, z: -10 }, { x: 0, z: -25 }],
-        [{ x: 0, z: -10 }, { x: -15, z: -15 }, { x: -30, z: -20 }],
-        [{ x: 0, z: -10 }, { x: 15, z: -18 }, { x: 35, z: -25 }]].forEach(path => {
-            for (let i = 0; i < path.length - 1; i++) {
-                const s = new THREE.Vector3(path[i].x, 0.05, path[i].z);
-                const e = new THREE.Vector3(path[i + 1].x, 0.05, path[i + 1].z);
-                const dir = new THREE.Vector3().subVectors(e, s);
-                const len = dir.length();
-                const ctr = new THREE.Vector3().addVectors(s, e).multiplyScalar(0.5);
-                const seg = new THREE.Mesh(new THREE.PlaneGeometry(2.5, len), mat);
-                seg.position.copy(ctr);
-                seg.position.y = this.getTerrainHeight(ctr.x, ctr.z) + 0.05;
-                seg.rotation.x = -Math.PI / 2;
-                seg.rotation.z = Math.atan2(dir.x, dir.z);
-                this.group.add(seg);
-            }
-        });
+        createCampusPaths(this.group, (x, z) => this.renderedTerrainHeight(x, z));
+    }
+
+    createArrivalCourt() {
+        const concrete = new THREE.MeshStandardMaterial({ color: 0xc1b9aa, roughness: .94 });
+        const grass = new THREE.MeshStandardMaterial({ color: 0x648457, roughness: 1 });
+        const railMat = new THREE.MeshStandardMaterial({ color: 0x666c68, roughness: .65, metalness: .3 });
+        // Broad, gently rising concrete treads at left. The right-hand path
+        // remains unobstructed, and the step heights stay within the player's
+        // step allowance. Their lower edges sink into the graded terrain.
+        for (let i = 0; i < 7; i++) {
+            const z = 19 - i * 1.5;
+            const top = this.getTerrainHeight(-12, z - .75) + .07;
+            const step = new THREE.Mesh(new THREE.BoxGeometry(19, .4, 1.52), concrete);
+            step.position.set(-12, top - .2, z); step.receiveShadow = true;
+            this.group.add(step);
+        }
+        // A discrete center handrail provides the composition of the reference
+        // courtyard while retaining a clear route along either side.
+        const rail = new THREE.Group();
+        for (let i = 0; i < 3; i++) {
+            const z = 10 + i * 4;
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, .9, 6), railMat);
+            post.position.set(-12, this.getTerrainHeight(-12, z) + .52, z); rail.add(post);
+        }
+        const railStart = new THREE.Vector3(-12, this.getTerrainHeight(-12, 10) + .98, 10);
+        const railEnd = new THREE.Vector3(-12, this.getTerrainHeight(-12, 18) + .98, 18);
+        const railMesh = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, railStart.distanceTo(railEnd), 6), railMat);
+        railMesh.position.copy(railStart).add(railEnd).multiplyScalar(.5);
+        railMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), railEnd.clone().sub(railStart).normalize());
+        rail.add(railMesh); this.group.add(rail);
+
+        // A raised lawn with concrete edging/seating anchors the right side of
+        // the courtyard. Its solid foundation extends into the graded soil.
+        const top = this.getTerrainHeight(20, 8) + .45;
+        const bottom = Math.min(this.getTerrainHeight(8, 27), this.getTerrainHeight(32, 27)) - .4;
+        const lawn = new THREE.Mesh(new THREE.BoxGeometry(25, top - bottom, 18), grass);
+        lawn.position.set(19, (top + bottom) / 2, 18); lawn.receiveShadow = true; this.group.add(lawn);
+        for (const spec of [
+            { w: 25.5, d: .5, x: 19, z: 27 },
+            { w: .5, d: 18, x: 6.5, z: 18 },
+            { w: .5, d: 18, x: 31.5, z: 18 }
+        ]) {
+            const edge = new THREE.Mesh(new THREE.BoxGeometry(spec.w, .45, spec.d), concrete);
+            edge.position.set(spec.x, top + .16, spec.z); this.group.add(edge);
+        }
+    }
+
+    createCampusBuildings() {
+        for (const spec of CAMPUS_BUILDINGS) {
+            const profile = ({ arc: 'arc', darc: 'darc', hahn: 'hahn',
+                'elena-baskin': 'baskin', 'baskin-b': 'baskin', 'baskin-g': 'baskin',
+                'baskin-i': 'baskin', 'baskin-j': 'baskin' })[spec.id];
+            const factory = profile ? this.landmarkStudio : this.buildingStudio;
+            const building = factory.createBuilding({
+                style: spec.style, width: spec.width, depth: spec.depth,
+                height: spec.height, floors: spec.floors, seed: `ucsc-${spec.id}`,
+                ...(profile ? { profile } : {})
+            });
+            building.position.set(spec.x, this.getTerrainHeight(spec.x, spec.z), spec.z);
+            building.rotation.y = spec.rotation || 0;
+            building.userData = { ...building.userData, isInteractable: true, name: spec.name,
+                description: spec.description, type: 'building', interactionType: 'Visit' };
+            this.group.add(building);
+            // Name and wayfinding panel faces the approach to each building.
+            const sign = createSign({ title: spec.name, preset: 'park', width: 5,
+                height: .8, postHeight: 1.5, mount: 'post' });
+            const signZ = spec.z + boundsFor(spec).halfZ + 3;
+            sign.position.set(spec.x, this.getTerrainHeight(spec.x, signZ), signZ);
+            this.group.add(sign);
+        }
+    }
+
+    createArrivalMarkers() {
+        // A modest freestanding wayfinding sign frames the court approach.
+        const sign = createSign({ title: 'McHenry Library', subtitle: 'Courtyard and library',
+            preset: 'park', width: 3.7, height: .9, postHeight: 1.6, mount: 'post' });
+        sign.position.set(-27, this.getTerrainHeight(-27, -5), -5);
+        this.group.add(sign);
+
+        // An encounter location is already discoverable; its content comes later.
+        const encounter = this.createChalkboard('Mathematics Encounter');
+        encounter.position.set(-27, this.getTerrainHeight(-27, 10), 10);
+        encounter.rotation.y = -0.25;
+        this.group.add(encounter);
     }
 
     createMcHenryLibrary() {
@@ -282,27 +517,27 @@ export class UCSCCampus {
         // --- Materials ---
         // Original 1968 — warm raw concrete, heavier
         const concreteMat = new THREE.MeshStandardMaterial({
-            color: 0xC0AD8A, emissive: 0x151008, roughness: 0.92, metalness: 0.02
+            color: 0xC0AD8A, emissive: 0x393126, roughness: 0.92, metalness: 0.02
         });
         // Horizontal spandrels — slightly darker concrete bands
         const spandrelMat = new THREE.MeshStandardMaterial({
-            color: 0xB09A78, emissive: 0x100C06, roughness: 0.85, metalness: 0.03
+            color: 0xB09A78, emissive: 0x30291f, roughness: 0.85, metalness: 0.03
         });
         // 2008 Addition — lighter, smoother concrete
         const additionConcreteMat = new THREE.MeshStandardMaterial({
-            color: 0xD0C4A8, emissive: 0x181410, roughness: 0.8, metalness: 0.02
+            color: 0xD0C4A8, emissive: 0x3b352b, roughness: 0.8, metalness: 0.02
         });
         // Floor slab concrete
         const concreteSlabMat = new THREE.MeshStandardMaterial({
-            color: 0xD4C4A4, emissive: 0x1C1814, roughness: 0.8
+            color: 0xD4C4A4, emissive: 0x403729, roughness: 0.8
         });
         // Glass — dark tinted, reflective
         const glassMat = new THREE.MeshStandardMaterial({
-            color: 0x6B99B0, roughness: 0.05, metalness: 0.35, transparent: true, opacity: 0.55
+            color: 0x6B99B0, emissive: 0x263c42, roughness: 0.05, metalness: 0.35, transparent: true, opacity: 0.55
         });
         // Addition glass — lighter, more transparent (40% fenestration)
         const additionGlassMat = new THREE.MeshStandardMaterial({
-            color: 0x88B8D0, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.5
+            color: 0x88B8D0, emissive: 0x293d40, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.5
         });
         // Copper/patina for stairwell towers
         const copperMat = new THREE.MeshStandardMaterial({
@@ -326,6 +561,36 @@ export class UCSCCampus {
         const eastWingLen = 52;
         const westWingLen = 24;
 
+        // Each wing has dozens of identical facade members. The glass cores
+        // already block passage, so these decorative members need neither
+        // independent collision rays nor separate GPU submissions.
+        const mullionGeometry = new THREE.BoxGeometry(1, 1, 1);
+        const addMullions = (wing, w, h, d, spacing, frontWidth, frontDepth, material) => {
+            const frontCount = Math.max(1, Math.floor(w / spacing));
+            const sideCount = Math.max(1, Math.floor(d / spacing));
+            const front = new THREE.InstancedMesh(mullionGeometry, material, (frontCount + 1) * 2);
+            const side = new THREE.InstancedMesh(mullionGeometry, material, (sideCount + 1) * 2);
+            const matrix = new THREE.Object3D();
+            let index = 0;
+            matrix.scale.set(frontWidth, h, frontDepth);
+            for (let i = 0; i <= frontCount; i++) for (const z of [d / 2, -d / 2]) {
+                matrix.position.set(-w / 2 + i * w / frontCount, h / 2, z);
+                matrix.updateMatrix(); front.setMatrixAt(index++, matrix.matrix);
+            }
+            index = 0;
+            matrix.scale.set(frontDepth, h, frontWidth);
+            for (let i = 0; i <= sideCount; i++) for (const x of [w / 2, -w / 2]) {
+                matrix.position.set(x, h / 2, -d / 2 + i * d / sideCount);
+                matrix.updateMatrix(); side.setMatrixAt(index++, matrix.matrix);
+            }
+            for (const batch of [front, side]) {
+                batch.name = 'Facade mullions';
+                batch.userData.noCollision = true;
+                batch.instanceMatrix.needsUpdate = true;
+                wing.add(batch);
+            }
+        };
+
         // --- Helper: create a Brutalist wing (original 1968 style) ---
         const createBrutalistWing = (w, h, d, x, y, z) => {
             const wing = new THREE.Group();
@@ -345,29 +610,7 @@ export class UCSCCampus {
                 wing.add(spandrel);
             });
 
-            // Vertical concrete mullions — front & back
-            const mullionSpacing = 3.8;
-            const numMullions = Math.floor(w / mullionSpacing);
-            for (let i = 0; i <= numMullions; i++) {
-                const mx = -w / 2 + i * (w / numMullions);
-                const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.4, h, 0.45), concreteMat);
-                mullion.position.set(mx, h / 2, d / 2);
-                wing.add(mullion);
-                const m2 = mullion.clone();
-                m2.position.z = -d / 2;
-                wing.add(m2);
-            }
-            // Side mullions
-            const sideMullions = Math.floor(d / mullionSpacing);
-            for (let i = 0; i <= sideMullions; i++) {
-                const mz = -d / 2 + i * (d / sideMullions);
-                const sm = new THREE.Mesh(new THREE.BoxGeometry(0.45, h, 0.4), concreteMat);
-                sm.position.set(w / 2, h / 2, mz);
-                wing.add(sm);
-                const sm2 = sm.clone();
-                sm2.position.x = -w / 2;
-                wing.add(sm2);
-            }
+            addMullions(wing, w, h, d, 3.8, .4, .45, concreteMat);
 
             wing.position.set(x, y, z);
             return wing;
@@ -394,28 +637,7 @@ export class UCSCCampus {
                 wing.add(spandrel);
             });
 
-            // Thinner mullions
-            const mullionSpacing = 4.5;
-            const numMullions = Math.floor(w / mullionSpacing);
-            for (let i = 0; i <= numMullions; i++) {
-                const mx = -w / 2 + i * (w / numMullions);
-                const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.25, h, 0.3), additionConcreteMat);
-                mullion.position.set(mx, h / 2, d / 2);
-                wing.add(mullion);
-                const m2 = mullion.clone();
-                m2.position.z = -d / 2;
-                wing.add(m2);
-            }
-            const sideMullions = Math.floor(d / mullionSpacing);
-            for (let i = 0; i <= sideMullions; i++) {
-                const mz = -d / 2 + i * (d / sideMullions);
-                const sm = new THREE.Mesh(new THREE.BoxGeometry(0.3, h, 0.25), additionConcreteMat);
-                sm.position.set(w / 2, h / 2, mz);
-                wing.add(sm);
-                const sm2 = sm.clone();
-                sm2.position.x = -w / 2;
-                wing.add(sm2);
-            }
+            addMullions(wing, w, h, d, 4.5, .25, .3, additionConcreteMat);
 
             wing.position.set(x, y, z);
             return wing;
@@ -535,19 +757,6 @@ export class UCSCCampus {
             lib.add(bench);
         }
 
-        // ===== DENSE REDWOOD CLUSTER =====
-        for (let i = 0; i < 60; i++) {
-            const angle = Math.random() * Math.PI * 2;
-            const dist = 35 + Math.random() * 40;
-            const tx = Math.cos(angle) * dist;
-            const tz = buildingZ + Math.sin(angle) * dist;
-            if (this.isNearBuilding(tx, tz)) continue;
-            const tree = this.createRedwood();
-            tree.position.set(tx, this.getTerrainHeight(tx, tz), tz);
-            tree.scale.setScalar(0.6 + Math.random() * 1.2);
-            this.group.add(tree);
-        }
-
         // ===== INTERIOR ENTRANCES =====
         // Pressing E on these portals loads a self-contained interior
         // scene (see js/interiors/). E again inside exits back here.
@@ -569,6 +778,29 @@ export class UCSCCampus {
             // Beside the main entry plaza so it's easy to find
             x: -8, z: -20, rotY: 0
         }));
+
+        // Reference-inspired original wing: an open colonnade below a strong
+        // continuous upper concrete band, with a gridded glass wing to the east.
+        const upperBand = new THREE.Mesh(new THREE.BoxGeometry(28, 3.5, .55), concreteMat);
+        upperBand.position.set(-9, 14.1, -24.5); lib.add(upperBand);
+        for (const x of [-21, -16, -11, -6, -1]) {
+            const pier = new THREE.Mesh(new THREE.BoxGeometry(.62, 11.9, .68), concreteMat);
+            pier.position.set(x, 5.95, -24.5); pier.castShadow = true; lib.add(pier);
+        }
+        const warm = new THREE.MeshBasicMaterial({ color: 0xe5cba4,
+            transparent: true, opacity: .32, depthWrite: false });
+        for (let floor = 0; floor < 4; floor++) for (let column = 0; column < 6; column++) {
+            if ((floor + column) % 4 === 0) continue;
+            const litWindow = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.25), warm);
+            litWindow.position.set(12 + column * 4.1, 2 + floor * 4, 5.23);
+            litWindow.userData.noCollision = true; lib.add(litWindow);
+        }
+        // A soft warm layer behind the colonnade reads as interior light even
+        // when the outdoor scene is shaded, without becoming an opaque wall.
+        const colonnadeGlow = new THREE.Mesh(new THREE.PlaneGeometry(38, 9),
+            new THREE.MeshBasicMaterial({ color: 0xd9bd96, transparent: true, opacity: .18, depthWrite: false }));
+        colonnadeGlow.position.set(0, 6, -40.1);
+        colonnadeGlow.userData.noCollision = true; lib.add(colonnadeGlow);
 
         lib.position.y = this.getTerrainHeight(0, buildingZ);
         this.group.add(lib);
@@ -621,265 +853,46 @@ export class UCSCCampus {
         glow.position.set(0, H / 2, -0.05);
         glow.userData.noCollision = true;
         g.add(glow);
-        // Sign above
-        const sign = new THREE.Mesh(
-            new THREE.PlaneGeometry(3.2, 0.6),
-            new THREE.MeshBasicMaterial({
-                map: this._makeEntranceSignTexture(opts.label, opts.tint),
-                transparent: true, side: THREE.DoubleSide
-            })
-        );
-        sign.position.set(0, H + 0.7, 0.05);
-        g.add(sign);
+        // The shared sign family keeps entrance labels consistent with the
+        // rest of the campus wayfinding; +Z faces approaching visitors.
+        const sign = createSign({ title: opts.label, preset: 'park', width: 3.2,
+            height: .6, mount: 'wall' });
+        sign.position.set(0, H + .7, .13); g.add(sign);
 
         g.position.set(opts.x, 0, opts.z);
         g.rotation.y = opts.rotY || 0;
         return g;
     }
 
-    _makeEntranceSignTexture(text, accentColor) {
-        const canvas = document.createElement('canvas');
-        canvas.width = 512; canvas.height = 96;
-        const ctx = canvas.getContext('2d');
-        const c = new THREE.Color(accentColor);
-        c.multiplyScalar(0.25);
-        ctx.fillStyle = `rgb(${Math.round(c.r*255)},${Math.round(c.g*255)},${Math.round(c.b*255)})`;
-        ctx.fillRect(0, 0, 512, 96);
-        ctx.strokeStyle = 'rgba(245,230,200,0.45)';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(6, 6, 500, 84);
-        ctx.fillStyle = '#F5EBD0';
-        let fs = 40;
-        ctx.font = `bold ${fs}px "Georgia", serif`;
-        while (ctx.measureText(text).width > 470 && fs > 18) {
-            fs -= 2;
-            ctx.font = `bold ${fs}px "Georgia", serif`;
-        }
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(text, 256, 48);
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.anisotropy = 4;
-        return tex;
-    }
-
-
-
-    // Helper: Exact footprint check for McHenry Library to prevent overlaps
+    // Keep trees and shrubs clear of the library, new buildings, and pads.
     isNearBuilding(x, z) {
-        const buildingZ = -35;
-        const xMin = -23 - 5;    // West side
-        const xMax = 36 + 5;     // East side (wider east wing)
-        const zMin = buildingZ - 12 - 6 - 5;
-        const zMax = buildingZ + 26 + 5;
-
-        return x > xMin && x < xMax && z > zMin && z < zMax;
+        if (inQuarryClearing(x, z)) return true;
+        if (x > -39 && x < 43 && z > -58 && z < 48) return true;
+        return CAMPUS_BUILDINGS.some(b => {
+            const { halfX, halfZ } = boundsFor(b);
+            return Math.abs(x - b.x) < halfX + 5 && Math.abs(z - b.z) < halfZ + 5;
+        });
     }
 
-    createGulchAndBridge() {
-        const buildingZ = -35;
-        const gulchX = 100;      // Due east of McHenry (moved east to clear wider library)
-        const gulchWidth = 30;   // Ravine width
-        const gulchLength = 140; // Ravine running N-S
-        const gulchDepth = 25;   // Realistic depth (~25m, matching UCSC gulch)
-
-        // Sample ground height at the ravine location
-        const groundHeight = this.getTerrainHeight(gulchX, buildingZ - 30);
-
-        // ===== RAVINE FLOOR =====
-        // V-shaped trench cut into the terrain
-        const chasmGeo = new THREE.PlaneGeometry(gulchWidth + 10, gulchLength, 80, 80);
-        const pos = chasmGeo.attributes.position;
-        const chasmColors = new Float32Array(pos.count * 3);
-
-        for (let i = 0; i < pos.count; i++) {
-            const px = pos.getX(i);
-            const py = pos.getY(i);
-            const distFromCenter = Math.abs(px);
-            const normalizedDist = distFromCenter / (gulchWidth / 2);
-            // V-shape: edges at ground level, center sinks below
-            const depthFactor = Math.max(0, 1.0 - Math.pow(normalizedDist, 0.5));
-            // Small terrain noise
-            const noise = Math.sin(px * 0.3 + py * 0.2) * 1.5 + Math.sin(px * 0.7) * 1;
-            // Edges should be at 0 (ground level), center sinks DOWN
-            pos.setZ(i, -depthFactor * gulchDepth + noise * depthFactor);
-
-            // Color: dark forest floor with moss in deep areas
-            const t = depthFactor;
-            chasmColors[i * 3] = 0.08 + t * 0.05;
-            chasmColors[i * 3 + 1] = 0.12 + t * 0.08;
-            chasmColors[i * 3 + 2] = 0.06 + t * 0.02;
-        }
-        chasmGeo.setAttribute('color', new THREE.BufferAttribute(chasmColors, 3));
-        chasmGeo.computeVertexNormals();
-
-        const chasmMat = new THREE.MeshStandardMaterial({
-            vertexColors: true,
-            roughness: 1.0,
-            flatShading: true
-        });
-        const chasmMesh = new THREE.Mesh(chasmGeo, chasmMat);
-        chasmMesh.rotation.x = -Math.PI / 2;
-
-        // Position at ground level — the geometry already sinks below via negative Z values
-        chasmMesh.position.set(gulchX, groundHeight, buildingZ - 30);
-        this.group.add(chasmMesh);
-
-        // ===== RAVINE WALLS =====
-        // Vertical earth walls to hide the underside
-        const wallMat = new THREE.MeshStandardMaterial({
-            color: 0x2A2215, roughness: 1.0, side: THREE.DoubleSide
-        });
-        [-1, 1].forEach(side => {
-            const wall = new THREE.Mesh(
-                new THREE.PlaneGeometry(gulchLength, gulchDepth * 1.5), wallMat
-            );
-            wall.position.set(
-                gulchX + side * (gulchWidth / 2 + 3),
-                groundHeight - gulchDepth * 0.5,
-                buildingZ - 30
-            );
-            wall.rotation.y = side * Math.PI / 2;
-            this.group.add(wall);
-        });
-
-        // ===== HAHN-MCHENRY PEDESTRIAN BRIDGE (VIADUCT) =====
-        // A long, substantial concrete-and-wood pedestrian bridge
-        const bridgeZ = buildingZ - 20;  // Path from McHenry heading east
-        const bridgeDeckWidth = 4.5;     // Wide enough for two-way pedestrian traffic
-        const bridgeLength = gulchWidth + 14; // Spans the gulch plus short approaches
-        const bridgeGroup = new THREE.Group();
-
-        // Materials
-        const concreteViaductMat = new THREE.MeshStandardMaterial({
-            color: 0xB8A890, roughness: 0.8, metalness: 0.05
-        });
-        const woodDeckMat = new THREE.MeshStandardMaterial({
-            color: 0x6D4C3D, roughness: 0.85
-        });
-        const railingMat = new THREE.MeshStandardMaterial({
-            color: 0x4A3A2E, roughness: 0.75
-        });
-        const metalRailMat = new THREE.MeshStandardMaterial({
-            color: 0x555555, roughness: 0.4, metalness: 0.6
-        });
-
-        // --- Concrete support piers ---
-        // Tall tapered piers descending into the ravine
-        const numPiers = 5;
-        const pierSpacing = (bridgeLength - 4) / (numPiers - 1);
-        for (let i = 0; i < numPiers; i++) {
-            const px = -bridgeLength / 2 + 2 + i * pierSpacing;
-            // Pier height depends on position (taller in center of ravine)
-            const distFromGulchCenter = Math.abs(px);
-            const normalizedPierDist = distFromGulchCenter / (gulchWidth / 2);
-            const pierDepth = Math.max(3, gulchDepth * Math.max(0, 1 - Math.pow(normalizedPierDist, 0.4)));
-
-            const pier = new THREE.Mesh(
-                new THREE.BoxGeometry(1.2, pierDepth, 1.8),
-                concreteViaductMat
-            );
-            pier.position.set(px, -pierDepth / 2, 0);
-            pier.castShadow = true;
-            bridgeGroup.add(pier);
-
-            // Pier cap (wider concrete pad at top)
-            const pierCap = new THREE.Mesh(
-                new THREE.BoxGeometry(2.0, 0.4, bridgeDeckWidth + 0.5),
-                concreteViaductMat
-            );
-            pierCap.position.set(px, 0.2, 0);
-            bridgeGroup.add(pierCap);
-        }
-
-        // --- Bridge deck (wooden planks) ---
-        // Main deck structure (concrete base)
-        const deckBase = new THREE.Mesh(
-            new THREE.BoxGeometry(bridgeLength, 0.35, bridgeDeckWidth),
-            concreteViaductMat
-        );
-        deckBase.position.set(0, 0, 0);
-        deckBase.castShadow = true;
-        deckBase.receiveShadow = true;
-        bridgeGroup.add(deckBase);
-
-        // Wooden plank surface
-        for (let i = 0; i < bridgeLength; i += 0.6) {
-            const plank = new THREE.Mesh(
-                new THREE.BoxGeometry(0.5, 0.08, bridgeDeckWidth - 0.4),
-                woodDeckMat
-            );
-            plank.position.set(i - bridgeLength / 2, 0.22, 0);
-            plank.receiveShadow = true;
-            bridgeGroup.add(plank);
-        }
-
-        // --- Railings ---
-        // Substantial wooden railings with metal top rail
-        [-1, 1].forEach(side => {
-            const railZ = side * (bridgeDeckWidth / 2 - 0.15);
-
-            // Vertical posts (every 2.5m)
-            for (let i = 0; i < bridgeLength; i += 2.5) {
-                const post = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.15, 1.2, 0.15),
-                    railingMat
-                );
-                post.position.set(i - bridgeLength / 2, 0.6 + 0.22, railZ);
-                post.castShadow = true;
-                bridgeGroup.add(post);
-            }
-
-            // Horizontal rails (lower and upper)
-            const lowerRail = new THREE.Mesh(
-                new THREE.BoxGeometry(bridgeLength, 0.08, 0.12),
-                railingMat
-            );
-            lowerRail.position.set(0, 0.65, railZ);
-            bridgeGroup.add(lowerRail);
-
-            // Metal top rail
-            const topRail = new THREE.Mesh(
-                new THREE.BoxGeometry(bridgeLength, 0.06, 0.08),
-                metalRailMat
-            );
-            topRail.position.set(0, 1.32, railZ);
-            bridgeGroup.add(topRail);
-
-            // Mid rail (horizontal bar for safety)
-            const midRail = new THREE.Mesh(
-                new THREE.BoxGeometry(bridgeLength, 0.06, 0.06),
-                metalRailMat
-            );
-            midRail.position.set(0, 0.95, railZ);
-            bridgeGroup.add(midRail);
-        });
-
-        // Position bridge at ground level spanning the ravine
-        bridgeGroup.position.set(gulchX, groundHeight + 0.1, bridgeZ);
-        this.group.add(bridgeGroup);
-
-        // ===== TREES IN AND AROUND THE RAVINE =====
-        // Dense redwoods growing up from the ravine floor
-        for (let i = 0; i < 40; i++) {
-            const tx = gulchX + (Math.random() - 0.5) * 40;
-            const tz = (buildingZ - 30) + (Math.random() - 0.5) * gulchLength;
-
-            const tree = this.createRedwood();
-            tree.position.set(tx, this.getTerrainHeight(tx, tz), tz);
-            tree.scale.setScalar(0.5 + Math.random() * 1.5);
-            this.group.add(tree);
-        }
+    createMcHenryBridge() {
+        const bridge = createMcHenryBridge((x, z) => this.getTerrainHeight(x, z));
+        this._bridgeSurfaceAt = bridge.surfaceAt;
+        this.group.add(bridge.group);
     }
 
+    // Used by XR to keep the wearer on the elevated deck without snapping
+    // onto it when standing in the ravine below.
+    getBridgeSurfaceHeight(x, z) {
+        return this._bridgeSurfaceAt ? this._bridgeSurfaceAt(x, z) : null;
+    }
 
     createChalkboards() {
         const positions = [
             { x: -35, z: 25, ry: Math.PI / 5, name: 'Algebra' },
             { x: 45, z: -5, ry: -Math.PI / 4, name: 'Geometry' },
             { x: -28, z: 50, ry: Math.PI / 3, name: 'Calculus' },
-            { x: 40, z: 35, ry: -Math.PI / 6, name: 'Linear Algebra' },
-            { x: -50, z: -15, ry: Math.PI / 8, name: 'Number Theory' }
+            { x: 48, z: 43, ry: -Math.PI / 6, name: 'Linear Algebra' },
+            { x: -55, z: -15, ry: Math.PI / 8, name: 'Number Theory' }
         ];
         positions.forEach(p => {
             const board = this.createChalkboard(p.name);
@@ -932,7 +945,7 @@ export class UCSCCampus {
             description: 'A cozy timber cabin for study sessions with friends — chalk-dusted problem sets, shared snacks, and arguments about lemmas that spill out onto the meadow.'
         }].forEach(p => {
             const cabin = this.createCabin(p.name, p.description);
-            cabin.position.set(p.x, 0, p.z);
+            cabin.position.set(p.x, this.getTerrainHeight(p.x, p.z), p.z);
             cabin.rotation.y = p.ry;
             this.group.add(cabin);
         });
@@ -965,7 +978,7 @@ export class UCSCCampus {
         [{ x: -6, z: 3, ry: 0 }, { x: 6, z: 3, ry: 0 },
         { x: -15, z: -12, ry: Math.PI / 4 }, { x: 15, z: -15, ry: -Math.PI / 3 }].forEach(p => {
             const b = this.createBench();
-            b.position.set(p.x, 0, p.z);
+            b.position.set(p.x, this.getTerrainHeight(p.x, p.z), p.z);
             b.rotation.y = p.ry;
             this.group.add(b);
         });
@@ -985,6 +998,8 @@ export class UCSCCampus {
         });
         return b;
     }
+
+    dispose() { this.treeNursery.dispose(); this.landmarkStudio.dispose(); this.buildingStudio.dispose(); }
 
     getInteractables() {
         const interactables = [];

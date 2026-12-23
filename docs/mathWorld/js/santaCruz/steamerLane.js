@@ -21,6 +21,8 @@
  *   OCEAN_Y = -12 is sea level
  */
 import * as THREE from 'three';
+import { createSign } from '../../devTools/signStudio/signs.js';
+import { createTreeNursery } from '../../devTools/treeNursery/trees.js';
 
 // ---- Scene constants ----
 const FIELD_Y = 0;
@@ -49,6 +51,8 @@ export class SteamerLane {
         this._flyingMonarchs = [];
         this._monarchClusters = [];
         this._time = 0;
+        this.treeNursery = createTreeNursery();
+        this.treeRandomState = 0x53544541;
     }
 
     async generate() {
@@ -940,33 +944,14 @@ export class SteamerLane {
             this.group.add(cluster);
         }
 
-        // A few windswept coastal cypress away from the eucalyptus grove
-        const cypressMat = new THREE.MeshStandardMaterial({
-            color: 0x2A4A30, roughness: 0.85
-        });
-        const trunkMat = new THREE.MeshStandardMaterial({
-            color: 0x4A3A2A, roughness: 0.9
-        });
+        // Low coastal cypress at the edge of the field.
         for (let i = 0; i < 6; i++) {
-            const tree = new THREE.Group();
-            const trunk = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.15, 0.25, 3, 6), trunkMat
-            );
-            trunk.position.y = 1.5;
-            trunk.rotation.z = (Math.random() - 0.5) * 0.3;
-            tree.add(trunk);
-
-            const foliage = new THREE.Mesh(
-                new THREE.SphereGeometry(2, 8, 6), cypressMat
-            );
-            foliage.scale.set(1.5, 0.8, 1);
-            foliage.position.set(0.5, 3.5, 0);
-            tree.add(foliage);
-
-            const tx = 55 + Math.random() * 35;
-            const tz = -110 + Math.random() * 35;
+            const tree = this.treeNursery.createTree({ species: 'montereyCypress',
+                seed: `steamer-cypress-${i}`, height: 5 });
+            const tx = 55 + this.treeRandom() * 35;
+            const tz = -110 + this.treeRandom() * 35;
             tree.position.set(tx, FIELD_Y + this._fieldUndulation(tx, tz), tz);
-            tree.scale.setScalar(0.8 + Math.random() * 0.6);
+            tree.scale.setScalar(0.8 + this.treeRandom() * 0.6);
             this.group.add(tree);
         }
     }
@@ -976,92 +961,23 @@ export class SteamerLane {
     // ==========================================================
     createEucalyptusGrove() {
         const G = EUCALYPTUS_GROVE;
-        const trunkMat = new THREE.MeshStandardMaterial({
-            color: 0xB5A490, roughness: 0.75  // Pale patchy bark
-        });
-        const trunkDarkMat = new THREE.MeshStandardMaterial({
-            color: 0x7E6A52, roughness: 0.85
-        });
-        const leafMat = new THREE.MeshStandardMaterial({
-            color: new THREE.Color().setHSL(0.28, 0.3, 0.33), roughness: 0.8
-        });
-        const leafMat2 = new THREE.MeshStandardMaterial({
-            color: new THREE.Color().setHSL(0.3, 0.25, 0.38), roughness: 0.8
-        });
-
-        // Remember the two largest trees so we can hang monarch clusters on them
         this._monarchTrees = [];
-
         for (let i = 0; i < G.count; i++) {
-            const tree = new THREE.Group();
-            // Cluster density: tighter near centre
-            const angle = Math.random() * Math.PI * 2;
-            const r = Math.pow(Math.random(), 0.7) * G.radius;
+            const angle = this.treeRandom() * Math.PI * 2;
+            const r = Math.pow(this.treeRandom(), 0.7) * G.radius;
             const x = G.cx + Math.cos(angle) * r;
             const z = G.cz + Math.sin(angle) * r;
-
-            const treeH = 18 + Math.random() * 10;  // 18-28 m
-            const trunkR = 0.55 + Math.random() * 0.3;
-
-            // Trunk — tall, slightly curved (eucalyptus characteristic lean)
-            const trunk = new THREE.Mesh(
-                new THREE.CylinderGeometry(trunkR * 0.5, trunkR, treeH, 8),
-                Math.random() > 0.5 ? trunkMat : trunkDarkMat
-            );
-            trunk.position.y = treeH / 2;
-            trunk.rotation.z = (Math.random() - 0.5) * 0.12; // Slight lean
-            trunk.castShadow = true;
-            tree.add(trunk);
-
-            // Subordinate branches at mid-height — just short stubs
-            for (let b = 0; b < 3 + Math.floor(Math.random() * 3); b++) {
-                const bh = treeH * (0.45 + Math.random() * 0.35);
-                const branch = new THREE.Mesh(
-                    new THREE.CylinderGeometry(0.08, 0.15, 2.5 + Math.random() * 2, 5),
-                    trunkDarkMat
-                );
-                branch.position.y = bh;
-                branch.rotation.z = Math.PI / 2 + (Math.random() - 0.5) * 0.5;
-                branch.rotation.y = b * (Math.PI * 2 / 4) + Math.random() * 0.6;
-                branch.position.x = Math.cos(branch.rotation.y) * 1.2;
-                branch.position.z = Math.sin(branch.rotation.y) * 1.2;
-                tree.add(branch);
-            }
-
-            // Elongated crown — several overlapping ellipsoids for a
-            // drapery-like eucalyptus silhouette
-            const crownBaseY = treeH * 0.65;
-            const crownCount = 4 + Math.floor(Math.random() * 3);
-            for (let c = 0; c < crownCount; c++) {
-                const cy = crownBaseY + c * (treeH * 0.08);
-                const cr = 3.2 - c * 0.3;
-                const leaf = new THREE.Mesh(
-                    new THREE.SphereGeometry(cr, 8, 6),
-                    Math.random() > 0.5 ? leafMat : leafMat2
-                );
-                leaf.position.set(
-                    (Math.random() - 0.5) * 1.2,
-                    cy,
-                    (Math.random() - 0.5) * 1.2
-                );
-                leaf.scale.set(1.0, 0.7, 1.0);
-                leaf.castShadow = true;
-                tree.add(leaf);
-            }
-
-            // Place on the field surface
+            const tree = this.treeNursery.createTree({ species: 'blueGum',
+                seed: `steamer-gum-${i}`, height: 18 + this.treeRandom() * 10 });
+            const treeH = tree.userData.tree.height;
             tree.position.set(x, FIELD_Y + this._fieldUndulation(x, z), z);
-            tree.scale.setScalar(0.9 + Math.random() * 0.2);
+            tree.scale.setScalar(0.9 + this.treeRandom() * 0.2);
             this.group.add(tree);
-
-            // Record the two biggest trees for monarchs
-            if (this._monarchTrees.length < 2 || treeH > this._monarchTrees[0].h) {
-                this._monarchTrees.push({
-                    x, z, h: treeH, group: tree, scale: tree.scale.x
-                });
-                this._monarchTrees.sort((a, b) => b.h - a.h);
-                if (this._monarchTrees.length > 2) this._monarchTrees.pop();
-            }
+            // Keep actual tree groups and unscaled heights: monarch clusters
+            // attach as children and inherit each tree's placement and scale.
+            this._monarchTrees.push({ x, z, h: treeH, group: tree, scale: tree.scale.x });
+            this._monarchTrees.sort((a, b) => b.h - a.h);
+            if (this._monarchTrees.length > 2) this._monarchTrees.pop();
         }
 
         // Shady understory — fallen leaves + soft shadow circle
@@ -1081,44 +997,15 @@ export class SteamerLane {
     }
 
     _addMonarchInfoSign(x, z) {
-        const post = new THREE.Group();
-        post.userData = {
+        const sign = createSign({ title: 'Monarch Butterfly Grove', subtitle: 'Lighthouse Field', preset: 'park', width: 1.9, height: .7, postHeight: 1.65, doubleSided: true });
+        Object.assign(sign.userData, {
             name: 'Monarch Butterfly Grove', type: 'sign',
             isInteractable: true, interactionType: 'Read',
             description: 'Each fall, thousands of monarch butterflies return to the eucalyptus groves of Lighthouse Field and nearby Natural Bridges to overwinter, clustering in dense orange garlands on the branches. Look up on a warm day and the trees seem to shiver into flight.'
-        };
-
-        const postMat = new THREE.MeshStandardMaterial({
-            color: 0x3A2A1A, roughness: 0.85
         });
-        const panelMat = new THREE.MeshStandardMaterial({
-            color: 0xE2A23A, roughness: 0.7
-        });
-        const trimMat = new THREE.MeshStandardMaterial({
-            color: 0x2A1808, roughness: 0.8
-        });
-
-        const p = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.07, 0.07, 2.2, 6), postMat
-        );
-        p.position.y = 1.1;
-        post.add(p);
-
-        const panel = new THREE.Mesh(
-            new THREE.BoxGeometry(1.6, 0.7, 0.06), panelMat
-        );
-        panel.position.y = 1.95;
-        post.add(panel);
-
-        const trim = new THREE.Mesh(
-            new THREE.BoxGeometry(1.65, 0.09, 0.08), trimMat
-        );
-        trim.position.y = 2.38;
-        post.add(trim);
-
-        post.position.set(x, FIELD_Y + this._fieldUndulation(x, z), z);
-        post.rotation.y = -Math.PI / 3;
-        this.group.add(post);
+        sign.position.set(x, FIELD_Y + this._fieldUndulation(x, z), z);
+        sign.rotation.y = -Math.PI / 3;
+        this.group.add(sign);
     }
 
     // ==========================================================
@@ -1285,52 +1172,16 @@ export class SteamerLane {
     // ==========================================================
     createSignage() {
         const signs = [
-            {
-                x: 0, z: -45, name: 'Lighthouse Field\nState Beach',
-                description: 'A breezy blufftop meadow above Steamer Lane, one of California\'s most storied surf breaks. From here you can watch surfers line up at the Point, Indicators, and Middle Peak as sets roll in off Monterey Bay.'
-            },
-            {
-                x: STAIR.topX - 4, z: STAIR.topZ - 1, name: '↓ Stairs to Beach',
-                description: 'These stairs drop from the cliff to the cove below Steamer Lane, where surfers paddle out toward the break. Mind the swell — at high tide the bottom steps disappear under whitewater.'
-            }
+            { x: 0, z: -45, title: 'Lighthouse Field', subtitle: 'State Beach', name: 'Lighthouse Field · State Beach',
+              description: 'A breezy blufftop meadow above Steamer Lane, one of California’s most storied surf breaks. From here you can watch surfers line up at the Point, Indicators, and Middle Peak as sets roll in off Monterey Bay.' },
+            { x: STAIR.topX - 4, z: STAIR.topZ - 1, title: '↓ Stairs to Beach', subtitle: '', name: '↓ Stairs to Beach',
+              description: 'These stairs drop from the cliff to the cove below Steamer Lane, where surfers paddle out toward the break. Mind the swell — at high tide the bottom steps disappear under whitewater.' }
         ];
-        const postMat = new THREE.MeshStandardMaterial({
-            color: 0x2A2A2A, roughness: 0.5, metalness: 0.5
-        });
-        const panelMat = new THREE.MeshStandardMaterial({
-            color: 0x234E1E, roughness: 0.8  // California state-parks green
-        });
-        const trimMat = new THREE.MeshStandardMaterial({
-            color: 0xEFE4C6, roughness: 0.7
-        });
-        signs.forEach(s => {
-            const g = new THREE.Group();
-            g.userData = {
-                name: s.name.replace('\n', ' · '), type: 'sign',
-                isInteractable: true, interactionType: 'Read',
-                description: s.description
-            };
-
-            const post = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.07, 0.07, 2.3, 6), postMat
-            );
-            post.position.y = 1.15;
-            g.add(post);
-
-            const panel = new THREE.Mesh(
-                new THREE.BoxGeometry(1.9, 0.55, 0.06), panelMat
-            );
-            panel.position.y = 2.1;
-            g.add(panel);
-
-            const trim = new THREE.Mesh(
-                new THREE.BoxGeometry(1.95, 0.06, 0.08), trimMat
-            );
-            trim.position.y = 2.4;
-            g.add(trim);
-
-            g.position.set(s.x, FIELD_Y + this._fieldUndulation(s.x, s.z), s.z);
-            this.group.add(g);
+        signs.forEach(data => {
+            const sign = createSign({ title: data.title, subtitle: data.subtitle, preset: 'park', width: 1.9, height: .6, postHeight: 1.8, doubleSided: true });
+            Object.assign(sign.userData, { name: data.name, type: 'sign', isInteractable: true, interactionType: 'Read', description: data.description });
+            sign.position.set(data.x, FIELD_Y + this._fieldUndulation(data.x, data.z), data.z);
+            this.group.add(sign);
         });
     }
 
@@ -1369,6 +1220,13 @@ export class SteamerLane {
             }
         }
     }
+
+    treeRandom() {
+        this.treeRandomState = (Math.imul(this.treeRandomState, 1664525) + 1013904223) >>> 0;
+        return this.treeRandomState / 4294967296;
+    }
+
+    dispose() { this.treeNursery.dispose(); }
 
     getInteractables() {
         const interactables = [];

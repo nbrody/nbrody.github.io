@@ -23,6 +23,8 @@
  *   See refs/topography.md for the full table.
  */
 import * as THREE from 'three';
+import { createSign } from '../../devTools/signStudio/signs.js';
+import { createTreeNursery } from '../../devTools/treeNursery/trees.js';
 
 // ---------- Scene constants ----------
 const WATER_EDGE_X = -60;           // Where sand meets ocean
@@ -357,54 +359,9 @@ export class VeniceBeach {
     }
 
     _buildPalm(trunkMat, frondMat, h) {
-        const palm = new THREE.Group();
-        // Slightly curved trunk — use several tilted segments
-        const segs = 6;
-        const segH = h / segs;
-        let px = 0, pz = 0;
-        for (let s = 0; s < segs; s++) {
-            const r0 = 0.45 - s * 0.04;
-            const r1 = 0.42 - (s + 1) * 0.04;
-            const seg = new THREE.Mesh(
-                new THREE.CylinderGeometry(Math.max(0.15, r1),
-                    Math.max(0.18, r0), segH, 7),
-                trunkMat
-            );
-            const tilt = (s - segs / 2) * 0.02;
-            seg.position.y = segH * (s + 0.5);
-            seg.position.x = px + Math.sin(s * 0.7) * 0.04;
-            seg.rotation.z = tilt;
-            seg.castShadow = true;
-            palm.add(seg);
-        }
-        // Crown of fronds — ~10 radiating long triangular shapes
-        const frondCount = 12;
-        for (let f = 0; f < frondCount; f++) {
-            const angle = (f / frondCount) * Math.PI * 2;
-            const droop = 0.35 + Math.random() * 0.2;
-            const frondShape = new THREE.Shape();
-            frondShape.moveTo(0, 0);
-            frondShape.lineTo(0.2, 0.8);
-            frondShape.lineTo(0, 4);
-            frondShape.lineTo(-0.2, 0.8);
-            frondShape.lineTo(0, 0);
-            const frond = new THREE.Mesh(
-                new THREE.ShapeGeometry(frondShape), frondMat
-            );
-            frond.position.y = h;
-            frond.rotation.y = angle;
-            frond.rotation.x = Math.PI / 2 - droop;
-            frond.castShadow = true;
-            palm.add(frond);
-        }
-        // Trunk cap (fruit cluster hint)
-        const crown = new THREE.Mesh(
-            new THREE.SphereGeometry(0.55, 8, 6), trunkMat
-        );
-        crown.position.y = h - 0.3;
-        crown.scale.y = 0.7;
-        palm.add(crown);
-        return palm;
+        this.treeNursery ||= createTreeNursery();
+        this.treeSeed = (this.treeSeed || 0) + 1;
+        return this.treeNursery.createTree({ species: 'canaryDatePalm', seed: this.treeSeed, height: h });
     }
 
     // ==========================================================
@@ -1800,45 +1757,12 @@ export class VeniceBeach {
     //  Location signage — Welcome to Venice, etc.
     // ==========================================================
     createSignage() {
-        const g = new THREE.Group();
-        g.userData = { name: 'Welcome to Venice Beach', type: 'sign' };
-
-        const postMat = new THREE.MeshStandardMaterial({
-            color: 0x2A2A2A, roughness: 0.5, metalness: 0.5
-        });
-        const boardMat = new THREE.MeshStandardMaterial({
-            color: 0x3A2A1A, roughness: 0.85
-        });
-
-        for (const sx of [-3, 3]) {
-            const post = new THREE.Mesh(
-                new THREE.BoxGeometry(0.3, 5, 0.3), postMat
-            );
-            post.position.set(sx, 2.5, 0);
-            g.add(post);
-        }
-        const board = new THREE.Mesh(
-            new THREE.BoxGeometry(7.2, 1.6, 0.2), boardMat
-        );
-        board.position.y = 4.4;
-        g.add(board);
-        const text = new THREE.Mesh(
-            new THREE.PlaneGeometry(6.8, 1.3),
-            new THREE.MeshBasicMaterial({
-                map: this._makeSignTexture('Venice', 0x3A2A1A),
-                transparent: true, side: THREE.DoubleSide
-            })
-        );
-        text.position.set(0, 4.4, 0.11);
-        g.add(text);
-        const textBack = text.clone();
-        textBack.position.z = -0.11;
-        textBack.rotation.y = Math.PI;
-        g.add(textBack);
-
-        g.position.set(7, this.localHeight(7, 250), 250);
-        g.rotation.y = Math.PI;
-        this.group.add(g);
+        const sign = createSign({ title: 'Venice Beach', subtitle: 'Ocean Front Walk', preset: 'civic', width: 7.2, height: 1.6, postHeight: 3.6 });
+        sign.userData.name = 'Welcome to Venice Beach';
+        sign.userData.type = 'sign';
+        sign.position.set(7, this.localHeight(7, 250), 250);
+        sign.rotation.y = Math.PI;
+        this.group.add(sign);
     }
 
     // ==========================================================

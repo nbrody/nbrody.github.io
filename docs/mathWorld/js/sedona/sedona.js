@@ -2,10 +2,11 @@
  * Sedona - Regional Terrain Generator
  *
  * A compact red-rock basin around Oak Creek, Cathedral Rock, Airport Mesa,
- * and uptown Sedona. Elevations are relative to the regional origin; the
- * real anchor elevations are recorded in refs/topography.md.
+ * and uptown Sedona. Offline sampled elevations are in meters above the
+ * source datum; procedural fallback uses the Red Rock Crossing anchor.
  */
 import * as THREE from 'three';
+import { sampleElevation } from '../geography/elevation.js';
 
 export const SEDONA_BOUNDS = {
     north: 34.91,
@@ -89,6 +90,10 @@ function gaussian(x, z, cx, cz, rx, rz, height) {
 }
 
 export function getElevation(lat, lon) {
+    // Offline georeferenced elevation where covered; the preexisting model
+    // remains a fallback beyond the bundled regional data bounds.
+    const measured = sampleElevation('sedona', lat, lon);
+    if (measured !== null) return measured;
     const { x, z } = gpsToLocal(lat, lon);
     const nx = (lon - SEDONA_BOUNDS.west) / LON_RANGE;
     const nz = (SEDONA_BOUNDS.north - lat) / LAT_RANGE;
@@ -120,13 +125,15 @@ export function getElevation(lat, lon) {
     elevation += (fbm(nx * 8, nz * 8, 4) - 0.5) * 46;
     elevation += (fbm(nx * 30 + 9, nz * 30 - 4, 3) - 0.5) * 10;
 
-    return elevation;
+    return elevation + 1204; // fallback is defined relative to the creek anchor
 }
 
 export class SedonaTerrain {
     constructor(scene) {
         this.scene = scene;
         this.resolution = 220;
+        this.detailMask = null;
+        this.terrainMesh = null;
         this.addedObjects = [];
         this.addedLights = [];
     }
@@ -170,7 +177,7 @@ export class SedonaTerrain {
             this.resolution, this.resolution
         );
         const pos = geo.attributes.position;
-        const colors = new Float32Array(pos.count * 3);
+        const colors = new Float32Array(pos.count * 4);
 
         for (let i = 0; i < pos.count; i++) {
             const x = pos.getX(i);
@@ -181,34 +188,65 @@ export class SedonaTerrain {
             pos.setZ(i, elev);
 
             let r, g, b;
-            if (elev < 25) {
+            // Color bands are relative to the high-desert floor, not sea level.
+            const localElevation = elev - 1100;
+            if (localElevation < 25) {
                 r = 0.35; g = 0.43; b = 0.33; // creek corridor
-            } else if (elev < 85) {
+            } else if (localElevation < 85) {
                 r = 0.66; g = 0.43; b = 0.27; // red sandy flats
-            } else if (elev < 180) {
+            } else if (localElevation < 180) {
                 r = 0.72; g = 0.36; b = 0.22; // sandstone shelves
-            } else if (elev < 300) {
+            } else if (localElevation < 300) {
                 r = 0.58; g = 0.28; b = 0.18; // red cliffs
             } else {
                 r = 0.50; g = 0.31; b = 0.23; // dark caprock
             }
             const n = (Math.random() - 0.5) * 0.07;
-            colors[i * 3] = Math.max(0, Math.min(1, r + n));
-            colors[i * 3 + 1] = Math.max(0, Math.min(1, g + n));
-            colors[i * 3 + 2] = Math.max(0, Math.min(1, b + n));
+            colors[i * 4] = Math.max(0, Math.min(1, r + n));
+            colors[i * 4 + 1] = Math.max(0, Math.min(1, g + n));
+            colors[i * 4 + 2] = Math.max(0, Math.min(1, b + n));
+            colors[i * 4 + 3] = 1;
         }
 
-        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 4));
         geo.computeVertexNormals();
 
         const terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-            vertexColors: true, roughness: 0.95, metalness: 0
+            vertexColors: true, roughness: 0.95, metalness: 0,
+            transparent: true, alphaTest: .01, depthWrite: true
         }));
         terrain.rotation.x = -Math.PI / 2;
         // Receive only: a region-sized ground plane casting shadows is
         // wasteful and produces self-shadow acne (matches sibling regions).
         terrain.receiveShadow = true;
+        this.terrainMesh = terrain;
         this._track(terrain);
+        this.setDetailMask(this.detailMask);
+    }
+
+    /** Fade the regional ground under an active local detail tile.
+     * x/z are regional-local coordinates; pass null to restore the region.
+     */
+    setDetailMask(mask) {
+        if (mask !== null && (!Number.isFinite(mask?.x) || !Number.isFinite(mask?.z) ||
+            !Number.isFinite(mask?.halfSize) || mask.halfSize <= 0 ||
+            !Number.isFinite(mask?.blend) || mask.blend <= 0 || mask.blend > mask.halfSize)) {
+            throw new Error('Invalid Sedona detail mask');
+        }
+        this.detailMask = mask ? { ...mask } : null;
+        if (!this.terrainMesh) return;
+        const positions = this.terrainMesh.geometry.attributes.position;
+        const colors = this.terrainMesh.geometry.attributes.color;
+        for (let i = 0; i < positions.count; i++) {
+            let alpha = 1;
+            if (mask) {
+                const distance = Math.max(Math.abs(positions.getX(i) - mask.x), Math.abs(-positions.getY(i) - mask.z));
+                const t = THREE.MathUtils.clamp((distance - (mask.halfSize - mask.blend)) / mask.blend, 0, 1);
+                alpha = t * t * (3 - 2 * t);
+            }
+            colors.setW(i, alpha);
+        }
+        colors.needsUpdate = true;
     }
 
     createSky() {
