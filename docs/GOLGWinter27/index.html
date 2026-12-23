@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Geometry of Linear Groups Seminar, Winter 2027. Arithmetic Tensor Geometry and the Riemann Hypothesis at UC Santa Cruz."><meta name="theme-color" content="#f7f5ed"><title>Geometry of Linear Groups · Winter 2027</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Crimson+Pro:wght@400;500&family=Josefin+Sans:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="../GOLGFall26/style.css"><link rel="stylesheet" href="winter.css"><script type="module" src="app.js"></script><script type="module" src="visualizations.js"></script></head>
+<body><a class="skip" href="#survey">Skip to interest survey</a><header class="wrap masthead"><a class="brand" href="../GeometryofLinearGroups/index.html"><span aria-hidden="true">Γ</span> Geometry of Linear Groups</a><nav aria-label="Main navigation"><a href="#survey">When can you meet?</a><a href="../GOLGFall26/">Fall 2026</a></nav></header>
+<main>
+<section class="wrap hero" aria-labelledby="title">
+  <div>
+    <p class="eyebrow">Geometry of Linear Groups Seminar · Winter 2027</p>
+    <h1 id="title">Arithmetic Tensor Geometry<br><em>and the Riemann Hypothesis</em></h1>
+  </div>
+</section>
+<section class="wrap math-gallery" aria-label="Interactive figures">
+  <svg id="hull" viewBox="0 0 320 320" tabindex="0" aria-label="Drag a point to change the convex hull. Arrow keys move the gold point."></svg>
+  <svg id="adic" viewBox="0 0 320 320" tabindex="0" aria-label="Residue classes modulo powers of two. Select a branch to highlight nested classes. Use the arrow keys to change branches."></svg>
+  <svg id="zeta" viewBox="0 0 320 320" tabindex="0" aria-label="The image of the critical line under the Riemann zeta function. Drag or use the arrow keys to trace the curve."></svg>
+</section>
+<section class="wrap letter" aria-label="About the seminar">
+  <p>Hi friends,</p>
+  <p>I was thinking it might be fun to spend the winter quarter trying to understand the proof of the Riemann Hypothesis.</p>
+  <p>In particular, I’d like to understand the following. Suppose I give you a finite collection of points in the plane. You take their convex hull and compute its perimeter. What on earth does this have to do with the zeros of the Riemann zeta function?</p>
+  <p>We’ll start with <a href="https://github.com/openai/math/blob/main/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf">Arithmetic tensor geometry</a> and see how far we get towards <a href="https://github.com/openai/math/blob/main/preprints/The-extended-Riemann-hypothesis-for-Dedekind-zeta-functions-December-11-2026/paper.pdf">The extended Riemann hypothesis for Dedekind zeta functions</a>. (If we get derailed trying to understand a particularly nice example, I’m pretty happy with that.)</p>
+  <p>You’re very welcome to join us even if you didn’t come in the fall. If you’re interested, please let me know when you’re free below. Also, if there’s something you’d like to give a talk about, let me know!</p>
+  <p>Nic</p>
+</section>
+<section class="survey-band" id="survey" aria-labelledby="survey-title"><div class="wrap survey-layout">
+<div class="survey-panel"><form id="availability-form"><div class="form-heading"><h2 id="survey-title">When can you meet?</h2><span class="season">Winter 2027</span></div><label for="name">Your name</label><input type="text" id="name" name="name" autocomplete="name" maxlength="80" required placeholder="First and last name"><div class="grid-heading"><div><p class="field-label" id="grid-label">A typical week</p><p class="small">Pacific time</p></div><button class="text-button" id="clear" type="button">Clear</button></div><p class="instructions" id="grid-help">Click or drag over the times that generally work for you. Each little rectangle is half an hour.</p><div class="calendar-scroll"><div class="calendar" id="calendar" role="group" aria-labelledby="grid-label" aria-describedby="grid-help"></div></div><div class="grid-footer"><span><i class="swatch"></i> Available</span><span id="selection-count" aria-live="polite">No times selected</span></div><label class="check-label"><input id="flexible" type="checkbox"> I’m interested, but can’t give regular availability yet.</label>
+<p class="privacy">This will open an email to <a href="mailto:nic@ucsc.edu">nic@ucsc.edu</a>. You’ll still need to hit send.</p>
+<div class="submit-row"><button class="button">Email Nic ↗</button><button id="copy" class="text-button" type="button">Copy my availability</button></div>
+<p id="status" role="status"></p><textarea hidden readonly aria-label="Availability to copy"></textarea>
+<noscript>Please email your availability to nic@ucsc.edu.</noscript>
+</form></div></div></section>
+</main>
+<footer class="wrap"><p>Geometry of Linear Groups · Winter 2027</p><a href="../index.html">Nic Brody ↗</a></footer>
+</body></html>

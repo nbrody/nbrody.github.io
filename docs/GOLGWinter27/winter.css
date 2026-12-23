@@ -1,0 +1,13 @@
+.hero {display:block;text-align:center;padding:clamp(32px,5vw,66px) 0 10px}
+.hero h1 {font-size:clamp(30px,6.1vw,76px);margin-bottom:10px;letter-spacing:-.04em}
+.hero .eyebrow {text-wrap:balance}
+.math-gallery {max-width:1000px;padding-bottom:30px}
+.math-gallery svg {width:100%;touch-action:none;cursor:grab;overflow:visible}
+.math-gallery svg:active {cursor:grabbing}
+.math-gallery svg:focus-visible {outline:2px solid var(--blue)}
+.letter,.survey-layout {max-width:730px}
+.letter {font-size:clamp(19px,2vw,22px);padding-bottom:36px}
+.letter a,.privacy a {color:var(--blue);text-decoration-thickness:1px}
+textarea {width:100%;min-height:12em}
+#status {font-size:16px;margin:10px 0 0}
+@media(max-width:650px){.hero h1{font-size:7.7vw}.math-gallery{padding-bottom:18px}.form-heading h2{font-size:27px}}
