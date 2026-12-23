@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '035',
+      date: '2026-12-23',
+      file: '2026-12-23-koebe-andreev-thurston-circle-packings.html',
+      title: 'Koebe–Andreev–Thurston Circle Packings',
+      hook: 'Adjusting interior radii closes every flower angle sum to realize tangent circles.',
+      topics: ['geometry', 'hyperbolic'],
+      defaultTheme: 'light',
+      form: 'panes',
+    },
+    {
       plate: '034',
       date: '2026-12-22',
       file: '2026-12-22-sperners-lemma-brouwer.html',

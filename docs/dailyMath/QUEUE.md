@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Koebe–Andreev–Thurston Circle Packings
-- topics: geometry, hyperbolic · form: panes+plot (tangent circle packing on triangulated disk | angle-sum defect convergence) · theme: light · modules: `draw`, `plot`, `math-complex`, `tex`
-- idea: any finite planar triangulation can be realized as a tangency graph of circles whose radii adjust until every interior vertex’s flower angle sum equals $2\pi$.
-- gesture: drag boundary radii or switch triangulations to watch interior circle radii relax to a discrete conformal map.
-- aha: fixing boundary radii uniquely determines every interior circle radius by discrete maximum-principle monotonicity, approximating the Riemann mapping theorem.
-- live check: zero interior angle defect $\sum \theta_i - 2\pi \approx 0$ and pairwise external tangency residual (`DM.check`).
-- tour: initial unbalanced radii with overlapping flowers -> run Thurston’s relaxation step -> deform boundary circle sizes to induce discrete quasiconformal stretch -> inspect exponential error decay.
-- math: Paul Koebe (1936), E. M. Andreev (1970), and William Thurston (1985); circle packings provide constructive discrete analogs of conformal maps and hyperbolic polyhedra.
-
 ## Nielsen–Thurston Classification & Mapping Tori
 - topics: topology, dynamics · form: 3d (Anosov mapping torus & invariant foliations in $\mathbb{R}^3$) · theme: dark · modules: `space3d`, `math-linalg`, `draw`, `tex`
 - idea: every surface homeomorphism is isotopic to one of three canonical types—periodic, reducible, or pseudo-Anosov—determined on the torus by the trace $|\operatorname{tr}(A)|$ of $A \in \mathrm{SL}_2(\mathbb{Z})$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: exact Reidemeister II/III bracket invariance and Jones polynomial evaluation $V_K(1) = 1$ (`DM.check`).
 - tour: trefoil diagram and its $2^3 = 8$ Kauffman states -> toggle a crossing to switch to the mirror image -> trigger a Reidemeister II poke leaving $V_K(t)$ unchanged -> compare chiral $3_1$ against amphicheiral $4_1$.
 - math: Vaughan Jones (1984) and Louis Kauffman (1987); Kauffman's planar state-sum model relates knot invariants to statistical mechanics partition functions and Temperley–Lieb algebras.
+
+## Artin Braid Groups & the Burau Representation
+- topics: groups, topology · form: 2D (braid diagram, strand crossings & punctured-disk homology action) · theme: dark · modules: `draw`, `math-linalg`, `tex`
+- idea: braids on $n$ strands act as homeomorphisms of the $n$-punctured disk, inducing the Laurent-polynomial reduced Burau matrix representation $B_n \to \mathrm{GL}_{n-1}(\mathbb{Z}[t, t^{-1}])$.
+- gesture: append or invert braid generators $\sigma_i^{\pm 1}$, drag a puncture loop around strands, or apply a braid relation $\sigma_1\sigma_2\sigma_1 = \sigma_2\sigma_1\sigma_2$ and watch the matrix invariant match.
+- aha: composing geometric braid twists multiplies exact $2\times 2$ / $3\times 3$ Burau matrices over $\mathbb{Z}[t, t^{-1}]$, whose specialization $\det(I - \rho(\beta))$ yields the Alexander polynomial of the braid closure.
+- live check: exact Artin relation $\rho(\sigma_1\sigma_2\sigma_1) = \rho(\sigma_2\sigma_1\sigma_2)$ and Alexander determinant identity (`DM.check`).
+- tour: elementary braid twist $\sigma_1$ on $3$ strands -> verify Artin braid move $\sigma_1\sigma_2\sigma_1 = \sigma_2\sigma_1\sigma_2$ -> trace the lifted loop in the punctured disk -> close a positive braid into the trefoil and evaluate its Alexander polynomial.
+- math: Emil Artin (1925) and Werner Burau (1936); the Burau representation bridges braid groups, punctured-disk mapping class groups, and classical knot polynomials.

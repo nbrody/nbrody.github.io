@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Koebe–Andreev–Thurston Circle Packings · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+<style>
+.dm-tex-label {
+  text-shadow: 0 0 6px var(--dm-bg), 0 0 3px var(--dm-bg), 0 1px 2px var(--dm-bg);
+}
+</style>
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/plot.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: triangulations, Thurston relaxation & Euclidean layout ---------- */
+
+function buildDiskMeshFromPoints(pts, boundaryMask) {
+  const n = pts.length;
+  // Bowyer-Watson Delaunay triangulation inside a large super-triangle
+  const all = pts.slice();
+  const s0 = n, s1 = n + 1, s2 = n + 2;
+  all.push([-50, -50], [50, -50], [0, 50]);
+
+  function circumcircle(a, b, c) {
+    const [ax, ay] = all[a], [bx, by] = all[b], [cx, cy] = all[c];
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    if (Math.abs(d) < 1e-12) return { x: 0, y: 0, r2: Infinity };
+    const a2 = ax * ax + ay * ay;
+    const b2 = bx * bx + by * by;
+    const c2 = cx * cx + cy * cy;
+    const ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
+    const uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+    const dx = ax - ux, dy = ay - uy;
+    return { x: ux, y: uy, r2: dx * dx + dy * dy };
+  }
+
+  let tris = [[s0, s1, s2]];
+  for (let p = 0; p < n; p++) {
+    const [px, py] = all[p];
+    const bad = [];
+    const good = [];
+    for (const tri of tris) {
+      const cc = circumcircle(tri[0], tri[1], tri[2]);
+      const dx = px - cc.x, dy = py - cc.y;
+      if (dx * dx + dy * dy < cc.r2 - 1e-12) bad.push(tri);
+      else good.push(tri);
+    }
+    const edgeCount = new Map();
+    const edgeVerts = new Map();
+    for (const tri of bad) {
+      for (let k = 0; k < 3; k++) {
+        const u = tri[k], v = tri[(k + 1) % 3];
+        const key = u < v ? `${u},${v}` : `${v},${u}`;
+        edgeCount.set(key, (edgeCount.get(key) || 0) + 1);
+        edgeVerts.set(key, [u, v]);
+      }
+    }
+    tris = good;
+    for (const [key, cnt] of edgeCount.entries()) {
+      if (cnt === 1) {
+        const [u, v] = edgeVerts.get(key);
+        tris.push([u, v, p]);
+      }
+    }
+  }
+
+  // Keep triangles strictly inside pts[0..n-1], oriented CCW
+  const faces = [];
+  for (const tri of tris) {
+    if (tri[0] >= n || tri[1] >= n || tri[2] >= n) continue;
+    const [a, b, c] = tri;
+    const area2 = (pts[b][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b][1] - pts[a][1]) * (pts[c][0] - pts[a][0]);
+    faces.push(area2 >= 0 ? [a, b, c] : [a, c, b]);
+  }
+
+  const edgeSet = new Map();
+  const nbrSets = Array.from({ length: n }, () => new Set());
+  const edgeFaceCount = new Map();
+  for (let fIdx = 0; fIdx < faces.length; fIdx++) {
+    const [a, b, c] = faces[fIdx];
+    const pairs = [[a, b], [b, c], [c, a]];
+    for (const [u, v] of pairs) {
+      nbrSets[u].add(v);
+      nbrSets[v].add(u);
+      const lo = Math.min(u, v), hi = Math.max(u, v);
+      const key = `${lo},${hi}`;
+      if (!edgeSet.has(key)) edgeSet.set(key, [lo, hi]);
+      edgeFaceCount.set(key, (edgeFaceCount.get(key) || 0) + 1);
+    }
+  }
+
+  const edges = [...edgeSet.values()];
+  const inferredBoundary = new Array(n).fill(false);
+  for (const [key, cnt] of edgeFaceCount.entries()) {
+    if (cnt === 1) {
+      const [u, v] = edgeSet.get(key);
+      inferredBoundary[u] = true;
+      inferredBoundary[v] = true;
+    }
+  }
+
+  const isBoundary = boundaryMask ? boundaryMask.slice() : inferredBoundary;
+  const nbrs = nbrSets.map((set, v) => {
+    const [vx, vy] = pts[v];
+    return [...set].sort((i, j) => {
+      const ai = Math.atan2(pts[i][1] - vy, pts[i][0] - vx);
+      const aj = Math.atan2(pts[j][1] - vy, pts[j][0] - vx);
+      return ai - aj;
+    });
+  });
+
+  // Ensure boundary vertex nbrs start at one boundary neighbor and sweep continuously across interior faces
+  for (let v = 0; v < n; v++) {
+    if (!isBoundary[v]) continue;
+    const list = nbrs[v];
+    const m = list.length;
+    // Find the gap where consecutive neighbors do not share a face with v
+    let startIdx = 0;
+    for (let k = 0; k < m; k++) {
+      const u = list[k];
+      const w = list[(k + 1) % m];
+      const shared = faces.some(f => f.includes(v) && f.includes(u) && f.includes(w));
+      if (!shared) {
+        startIdx = (k + 1) % m;
+        break;
+      }
+    }
+    if (startIdx > 0) {
+      nbrs[v] = list.slice(startIdx).concat(list.slice(0, startIdx));
+    }
+  }
+
+  // Pick central interior vertex closest to origin as root
+  let root = 0;
+  let bestR2 = Infinity;
+  for (let v = 0; v < n; v++) {
+    if (isBoundary[v]) continue;
+    const r2 = pts[v][0] * pts[v][0] + pts[v][1] * pts[v][1];
+    if (r2 < bestR2) { bestR2 = r2; root = v; }
+  }
+
+  const interior = [];
+  const boundary = [];
+  for (let v = 0; v < n; v++) {
+    if (isBoundary[v]) boundary.push(v);
+    else interior.push(v);
+  }
+
+  // Face adjacency lookup by directed edge (u -> v) -> third vertex w in CCW face (u, v, w)
+  const dirEdgeToThird = new Map();
+  for (const [a, b, c] of faces) {
+    dirEdgeToThird.set(`${a},${b}`, c);
+    dirEdgeToThird.set(`${b},${c}`, a);
+    dirEdgeToThird.set(`${c},${a}`, b);
+  }
+
+  return {
+    n,
+    pts,
+    faces,
+    edges,
+    nbrs,
+    isBoundary,
+    interior,
+    boundary,
+    root,
+    dirEdgeToThird,
+    boundaryAngles: pts.map(([x, y]) => Math.atan2(y, x)),
+  };
+}
+
+function buildHexMesh(rings) {
+  const pts = [];
+  const isBnd = [];
+  const sq3 = Math.sqrt(3);
+  for (let q = -rings; q <= rings; q++) {
+    for (let r = -rings; r <= rings; r++) {
+      if (Math.abs(q + r) > rings) continue;
+      const x = (q + r * 0.5) / rings;
+      const y = ((r * sq3) * 0.5) / rings;
+      pts.push([x, y]);
+      isBnd.push(Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) === rings);
+    }
+  }
+  return buildDiskMeshFromPoints(pts, isBnd);
+}
+
+function buildIrregMesh() {
+  const pts = [];
+  const isBnd = [];
+  const mOuter = 11;
+  for (let k = 0; k < mOuter; k++) {
+    const a = (2 * Math.PI * k) / mOuter;
+    pts.push([Math.cos(a), Math.sin(a)]);
+    isBnd.push(true);
+  }
+  // Varied interior points producing degrees 4, 5, 6, 7
+  const mMid = 7;
+  for (let k = 0; k < mMid; k++) {
+    const a = (2 * Math.PI * k) / mMid + 0.21;
+    const rad = 0.58 + 0.08 * Math.sin(2 * a + 0.5);
+    pts.push([rad * Math.cos(a), rad * Math.sin(a)]);
+    isBnd.push(false);
+  }
+  const inner = [
+    [0.05, -0.04],
+    [0.29, 0.14],
+    [-0.14, 0.28],
+    [-0.27, -0.17],
+    [0.18, -0.26],
+  ];
+  for (const p of inner) {
+    pts.push(p);
+    isBnd.push(false);
+  }
+  return buildDiskMeshFromPoints(pts, isBnd);
+}
+
+const MESHES = {
+  hex19: buildHexMesh(2),
+  hex37: buildHexMesh(3),
+  irreg: buildIrregMesh(),
+};
+
+// Exact triangle corner angle at v opposite edge (u, w)
+function cornerAngle(rv, ru, rw) {
+  const s = Math.sqrt((ru * rw) / ((rv + ru) * (rv + rw)));
+  return 2 * Math.asin(DM.clamp(s, 0, 1));
+}
+
+function vertexAngleSum(mesh, R, v) {
+  const list = mesh.nbrs[v];
+  const k = list.length;
+  const rv = R[v];
+  let sum = 0;
+  const limit = mesh.isBoundary[v] ? k - 1 : k;
+  for (let i = 0; i < limit; i++) {
+    const u = list[i];
+    const w = list[(i + 1) % k];
+    sum += cornerAngle(rv, R[u], R[w]);
+  }
+  return sum;
+}
+
+function computeDefects(mesh, R) {
+  const defects = new Float64Array(mesh.n);
+  let maxDef = 0;
+  let sqSum = 0;
+  for (const v of mesh.interior) {
+    const th = vertexAngleSum(mesh, R, v);
+    const d = th - 2 * Math.PI;
+    defects[v] = d;
+    const ad = Math.abs(d);
+    if (ad > maxDef) maxDef = ad;
+    sqSum += d * d;
+  }
+  const rmsDef = mesh.interior.length ? Math.sqrt(sqSum / mesh.interior.length) : 0;
+  return { defects, maxDef, rmsDef };
+}
+
+// Thurston's uniform-neighbor multiplier sweep (Gauss-Seidel)
+function thurstonSweep(mesh, R) {
+  for (const v of mesh.interior) {
+    const list = mesh.nbrs[v];
+    const k = list.length;
+    const theta = vertexAngleSum(mesh, R, v);
+    const beta = DM.clamp(Math.sin(theta / (2 * k)), 1e-6, 1 - 1e-6);
+    const delta = Math.sin(Math.PI / k);
+    const mult = (beta * (1 - delta)) / ((1 - beta) * delta);
+    R[v] = DM.clamp(R[v] * mult, 1e-5, 50);
+  }
+}
+
+function relaxRadii(mesh, R, maxSweeps = 120, tol = 1e-11) {
+  const hist = [];
+  let stat = computeDefects(mesh, R);
+  hist.push({ iter: 0, maxDef: stat.maxDef, rmsDef: stat.rmsDef });
+  for (let it = 1; it <= maxSweeps; it++) {
+    if (stat.maxDef < tol) break;
+    thurstonSweep(mesh, R);
+    stat = computeDefects(mesh, R);
+    hist.push({ iter: it, maxDef: stat.maxDef, rmsDef: stat.rmsDef });
+  }
+  return { hist, stat };
+}
+
+// Lay out Euclidean circle centers via central flower + BFS over faces, then Procrustes-align to reference mesh
+function layoutCircles(mesh, R) {
+  const n = mesh.n;
+  const Z = new Array(n).fill(null);
+  const root = mesh.root;
+  Z[root] = [0, 0];
+
+  const rootNbrs = mesh.nbrs[root];
+  let ang = Math.atan2(
+    mesh.pts[rootNbrs[0]][1] - mesh.pts[root][1],
+    mesh.pts[rootNbrs[0]][0] - mesh.pts[root][0]
+  );
+
+  // Place central flower sequentially so unbalanced angle sums visibly gap or overlap
+  for (let i = 0; i < rootNbrs.length; i++) {
+    const u = rootNbrs[i];
+    const d = R[root] + R[u];
+    Z[u] = [d * Math.cos(ang), d * Math.sin(ang)];
+    const w = rootNbrs[(i + 1) % rootNbrs.length];
+    ang += cornerAngle(R[root], R[u], R[w]);
+  }
+
+  // BFS across dual graph of faces via directed edges (u, v) -> third vertex w
+  const visited = new Set();
+  const queue = [];
+  for (let i = 0; i < rootNbrs.length; i++) {
+    const u = rootNbrs[i];
+    const w = rootNbrs[(i + 1) % rootNbrs.length];
+    visited.add(`${root},${u}`);
+    visited.add(`${u},${w}`);
+    visited.add(`${w},${root}`);
+    queue.push([w, u]);
+  }
+
+  for (let head = 0; head < queue.length; head++) {
+    const [u, v] = queue[head];
+    const key = `${u},${v}`;
+    if (visited.has(key)) continue;
+    visited.add(key);
+    const w = mesh.dirEdgeToThird.get(key);
+    if (w === undefined) continue;
+    if (Z[w] === null) {
+      const baseAng = Math.atan2(Z[v][1] - Z[u][1], Z[v][0] - Z[u][0]);
+      const stepAng = cornerAngle(R[u], R[v], R[w]);
+      const distUW = R[u] + R[w];
+      Z[w] = [
+        Z[u][0] + distUW * Math.cos(baseAng + stepAng),
+        Z[u][1] + distUW * Math.sin(baseAng + stepAng),
+      ];
+    }
+    if (!visited.has(`${u},${w}`)) queue.push([u, w]);
+    if (!visited.has(`${w},${v}`)) queue.push([w, v]);
+  }
+
+  // Fallback for any disconnected edge (should never trigger on valid disk triangulation)
+  for (let i = 0; i < n; i++) {
+    if (!Z[i]) Z[i] = [mesh.pts[i][0], mesh.pts[i][1]];
+  }
+
+  // Center centroid at origin and align rotation to reference embedding via 2D Procrustes
+  let mx = 0, my = 0, rx = 0, ry = 0;
+  for (let i = 0; i < n; i++) {
+    mx += Z[i][0]; my += Z[i][1];
+    rx += mesh.pts[i][0]; ry += mesh.pts[i][1];
+  }
+  mx /= n; my /= n; rx /= n; ry /= n;
+
+  let A = 0, B = 0;
+  for (let i = 0; i < n; i++) {
+    const zx = Z[i][0] - mx, zy = Z[i][1] - my;
+    const px = mesh.pts[i][0] - rx, py = mesh.pts[i][1] - ry;
+    A += zx * px + zy * py;
+    B += zx * py - zy * px;
+  }
+  const rot = Math.atan2(B, A);
+  const c = Math.cos(rot), s = Math.sin(rot);
+  for (let i = 0; i < n; i++) {
+    const zx = Z[i][0] - mx, zy = Z[i][1] - my;
+    Z[i] = [c * zx - s * zy, s * zx + c * zy];
+  }
+  return Z;
+}
+
+function computeTangencyResidual(mesh, R, Z) {
+  let maxErr = 0;
+  const edgeErrs = new Float64Array(mesh.edges.length);
+  for (let i = 0; i < mesh.edges.length; i++) {
+    const [u, v] = mesh.edges[i];
+    const dist = Math.hypot(Z[u][0] - Z[v][0], Z[u][1] - Z[v][1]);
+    const target = R[u] + R[v];
+    const rel = Math.abs(dist - target) / Math.max(1e-9, target);
+    edgeErrs[i] = rel;
+    if (rel > maxErr) maxErr = rel;
+  }
+  return { maxErr, edgeErrs };
+}
+
+/* ---------- state ---------- */
+
+let meshKey = 'hex19';
+let mesh = MESHES[meshKey];
+let baseBoundaryR = 0.24;
+let boundaryOffsets = new Float64Array(mesh.n); // user drag multipliers (log-scale)
+let R = new Float64Array(mesh.n);
+let Z = [];
+let defectStat = { defects: new Float64Array(mesh.n), maxDef: 0, rmsDef: 0 };
+let tangencyStat = { maxErr: 0, edgeErrs: new Float64Array(mesh.edges.length) };
+let history = [];
+let stepCount = 0;
+
+let packPane = null;
+let convPane = null;
+let texLabels = null;
+let screenCircles = [];
+let camState = { cx: 0, cy: 0, scale: 100 };
+let dragTarget = -1;
+let dragStartDist = 0;
+let dragStartR = 0;
+let hoveredVertex = -1;
+let pickedVertex = -1;
+let wavePhase = 0;
+let stepAccum = 0;
+
+function baseBoundaryRadiusFor(key) {
+  return key === 'hex37' ? 0.165 : key === 'irreg' ? 0.25 : 0.24;
+}
+
+function applyBoundaryRadii(bias) {
+  baseBoundaryR = baseBoundaryRadiusFor(meshKey);
+  for (const b of mesh.boundary) {
+    const phi = mesh.boundaryAngles[b];
+    const factor = Math.exp(bias * Math.cos(phi) + boundaryOffsets[b]);
+    R[b] = DM.clamp(baseBoundaryR * factor, 0.04, 1.4);
+  }
+}
+
+function initUniformRadii(bias) {
+  mesh = MESHES[meshKey];
+  if (boundaryOffsets.length !== mesh.n) boundaryOffsets = new Float64Array(mesh.n);
+  R = new Float64Array(mesh.n);
+  baseBoundaryR = baseBoundaryRadiusFor(meshKey);
+  for (let v = 0; v < mesh.n; v++) R[v] = baseBoundaryR;
+  applyBoundaryRadii(bias);
+}
+
+function setUnbalancedState(bias = 0) {
+  initUniformRadii(bias);
+  // Perturb interior radii asymmetrically so both overlapping (Theta > 2pi) and gapped (Theta < 2pi) flowers appear
+  for (let idx = 0; idx < mesh.interior.length; idx++) {
+    const v = mesh.interior[idx];
+    const [px, py] = mesh.pts[v];
+    if (v === mesh.root) {
+      R[v] = baseBoundaryR * 0.56;
+    } else {
+      const wave = 0.48 * Math.sin(3.1 * px - 2.4 * py + idx * 0.9);
+      R[v] = baseBoundaryR * Math.exp(wave);
+    }
+  }
+  stepCount = 0;
+  defectStat = computeDefects(mesh, R);
+  Z = layoutCircles(mesh, R);
+  tangencyStat = computeTangencyResidual(mesh, R, Z);
+  history = [{ iter: 0, maxDef: defectStat.maxDef, rmsDef: defectStat.rmsDef }];
+}
+
+function runOneSweep() {
+  thurstonSweep(mesh, R);
+  stepCount += 1;
+  defectStat = computeDefects(mesh, R);
+  Z = layoutCircles(mesh, R);
+  tangencyStat = computeTangencyResidual(mesh, R, Z);
+  history.push({ iter: stepCount, maxDef: defectStat.maxDef, rmsDef: defectStat.rmsDef });
+}
+
+function convergeNow(maxSweeps = 90) {
+  const { hist, stat } = relaxRadii(mesh, R, maxSweeps, 1e-11);
+  defectStat = stat;
+  Z = layoutCircles(mesh, R);
+  tangencyStat = computeTangencyResidual(mesh, R, Z);
+  history = hist;
+  stepCount = hist.length - 1;
+}
+
+function animateSweeps(a, totalSweeps, ms) {
+  let done = 0;
+  a.tween(ms, u => {
+    const target = Math.round(u * totalSweeps);
+    while (done < target && defectStat.maxDef > 1e-12) {
+      runOneSweep();
+      done++;
+    }
+  }, { key: 'relax' });
+}
+
+/* ---------- draw ---------- */
+
+function drawPackingPane(app, labelItems) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const dark = app.theme === 'dark';
+  const showNerve = app.get('nerve');
+
+  // Fit all circles into packPane leaving clean top space for pane label
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let v = 0; v < mesh.n; v++) {
+    const [zx, zy] = Z[v];
+    const r = R[v];
+    if (zx - r < minX) minX = zx - r;
+    if (zx + r > maxX) maxX = zx + r;
+    if (zy - r < minY) minY = zy - r;
+    if (zy + r > maxY) maxY = zy + r;
+  }
+  const spanX = Math.max(0.1, maxX - minX);
+  const spanY = Math.max(0.1, maxY - minY);
+  const wCx = (minX + maxX) * 0.5;
+  const wCy = (minY + maxY) * 0.5;
+
+  const padX = app.W <= 680 ? 12 : 18;
+  const padTop = 28;
+  const padBot = 10;
+  const availW = Math.max(40, packPane.w - 2 * padX);
+  const availH = Math.max(40, packPane.h - padTop - padBot);
+  const scale = Math.min(availW / spanX, availH / spanY);
+  const sxCenter = packPane.x + packPane.w * 0.5;
+  const syCenter = packPane.y + padTop + availH * 0.5;
+  camState = { cx: wCx, cy: wCy, scale, sxCenter, syCenter };
+
+  const toScreen = (wx, wy) => [
+    sxCenter + (wx - wCx) * scale,
+    syCenter - (wy - wCy) * scale,
+  ];
+
+  screenCircles = new Array(mesh.n);
+  for (let v = 0; v < mesh.n; v++) {
+    const [sx, sy] = toScreen(Z[v][0], Z[v][1]);
+    screenCircles[v] = { x: sx, y: sy, r: R[v] * scale };
+  }
+
+  app.clip(packPane, () => {
+    // 1. Angle-defect flower sector shading behind unbalanced interior circles
+    if (showNerve && defectStat.maxDef > 0.012) {
+      for (const v of mesh.interior) {
+        const d = defectStat.defects[v];
+        if (Math.abs(d) < 0.018) continue;
+        const sc = screenCircles[v];
+        const col = d > 0 ? P.vermilion : P.cobalt;
+        const alpha = DM.clamp(Math.abs(d) / 1.4, 0.06, 0.24);
+        const list = mesh.nbrs[v];
+        for (let i = 0; i < list.length; i++) {
+          const u = screenCircles[list[i]];
+          const w = screenCircles[list[(i + 1) % list.length]];
+          DM.polygon(ctx, [[sc.x, sc.y], [u.x, u.y], [w.x, w.y]], DM.rgba(col, alpha * 0.65), null, 0);
+        }
+      }
+    }
+
+    // 2. Circle disks
+    for (let v = 0; v < mesh.n; v++) {
+      const sc = screenCircles[v];
+      const isBnd = mesh.isBoundary[v];
+      const isActive = v === dragTarget || v === hoveredVertex || v === pickedVertex;
+
+      let fillCol, strokeCol, lw;
+      if (isBnd) {
+        fillCol = DM.rgba(P.verdigris, isActive ? (dark ? 0.26 : 0.18) : (dark ? 0.12 : 0.08));
+        strokeCol = isActive ? P.vermilion : P.verdigris;
+        lw = isActive ? 2.1 : 1.45;
+      } else {
+        const d = defectStat.defects[v];
+        if (Math.abs(d) > 0.02) {
+          const t = DM.clamp(Math.abs(d) / 1.1, 0, 1);
+          const defCol = d > 0 ? P.vermilion : P.ochre;
+          const mixCol = DM.rgbToHex(DM.mix(P.cobalt, defCol, t));
+          fillCol = DM.rgba(mixCol, dark ? 0.22 : 0.14);
+          strokeCol = isActive ? P.ink : mixCol;
+          lw = isActive ? 2.1 : 1.55;
+        } else {
+          fillCol = DM.rgba(P.cobalt, isActive ? (dark ? 0.25 : 0.17) : (dark ? 0.13 : 0.08));
+          strokeCol = isActive ? P.vermilion : P.cobalt;
+          lw = isActive ? 2.1 : 1.4;
+        }
+      }
+      DM.circle(ctx, sc.x, sc.y, sc.r, strokeCol, lw, { fill: fillCol });
+
+      // Subtle compass center dot & outer rim grip on boundary circles
+      DM.dot(ctx, sc.x, sc.y, isActive ? 2.6 : 1.6, DM.rgba(strokeCol, isActive ? 0.95 : 0.55));
+      if (isBnd) {
+        const outAng = Math.atan2(sc.y - syCenter, sc.x - sxCenter);
+        const hx = sc.x + sc.r * Math.cos(outAng);
+        const hy = sc.y + sc.r * Math.sin(outAng);
+        DM.dot(ctx, hx, hy, isActive ? 3.8 : 2.5, isActive ? P.vermilion : P.verdigris, {
+          stroke: P.surface,
+          strokeWidth: 1,
+        });
+      }
+    }
+
+    // 3. Dual triangulation nerve & non-tangent seams
+    if (showNerve) {
+      for (let i = 0; i < mesh.edges.length; i++) {
+        const [u, v] = mesh.edges[i];
+        const su = screenCircles[u], sv = screenCircles[v];
+        const relErr = tangencyStat.edgeErrs[i];
+        if (relErr > 0.015) {
+          DM.dashed(ctx, su.x, su.y, sv.x, sv.y, DM.rgba(P.vermilion, 0.85), 1.35, [4, 3]);
+        } else {
+          const highlightEdge = pickedVertex >= 0 && (u === pickedVertex || v === pickedVertex);
+          const col = highlightEdge
+            ? DM.rgba(P.ink, dark ? 0.72 : 0.65)
+            : DM.rgba(P.ink, dark ? 0.24 : 0.19);
+          DM.line(ctx, su.x, su.y, sv.x, sv.y, col, highlightEdge ? 1.35 : 0.85);
+          // Delicate tangency contact bead
+          const tFrac = R[u] / (R[u] + R[v]);
+          const tx = su.x + (sv.x - su.x) * tFrac;
+          const ty = su.y + (sv.y - su.y) * tFrac;
+          DM.dot(ctx, tx, ty, 1.5, DM.rgba(P.ink2, dark ? 0.55 : 0.45));
+        }
+      }
+    }
+
+    // 4. Pin one clean KaTeX label on picked or root interior vertex
+    const focusV = pickedVertex >= 0 && !mesh.isBoundary[pickedVertex] ? pickedVertex : mesh.root;
+    const fsc = screenCircles[focusV];
+    if (fsc && fsc.r >= 13) {
+      const fDef = defectStat.defects[focusV];
+      const fTheta = 2 * Math.PI + fDef;
+      const texStr = Math.abs(fDef) < 1e-3
+        ? '\\Theta_0 = 2\\pi'
+        : `\\Theta_0 = ${DM.fmt(fTheta / Math.PI, 2)}\\pi`;
+      labelItems.push({
+        key: 'focusTheta',
+        tex: focusV === mesh.root ? texStr : `\\Theta_v = ${DM.fmt(fTheta / Math.PI, 2)}\\pi`,
+        x: fsc.x,
+        y: fsc.y - Math.min(fsc.r * 0.42, 13),
+        color: P.ink,
+        size: 11.5,
+      });
+    }
+  });
+}
+
+function drawPlotPane(app, labelItems) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const dark = app.theme === 'dark';
+  const compact = app.W <= 680;
+
+  const padTop = compact ? 30 : 34;
+  const padBot = compact ? 4 : 10;
+  const rect = {
+    x: convPane.x,
+    y: convPane.y + padTop,
+    w: convPane.w,
+    h: Math.max(70, convPane.h - padTop - padBot),
+  };
+
+  // Subtle card backing matching editorial panes
+  DM.polygon(
+    ctx,
+    [
+      [convPane.x, convPane.y],
+      [convPane.x + convPane.w, convPane.y],
+      [convPane.x + convPane.w, convPane.y + convPane.h],
+      [convPane.x, convPane.y + convPane.h],
+    ],
+    DM.rgba(P.surface, dark ? 0.45 : 0.52),
+    P.hairline,
+    1
+  );
+
+  const maxIter = Math.max(12, history.length ? history[history.length - 1].iter : 12);
+  const logFloor = -12;
+  const logCeil = 1;
+  const maxSeries = history.map(h => [h.iter, DM.clamp(Math.log10(Math.max(1e-13, h.maxDef)), logFloor, logCeil)]);
+  const rmsSeries = history.map(h => [h.iter, DM.clamp(Math.log10(Math.max(1e-13, h.rmsDef)), logFloor, logCeil)]);
+
+  const plot = DM.plot(ctx, rect, {
+    xlim: [0, maxIter],
+    ylim: [logFloor, logCeil],
+    yticks: [-12, -9, -6, -3, 0],
+    pad: { top: compact ? 8 : 14, right: 14, bottom: compact ? 34 : 34, left: 42 },
+    refs: [
+      { y: -10, color: DM.rgba(P.verdigris, 0.72), dash: [4, 4], width: 1.1 },
+    ],
+    series: [
+      {
+        data: rmsSeries,
+        color: DM.rgba(P.verdigris, 0.78),
+        width: 1.35,
+        dash: [4, 3],
+        points: rmsSeries.length <= 2,
+        pointRadius: 2.8,
+      },
+      {
+        data: maxSeries,
+        color: P.vermilion,
+        width: 2.1,
+        fill: DM.rgba(P.vermilion, dark ? 0.11 : 0.07),
+        points: maxSeries.length <= 60,
+        pointRadius: maxSeries.length <= 3 ? 4.2 : 2.5,
+      },
+    ],
+  });
+
+  // Labels in KaTeX (right-aligned in top header band so never colliding with pane label on mobile)
+  labelItems.push({
+    key: 'plotY',
+    tex: '\\log_{10} \\max_v |\\Theta_v - 2\\pi|',
+    x: convPane.x + convPane.w - 12,
+    y: convPane.y + 15,
+    align: 'right',
+    valign: 'middle',
+    color: P.ink2,
+    size: compact ? 10.5 : 11.5,
+  });
+  labelItems.push({
+    key: 'plotTol',
+    tex: '10^{-10}',
+    x: plot.px + plot.pw - 4,
+    y: plot.sy(-10) - 4,
+    align: 'right',
+    valign: 'bottom',
+    color: P.verdigris,
+    size: 10.5,
+  });
+  if (rect.h >= 110) {
+    labelItems.push({
+      key: 'plotX',
+      tex: '\\text{Thurston sweep } t',
+      x: plot.px + plot.pw * 0.5,
+      y: plot.py + plot.ph + 24,
+      color: P.muted,
+      size: 10.5,
+    });
+  }
+}
+
+function fmtDefectTex(x) {
+  if (x < 1e-11) return '< 10^{-11}';
+  if (x < 1e-3) {
+    const exp = Math.floor(Math.log10(x));
+    const mant = x / Math.pow(10, exp);
+    return `= ${DM.fmt(mant, 1)} \\times 10^{${exp}}`;
+  }
+  return `= ${DM.fmt(x, 3)}`;
+}
+
+function draw(app) {
+  const P = app.palette;
+  DM.clear(app);
+  if (!packPane || !convPane) return;
+
+  const labelItems = [];
+  drawPackingPane(app, labelItems);
+  drawPlotPane(app, labelItems);
+  texLabels.set(labelItems);
+
+  const flatOk = defectStat.maxDef < 1e-4;
+  const tanOk = tangencyStat.maxErr < 1e-4;
+  app.readout(
+    `<span>${DM.tex(`\\max|\\delta_v| ${fmtDefectTex(defectStat.maxDef)}`)} · ${DM.tex(`t = ${stepCount}`)}</span><br>` +
+    `${DM.check(flatOk, 'angle sum')} ${DM.check(tanOk, 'tangency')}`
+  );
+
+  app.legend([
+    { color: P.cobalt, label: 'Interior' },
+    { color: P.verdigris, label: 'Boundary' },
+    { color: P.vermilion, label: DM.tex('\\max|\\delta_v|'), line: true },
+  ]);
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '035',
+  title: 'Koebe–Andreev–Thurston Circle Packings',
+  hook: 'Adjusting interior radii closes every flower angle sum to realize tangent circles.',
+  date: '2026-12-23',
+  defaultTheme: 'light',
+  posterStep: 2,
+  hint: 'drag any circle rim to resize · tap interior circle to inspect',
+  panes: [
+    { id: 'pack', weight: 1.38, label: 'Circle Packing' },
+    { id: 'conv', weight: 1.0, label: 'Defect Decay' },
+  ],
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'mesh',
+      label: 'Triangulation',
+      value: 'hex19',
+      options: [
+        { value: 'hex19', label: 'Hex 19' },
+        { value: 'hex37', label: 'Hex 37' },
+        { value: 'irreg', label: 'Irregular' },
+      ],
+      onChange: (val, a) => {
+        meshKey = val;
+        mesh = MESHES[meshKey];
+        boundaryOffsets = new Float64Array(mesh.n);
+        pickedVertex = -1;
+        initUniformRadii(a.get('bias'));
+        convergeNow(90);
+      },
+    },
+    {
+      type: 'slider',
+      id: 'bias',
+      label: 'Boundary',
+      min: -0.85,
+      max: 0.85,
+      step: 0.05,
+      value: 0,
+      format: v => DM.fmt(v, 2),
+      onChange: (val) => {
+        const wasBalanced = defectStat.maxDef < 1e-4;
+        applyBoundaryRadii(val);
+        if (wasBalanced) {
+          convergeNow(90);
+        } else {
+          defectStat = computeDefects(mesh, R);
+          Z = layoutCircles(mesh, R);
+          tangencyStat = computeTangencyResidual(mesh, R, Z);
+          history = [{ iter: 0, maxDef: defectStat.maxDef, rmsDef: defectStat.rmsDef }];
+          stepCount = 0;
+        }
+      },
+    },
+    { type: 'toggle', id: 'nerve', label: 'Dual mesh', value: true },
+    {
+      type: 'button',
+      id: 'relax',
+      label: 'Relax 1×',
+      primary: true,
+      title: 'Apply one Thurston relaxation sweep (or perturb if converged)',
+      onClick: (a) => {
+        if (defectStat.maxDef < 1e-7) {
+          setUnbalancedState(a.get('bias'));
+        } else {
+          runOneSweep();
+        }
+      },
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Overlapping and gapped flowers mark interior radii whose angle sums $\\Theta_v \\neq 2\\pi$.'),
+      enter: a => {
+        a.pause();
+        meshKey = 'hex19';
+        mesh = MESHES.hex19;
+        boundaryOffsets = new Float64Array(mesh.n);
+        pickedVertex = -1;
+        a.set('mesh', 'hex19', { silent: true });
+        a.set('bias', 0, { silent: true });
+        a.set('nerve', true, { silent: true });
+        setUnbalancedState(0);
+      },
+    },
+    {
+      text: DM.texify('Thurston’s relaxation adjusts each interior radius $R_v$ until its flower sum reaches $\\Theta_v = 2\\pi$.'),
+      enter: a => {
+        a.pause();
+        meshKey = 'hex19';
+        mesh = MESHES.hex19;
+        boundaryOffsets = new Float64Array(mesh.n);
+        pickedVertex = -1;
+        a.set('mesh', 'hex19', { silent: true });
+        a.set('bias', 0, { silent: true });
+        a.set('nerve', true, { silent: true });
+        setUnbalancedState(0);
+        a.pulse('relax');
+        animateSweeps(a, 24, 1050);
+      },
+    },
+    {
+      text: DM.texify('Deforming boundary radii induces a unique discrete conformal stretch across the interior packing.'),
+      enter: a => {
+        a.pause();
+        meshKey = 'irreg';
+        mesh = MESHES.irreg;
+        boundaryOffsets = new Float64Array(mesh.n);
+        pickedVertex = -1;
+        a.set('mesh', 'irreg', { silent: true });
+        a.set('nerve', true, { silent: true });
+        initUniformRadii(0);
+        convergeNow(90);
+        a.pulse('bias');
+        a.tween(1050, u => {
+          const b = DM.lerp(0, 0.75, u);
+          a.set('bias', b, { silent: true });
+          applyBoundaryRadii(b);
+          convergeNow(90);
+        }, { key: 'bias' });
+      },
+    },
+    {
+      text: DM.texify('Angle defect $|\\Theta_v - 2\\pi|$ decays exponentially in the Hilbert metric, realizing a discrete Riemann map.'),
+      enter: a => {
+        a.pause();
+        meshKey = 'hex37';
+        mesh = MESHES.hex37;
+        boundaryOffsets = new Float64Array(mesh.n);
+        pickedVertex = -1;
+        a.set('mesh', 'hex37', { silent: true });
+        a.set('bias', -0.55, { silent: true });
+        a.set('nerve', true, { silent: true });
+        setUnbalancedState(-0.55);
+        animateSweeps(a, 56, 1100);
+      },
+    },
+  ],
+  math: DM.texify(`<p>The <b>Koebe–Andreev–Thurston theorem</b> guarantees that any finite planar triangulation of a disk can be realized as the tangency graph of circles with mutually disjoint interiors. Fixing boundary radii $R_b$ uniquely determines every interior radius $R_v$ so that each interior vertex $v$ of degree $k$ has flat flower angle sum $\\Theta_v(R) = \\sum_{i=1}^k \\theta_v(u_i, u_{i+1}) = 2\\pi$.</p><p>Thurston’s relaxation updates interior radii via the uniform-neighbor step $R_v \\mapsto R_v \\frac{\\beta(1-\\delta)}{(1-\\beta)\\delta}$, where $\\beta = \\sin(\\Theta_v / 2k)$ and $\\delta = \\sin(\\pi / k)$. Because $\\Theta_v$ is monotone in $R_v$, the iteration contracts geometrically to the unique discrete conformal packing, approximating the Riemann mapping theorem.</p><p class="ref">Paul Koebe (1936); E. M. Andreev (1970); William Thurston (1985).</p>`),
+  step: (dt, a) => {
+    stepAccum += dt;
+    if (defectStat.maxDef > 1e-11) {
+      if (stepAccum >= 0.085) {
+        stepAccum = 0;
+        runOneSweep();
+        if (defectStat.maxDef <= 1e-11) a.pause();
+      }
+    } else {
+      // Gently breathe boundary conformal deformation when played while converged
+      wavePhase += dt * 1.4;
+      const b = 0.65 * Math.sin(wavePhase);
+      a.set('bias', Math.round(b * 20) / 20, { silent: true });
+      applyBoundaryRadii(b);
+      convergeNow(90);
+    }
+  },
+  draw,
+});
+
+texLabels = DM.texLabels(app);
+
+app.onResize(a => {
+  packPane = a.pane('pack');
+  convPane = a.pane('conv');
+});
+
+/* ---------- pointer interaction ---------- */
+
+function hitCircle(p) {
+  let best = -1;
+  let bestScore = Infinity;
+  for (let v = 0; v < screenCircles.length; v++) {
+    const sc = screenCircles[v];
+    if (!sc) continue;
+    const d = Math.hypot(p.x - sc.x, p.y - sc.y);
+    const rimDist = Math.abs(d - sc.r);
+    if (d <= sc.r + 10) {
+      const score = rimDist < 12 ? rimDist : d * 0.4 + 12;
+      if (score < bestScore) { bestScore = score; best = v; }
+    }
+  }
+  return best;
+}
+
+app.pointer({
+  down: p => {
+    dragTarget = -1;
+    if (!packPane || !packPane.contains(p)) return;
+    const v = hitCircle(p);
+    if (v >= 0) {
+      dragTarget = v;
+      const sc = screenCircles[v];
+      dragStartDist = Math.hypot(p.x - sc.x, p.y - sc.y);
+      dragStartR = R[v];
+      app.cursor('grabbing');
+    }
+  },
+  drag: p => {
+    if (dragTarget < 0) return;
+    const sc = screenCircles[dragTarget];
+    if (!sc) return;
+    const distNow = Math.hypot(p.x - sc.x, p.y - sc.y);
+    const deltaR = (distNow - dragStartDist) / Math.max(10, camState.scale);
+    const nextR = DM.clamp(dragStartR + deltaR, 0.04, 1.4);
+    if (mesh.isBoundary[dragTarget]) {
+      const bias = app.get('bias');
+      const phi = mesh.boundaryAngles[dragTarget];
+      const base = baseBoundaryRadiusFor(meshKey) * Math.exp(bias * Math.cos(phi));
+      boundaryOffsets[dragTarget] = DM.clamp(Math.log(nextR / base), -1.4, 1.4);
+      R[dragTarget] = nextR;
+      convergeNow(90);
+    } else {
+      R[dragTarget] = nextR;
+      defectStat = computeDefects(mesh, R);
+      Z = layoutCircles(mesh, R);
+      tangencyStat = computeTangencyResidual(mesh, R, Z);
+      history = [{ iter: 0, maxDef: defectStat.maxDef, rmsDef: defectStat.rmsDef }];
+      stepCount = 0;
+    }
+  },
+  tap: p => {
+    if (!packPane || !packPane.contains(p)) return;
+    const v = hitCircle(p);
+    pickedVertex = v === pickedVertex ? -1 : v;
+  },
+  hover: p => {
+    if (!packPane || !packPane.contains(p)) {
+      hoveredVertex = -1;
+      app.cursor('');
+      return;
+    }
+    hoveredVertex = hitCircle(p);
+    app.cursor(hoveredVertex >= 0 ? 'grab' : '');
+    app.redraw();
+  },
+  up: () => {
+    dragTarget = -1;
+    app.cursor(hoveredVertex >= 0 ? 'grab' : '');
+  },
+});
+
+setUnbalancedState(0);
+
+/* ---------- self-tests ---------- */
+
+DM.test('all triangulations satisfy disk Euler characteristic V - E + F = 1 and valid vertex links', () => {
+  for (const [name, m] of Object.entries(MESHES)) {
+    const euler = m.n - m.edges.length + m.faces.length;
+    if (euler !== 1) return `${name}: V-E+F=${euler} != 1`;
+    for (const v of m.interior) {
+      const k = m.nbrs[v].length;
+      if (k < 4) return `${name}: interior vertex ${v} has degree ${k}`;
+      for (let i = 0; i < k; i++) {
+        const u = m.nbrs[v][i];
+        const w = m.nbrs[v][(i + 1) % k];
+        if (!m.dirEdgeToThird.has(`${v},${u}`) && !m.dirEdgeToThird.has(`${u},${v}`)) {
+          return `${name}: missing face around ${v}`;
+        }
+        if (m.dirEdgeToThird.get(`${u},${w}`) !== v && m.dirEdgeToThird.get(`${w},${u}`) !== v) {
+          return `${name}: broken CCW link at ${v}`;
+        }
+      }
+    }
+  }
+  return true;
+});
+
+DM.test('Thurston relaxation converges to flat 2*pi flower sums and exact edge tangency', () => {
+  for (const [name, m] of Object.entries(MESHES)) {
+    const r = new Float64Array(m.n);
+    for (let v = 0; v < m.n; v++) {
+      r[v] = m.isBoundary[v] ? 0.22 * Math.exp(0.7 * Math.cos(m.boundaryAngles[v])) : 0.15;
+    }
+    const { stat } = relaxRadii(m, r, 160, 1e-11);
+    if (stat.maxDef > 1e-10) return `${name}: maxDef=${stat.maxDef}`;
+    const z = layoutCircles(m, r);
+    const tan = computeTangencyResidual(m, r, z);
+    if (tan.maxErr > 1e-10) return `${name}: tangency err=${tan.maxErr}`;
+  }
+  return true;
+});
+
+DM.test('circle packing obeys scale homogeneity and discrete maximum-principle monotonicity', () => {
+  const m = MESHES.irreg;
+  const r1 = new Float64Array(m.n).fill(0.2);
+  relaxRadii(m, r1, 160, 1e-12);
+
+  // 1. Scale homogeneity: multiplying boundary radii by 1.75 scales every interior radius by 1.75
+  const rScaled = new Float64Array(m.n);
+  for (let v = 0; v < m.n; v++) rScaled[v] = m.isBoundary[v] ? 0.2 * 1.75 : 0.15;
+  relaxRadii(m, rScaled, 160, 1e-12);
+  for (const v of m.interior) {
+    if (Math.abs(rScaled[v] / r1[v] - 1.75) > 1e-9) {
+      return `homogeneity failed at v=${v}: ratio=${rScaled[v] / r1[v]}`;
+    }
+  }
+
+  // 2. Monotonicity: raising one boundary radius strictly increases every interior radius
+  const rBump = new Float64Array(m.n).fill(0.2);
+  rBump[m.boundary[0]] = 0.45;
+  relaxRadii(m, rBump, 160, 1e-12);
+  for (const v of m.interior) {
+    if (!(rBump[v] > r1[v] + 1e-6)) {
+      return `monotonicity violated at interior v=${v}: ${rBump[v]} <= ${r1[v]}`;
+    }
+  }
+  return true;
+});
+</script>
+</body>
+</html>
