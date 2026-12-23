@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { takeRecovery, watchGraphics } from './graphicsRecovery.js';
 import {
     SantaCruzTerrain,
     gpsToLocal as scGpsToLocal,
@@ -121,6 +122,7 @@ class MathWorld {
         this.startScreen = document.getElementById('start-screen');
         this.startButton = document.getElementById('start-button');
         this.startVrButton = document.getElementById('start-vr');
+        this.startStatus = document.getElementById('start-status');
         this.pauseVrButton = document.getElementById('pause-vr');
         this.vrStatus = document.getElementById('vr-status');
         this.pauseVrStatus = document.getElementById('pause-vr-status');
@@ -169,17 +171,28 @@ class MathWorld {
 
     async init() {
         try {
+            // After a graphics crash, reopen the place the player was in.
+            const recovery = takeRecovery();
+            this.lite = recovery.lite;
+            let first = 'mchenryLibrary';
+            if (recovery.id) try { destinationFor(recovery.id); first = recovery.id; } catch { /* no longer a destination */ }
+            this._travelingTo = first;
+
             this.setupRenderer();
             this.setupScene();
             this.setupCamera();
 
-            await this.setLoadingStatus('Preparing McHenry Library and the Santa Cruz landscape…');
-            await this.loadLocation('mchenryLibrary');
-            const { spawn } = destinationFor('mchenryLibrary');
-            const ground = this.locationContent.getTerrainHeight(spawn.x, spawn.z);
+            const { spawn, location } = destinationFor(first);
+            await this.setLoadingStatus(first === 'mchenryLibrary'
+                ? 'Preparing McHenry Library and the Santa Cruz landscape…' : `Reopening ${location.name}…`);
+            await this.loadLocation(first);
+            this._travelingTo = null;
+            if (recovery.id) this.startStatus.textContent = `${location.name}. The graphics were interrupted, so this visit uses lighter ones.`;
+            const ground = (this.locationContent.arrivalHeight || this.locationContent.getTerrainHeight).call(this.locationContent, spawn.x, spawn.z);
+            const yaw = spawn.yaw || 0;
             this.camera.position.set(this.locationGroup.position.x + spawn.x,
                 this.locationGroup.position.y + ground + 1.7, this.locationGroup.position.z + spawn.z);
-            this.camera.lookAt(this.camera.position.x, this.camera.position.y, this.camera.position.z - 40);
+            this.camera.lookAt(this.camera.position.x - Math.sin(yaw) * 40, this.camera.position.y, this.camera.position.z - Math.cos(yaw) * 40);
             await this.setLoadingStatus('Getting your controls ready…');
 
             // Create player (initially disabled)
@@ -215,7 +228,7 @@ class MathWorld {
 
     // Each region owns its own terrain and coordinate system.
     createRegion(region) {
-        if (cityOf(region)) return createCity(region, this.scene, this.renderer);
+        if (cityOf(region)) return createCity(region, this.scene, this.renderer, this.lite);
         const constructors = {
             santaCruz: SantaCruzTerrain,
             bayArea: BayAreaTerrain,
@@ -267,7 +280,7 @@ class MathWorld {
             content = Content ? new Content(group, localTerrainFn, terrain) : null;
             if (content && content.generate) await content.generate();
             // Cities stream in detail; have the arrival point complete before it is seen.
-            if (terrain.isCity) await terrain.settle(local.x, local.z);
+            if (terrain.isCity) { this.onTravelProgress?.('Painting the streets'); await terrain.settle(local.x, local.z); }
         } catch (error) {
             if (content && content.dispose) content.dispose();
             this.scene.remove(group);
@@ -306,13 +319,18 @@ class MathWorld {
     setupRenderer() {
         this.renderer = new THREE.WebGLRenderer({
             canvas: this.canvas,
-            antialias: true,
+            antialias: !this.lite,
             alpha: false,
             logarithmicDepthBuffer: true
         });
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         const touchDevice = matchMedia('(pointer: coarse)').matches;
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, touchDevice ? 1.25 : 2));
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.lite ? 1 : touchDevice ? 1.25 : 2));
+        watchGraphics(this.canvas, {
+            place: () => this._travelingTo || this.currentLocationId || 'mchenryLibrary',
+            onCrash: () => this.showGraphicsMessage('The graphics were interrupted. Reopening this place…'),
+            onGiveUp: () => this.showGraphicsMessage('The graphics keep stopping. Close other heavy tabs or apps, then try again.', true)
+        });
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -323,8 +341,19 @@ class MathWorld {
         this.renderer.xr.setFramebufferScaleFactor(0.85);
     }
 
+    showGraphicsMessage(message, retry = false) {
+        this.renderer?.setAnimationLoop(null);
+        this.isRunning = false;
+        this.player?.disable();
+        document.exitPointerLock?.();
+        document.getElementById('loading-status').textContent = message;
+        document.getElementById('loading-retry').classList.toggle('hidden', !retry);
+        this.loadingScreen.style.zIndex = 2000; // above the travel card
+        this.loadingScreen.classList.remove('hidden');
+    }
+
     applyQualityBudget() {
-        if (!matchMedia('(pointer: coarse)').matches) return;
+        if (!this.lite && !matchMedia('(pointer: coarse)').matches) return;
         this.scene.traverse(object => {
             if (!object.isLight || !object.shadow || !object.castShadow) return;
             const size = object.shadow.mapSize;
@@ -368,7 +397,7 @@ class MathWorld {
         this.canvas.addEventListener('click', () => {
             if (this.isPaused) {
                 this.resume();
-            } else {
+            } else if (!this.player.dragged) {
                 this.requestPointerLock();
             }
         });
@@ -389,7 +418,9 @@ class MathWorld {
 
     requestPointerLock() {
         if (!this._enteringVR && !this.vr?.active && this.introPhase === 'ready' && !document.pointerLockElement && !this.atlas.isActive) {
-            this.canvas.requestPointerLock().catch(err => {
+            // Older browsers return nothing here. Without the lock, dragging still turns the camera.
+            this.canvas.requestPointerLock?.()?.catch?.(err => {
+                if (['SecurityError', 'NotSupportedError', 'WrongDocumentError'].includes(err?.name)) this._noPointerLock = true;
                 console.log('Pointer lock request failed:', err);
             });
         }
@@ -401,7 +432,7 @@ class MathWorld {
         this.startButton.disabled = true;
         this.startScreen.classList.add('hidden');
         this.beginPlay();
-        this.showLocation('McHenry Library · UC Santa Cruz');
+        this.showLocation(this.currentLocationId === 'mchenryLibrary' ? 'McHenry Library · UC Santa Cruz' : this.currentLocation.name);
     }
 
     showLocation(name) {
@@ -437,7 +468,7 @@ class MathWorld {
             this.mobileControls.enable();
         }
 
-        console.log('Player controls enabled at McHenry Library.');
+        console.log(`Player controls enabled at ${this.currentLocation.name}.`);
 
         // Request pointer lock for mouse look (desktop only)
         if (requestLock && (!this.mobileControls || !this.mobileControls.isTouch())) {
@@ -452,7 +483,7 @@ class MathWorld {
         } catch (_) {
             this.vrSupported = false;
         }
-        this.startVrButton.classList.toggle('hidden', !this.vrSupported);
+        this.startVrButton.classList.toggle('hidden', !this.vrSupported || this.currentLocationId !== 'mchenryLibrary');
         this.updateVRMenu();
         if (!this.vrSupported) this.vrStatus.textContent =
             'For VR, open MathWorld over HTTPS or localhost in a compatible headset browser.';
@@ -712,6 +743,7 @@ class MathWorld {
         if (locationId === this.currentLocationId || this._travelInProgress) return;
         destinationFor(locationId); // reject unavailable destinations before changing state
         this._travelInProgress = true;
+        this._travelingTo = locationId;
         try {
 
         // If the player is currently inside an interior, exit it so
@@ -772,6 +804,7 @@ class MathWorld {
             throw error;
         } finally {
             this._travelInProgress = false;
+            this._travelingTo = null;
         }
     }
 
@@ -780,6 +813,7 @@ class MathWorld {
         if (document.pointerLockElement === this.canvas) {
             console.log('Pointer locked - mouse look enabled');
             this.clickToLook.classList.add('hidden');
+            this._noPointerLock = false;
 
             // Make sure player is enabled when we have pointer lock
             if (this.introPhase === 'ready' && !this.isRunning) {
@@ -920,6 +954,7 @@ class MathWorld {
 
         }
 
+        this.updateLookHint();
         this.updateFps(delta);
         this.renderer.render(this.scene, this.camera);
     }
@@ -984,6 +1019,17 @@ class MathWorld {
     _headingCardinal(h) {
         const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
         return dirs[Math.round(h / 45) % 8];
+    }
+
+    /** Say how to look around whenever the mouse is not captured. */
+    updateLookHint() {
+        const show = this.introPhase === 'ready' && this.isRunning && !this.isPaused && !this.atlas.isActive && !this.vr?.active
+            && document.pointerLockElement !== this.canvas && !this.mobileControls?.isTouch();
+        const text = !show ? '' : this._noPointerLock ? 'Drag to look around' : 'Click to look with the mouse, or drag';
+        if (text === this._lookHint) return;
+        this._lookHint = text;
+        this.clickToLook.classList.toggle('hidden', !show);
+        if (show) this.clickToLook.textContent = text;
     }
 
     updateFps(delta) {

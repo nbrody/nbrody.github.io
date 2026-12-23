@@ -41,6 +41,9 @@ export class Player {
         this.yaw = 0;
         this.pitch = 0;
         this.mouseSensitivity = 0.002;
+        this.dragSensitivity = 0.004;     // a drag is shorter than a free sweep of the mouse
+        this.drag = null;                 // mouse look by dragging, when the pointer is not locked
+        this.dragged = false;             // the last press was a drag, not a click
         this.minPitch = -Math.PI / 2 + 0.1;
         this.maxPitch = Math.PI / 2 - 0.1;
 
@@ -85,6 +88,12 @@ export class Player {
 
     setupEventListeners() {
         document.addEventListener('mousemove', (e) => this.onMouseMove(e));
+        // Browsers may refuse pointer lock, so holding the button and dragging also looks around.
+        this.canvas?.addEventListener?.('pointerdown', (e) => this.onDragStart(e));
+        document.addEventListener('pointermove', (e) => this.onDragMove(e));
+        const release = () => { this.drag = null; };
+        for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, release);
+        globalThis.addEventListener?.('blur', release);
         document.addEventListener('keydown', (e) => this.onKeyDown(e));
         document.addEventListener('keyup', (e) => this.onKeyUp(e));
     }
@@ -95,12 +104,29 @@ export class Player {
         // Only process mouse movement when pointer is locked
         if (document.pointerLockElement !== this.canvas) return;
 
-        const movementX = event.movementX || 0;
-        const movementY = event.movementY || 0;
+        this.look((event.movementX || 0) * this.mouseSensitivity, (event.movementY || 0) * this.mouseSensitivity);
+    }
 
-        this.yaw -= movementX * this.mouseSensitivity;
-        this.pitch -= movementY * this.mouseSensitivity;
-        this.pitch = Math.max(this.minPitch, Math.min(this.maxPitch, this.pitch));
+    look(right, down) {
+        this.yaw -= right;
+        this.pitch = Math.max(this.minPitch, Math.min(this.maxPitch, this.pitch - down));
+    }
+
+    onDragStart(event) {
+        this.dragged = false;
+        if (!this.enabled || event.pointerType === 'touch' || event.button > 0 || document.pointerLockElement === this.canvas) return;
+        this.drag = { x: event.clientX, y: event.clientY, travel: 0 };
+        try { this.canvas.setPointerCapture?.(event.pointerId); } catch { /* the release is then seen only inside the window */ }
+    }
+
+    onDragMove(event) {
+        if (!this.drag) return;
+        if (!this.enabled || document.pointerLockElement === this.canvas) { this.drag = null; return; }
+        const dx = event.clientX - this.drag.x, dy = event.clientY - this.drag.y;
+        this.drag.x = event.clientX; this.drag.y = event.clientY;
+        this.drag.travel += Math.abs(dx) + Math.abs(dy);
+        if (this.drag.travel > 4) this.dragged = true;
+        this.look(dx * this.dragSensitivity, dy * this.dragSensitivity);
     }
 
     onKeyDown(event) {
@@ -600,6 +626,7 @@ export class Player {
 
     disable() {
         this.enabled = false;
+        this.drag = null;
         Object.keys(this.keys).forEach(key => this.keys[key] = false);
     }
 }

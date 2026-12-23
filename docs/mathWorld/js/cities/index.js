@@ -40,9 +40,15 @@ export function cityDestinations() {
 /** Child ids for an Atlas node. */
 export const cityChildren = node => Object.keys(TABLES).filter(c => CITY_NODES[c] === node).flatMap(c => Object.keys(TABLES[c]));
 
-export async function createCity(region, scene, renderer) {
+/** A dropped connection should not end a trip: try twice more, a little later each time. */
+export async function retry(job, tries = 3, wait = 600) {
+    for (let i = 1; ; i++) try { return await job(); } catch (error) { if (i >= tries) throw error; await new Promise(r => setTimeout(r, wait * i)); }
+}
+
+/** `lite` asks for the lighter graphics; otherwise touch devices get them by default. */
+export async function createCity(region, scene, renderer, lite) {
     const id = cityOf(region), load = LOADERS[id];
     if (!load) throw new Error(`Unknown city: ${region}`);
-    const [{ default: config }, { CityWorld }] = await Promise.all([load(), import('../city/CityWorld.js')]);
-    return new CityWorld(scene, config, { renderer });
+    const [{ default: config }, { CityWorld }] = await retry(() => Promise.all([load(), import('../city/CityWorld.js')]));
+    return new CityWorld(scene, config, { renderer, lowQuality: lite || undefined });
 }
