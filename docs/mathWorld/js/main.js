@@ -5,48 +5,9 @@
 
 import * as THREE from 'three';
 import { takeRecovery, watchGraphics } from './graphicsRecovery.js';
-import {
-    SantaCruzTerrain,
-    gpsToLocal as scGpsToLocal,
-    getElevation as scGetElevation
-} from './santaCruz/santaCruz.js';
-import {
-    BayAreaTerrain,
-    gpsToLocal as baGpsToLocal,
-    getElevation as baGetElevation
-} from './bayArea/bayArea.js';
-import {
-    SantaBarbaraTerrain,
-    gpsToLocal as sbGpsToLocal,
-    getElevation as sbGetElevation
-} from './santaBarbara/index.js';
-import {
-    LABasinTerrain,
-    gpsToLocal as laGpsToLocal,
-    getElevation as laGetElevation
-} from './laBasin/index.js';
-import {
-    SedonaTerrain,
-    gpsToLocal as sedonaGpsToLocal,
-    getElevation as sedonaGetElevation
-} from './sedona/index.js';
-import { VegasTerrain, gpsToLocal as vegasGpsToLocal, getElevation as vegasGetElevation } from './vegas/index.js';
-import { MontrealTerrain, gpsToLocal as montrealGpsToLocal, getElevation as montrealGetElevation } from './montreal/index.js';
-import { ChicagoTerrain, gpsToLocal as chicagoGpsToLocal, getElevation as chicagoGetElevation } from './chicago/index.js';
-import { LagunaTerrain, gpsToLocal as lagunaGpsToLocal, getElevation as lagunaGetElevation } from './laguna/index.js';
-import { BarbudaTerrain, gpsToLocal as barbudaGpsToLocal, getElevation as barbudaGetElevation } from './barbuda/index.js';
-import { ChillicotheTerrain, gpsToLocal as chillicotheGpsToLocal, getElevation as chillicotheGetElevation } from './chillicothe/index.js';
-import { WindsorTerrain, gpsToLocal as riverGpsToLocal, getElevation as riverGetElevation } from './windsor/index.js';
-import { SantaMonicaTerrain, gpsToLocal as monicaGpsToLocal, getElevation as monicaGetElevation } from './santaMonica/index.js';
-import { MalibuTerrain, gpsToLocal as malibuGpsToLocal, getElevation as malibuGetElevation } from './malibu/index.js';
-import { BoiseTerrain, gpsToLocal as boiseGpsToLocal, getElevation as boiseGetElevation } from './boise/index.js';
-import { SingaporeTerrain, gpsToLocal as singaporeGpsToLocal, getElevation as singaporeGetElevation } from './singapore/index.js';
 import { Player } from './player.js';
 import { Boost } from './boost.js';
-import { Atlas } from './atlas.js';
 import { MobileControls } from './mobileControls.js';
-import { INTERIORS } from './interiors/index.js';
-import { destinationFor } from './destinations.js';
 import { cityLabel, cityOf, createCity } from './cities/index.js';
 import { VRMode } from './vr/vrMode.js';
 
@@ -70,25 +31,6 @@ const REGION_FOG = {
     singapore: { color: 0xc4dfdf, near: 1800, far: 9000 },
     vegas: { color: 0x293041, near: 1600, far: 9000 },
     sedona: { color: 0xD9A97C, near: 4000, far: 40000 }  // desert dust
-};
-
-const REGION_COORDS = {
-    santaCruz: { gpsToLocal: scGpsToLocal, getElevation: scGetElevation },
-    bayArea: { gpsToLocal: baGpsToLocal, getElevation: baGetElevation },
-    santaBarbara: { gpsToLocal: sbGpsToLocal, getElevation: sbGetElevation },
-    laBasin: { gpsToLocal: laGpsToLocal, getElevation: laGetElevation },
-    sedona: { gpsToLocal: sedonaGpsToLocal, getElevation: sedonaGetElevation },
-    vegas: { gpsToLocal: vegasGpsToLocal, getElevation: vegasGetElevation },
-    montreal: { gpsToLocal: montrealGpsToLocal, getElevation: montrealGetElevation },
-    chicago: { gpsToLocal: chicagoGpsToLocal, getElevation: chicagoGetElevation },
-    laguna: { gpsToLocal: lagunaGpsToLocal, getElevation: lagunaGetElevation },
-    barbuda: { gpsToLocal: barbudaGpsToLocal, getElevation: barbudaGetElevation },
-    chillicothe: { gpsToLocal: chillicotheGpsToLocal, getElevation: chillicotheGetElevation },
-    russianRiver: { gpsToLocal: riverGpsToLocal, getElevation: riverGetElevation },
-    santaMonica: { gpsToLocal: monicaGpsToLocal, getElevation: monicaGetElevation },
-    malibu: { gpsToLocal: malibuGpsToLocal, getElevation: malibuGetElevation },
-    boise: { gpsToLocal: boiseGpsToLocal, getElevation: boiseGetElevation },
-    singapore: { gpsToLocal: singaporeGpsToLocal, getElevation: singaporeGetElevation }
 };
 
 /** Is a VR headset connected? Answers within a moment, so ordinary browsers do not wait. */
@@ -176,20 +118,29 @@ class MathWorld {
             // After a graphics crash, reopen the place the player was in.
             const recovery = takeRecovery();
             this.lite = recovery.lite;
-            // Headsets start in the lighter version of the campus, the only place that has a VR mode.
-            let first = await headsetReady() ? 'ucscCampus' : 'mchenryLibrary';
-            if (recovery.id) try { destinationFor(recovery.id); first = recovery.id; } catch { /* no longer a destination */ }
+            const office = window.parent !== window && new URLSearchParams(window.location.search).get('office') === '4167';
+            let first = 'mchenryLibrary';
+            if (!office) {
+                this.regions = await import('./regions.js');
+                if (await headsetReady()) first = 'ucscCampus';
+                if (recovery.id) try { this.regions.destinationFor(recovery.id); first = recovery.id; } catch { /* no longer a destination */ }
+            }
             this._travelingTo = first;
 
             this.setupRenderer();
             this.setupScene();
             this.setupCamera();
 
-            const { spawn, location } = destinationFor(first);
-            await this.setLoadingStatus(recovery.id ? `Reopening ${location.name}…` : 'Preparing McHenry Library and the Santa Cruz landscape…');
+            const { spawn, location } = office
+                ? { spawn: { x: 0, z: 0 }, location: { name: 'McHenry Library · 4167' } }
+                : this.regions.destinationFor(first);
+            await this.setLoadingStatus(office ? 'Opening 4167…' : recovery.id ? `Reopening ${location.name}…` : 'Preparing McHenry Library and the Santa Cruz landscape…');
             const loadingStatus = document.getElementById('loading-status');
             this.onTravelProgress = message => { if (message && loadingStatus) loadingStatus.textContent = `${message}…`; };
-            await this.loadLocation(first);
+            if (office) {
+                const { openOffice } = await import('./cities/santaCruz/mchenry/preview.js');
+                openOffice(this, location);
+            } else await this.loadLocation(first);
             this.onTravelProgress = null;
             this._travelingTo = null;
             if (recovery.id) this.startStatus.textContent = `${location.name}. The graphics were interrupted, so this visit uses lighter ones.`;
@@ -203,7 +154,21 @@ class MathWorld {
             // Create player (initially disabled)
             this.player = new Player(this.camera, this.canvas, this, null);
 
-            this.atlas = new Atlas(this);
+            this.atlas = office ? {
+                isActive: false,
+                handleKeyDown: e => {
+                    if (e.code !== 'KeyM') return false;
+                    this.atlas.open();
+                    return true;
+                },
+                toggle: () => this.atlas.open(),
+                open: async () => {
+                    if (this._travelInProgress) return;
+                    this.regions ??= await import('./regions.js');
+                    if (!(this.atlas instanceof this.regions.Atlas)) this.atlas = new this.regions.Atlas(this);
+                    this.atlas.open();
+                }
+            } : new this.regions.Atlas(this);
             this.boost = new Boost(this);
 
             // Create Mobile Controls
@@ -235,25 +200,7 @@ class MathWorld {
     // Each region owns its own terrain and coordinate system.
     createRegion(region) {
         if (cityOf(region)) return createCity(region, this.scene, this.renderer, this.lite);
-        const constructors = {
-            santaCruz: SantaCruzTerrain,
-            bayArea: BayAreaTerrain,
-            santaBarbara: SantaBarbaraTerrain,
-            laBasin: LABasinTerrain,
-            sedona: SedonaTerrain,
-            vegas: VegasTerrain,
-            montreal: MontrealTerrain,
-            chicago: ChicagoTerrain,
-            laguna: LagunaTerrain,
-            barbuda: BarbudaTerrain,
-            chillicothe: ChillicotheTerrain,
-            russianRiver: WindsorTerrain,
-            santaMonica: SantaMonicaTerrain,
-            malibu: MalibuTerrain,
-            boise: BoiseTerrain,
-            singapore: SingaporeTerrain
-        };
-        const Terrain = constructors[region];
+        const Terrain = this.regions.constructors[region];
         if (!Terrain) throw new Error(`Unknown region: ${region}`);
         return new Terrain(this.scene);
     }
@@ -266,7 +213,8 @@ class MathWorld {
     }
 
     async loadLocation(locationId) {
-        const { location: locData, region: targetRegion, Content, datumElevation } = destinationFor(locationId);
+        this.regions ??= await import('./regions.js');
+        const { location: locData, region: targetRegion, Content, datumElevation } = this.regions.destinationFor(locationId);
 
         // Prepare the destination before releasing the old scene, so failed travel
         // can leave the player in a usable location.
@@ -276,7 +224,7 @@ class MathWorld {
         let content = null;
         try {
             if (changedRegion) await terrain.generate(message => this.onTravelProgress?.(message));
-            const coords = REGION_COORDS[targetRegion] || terrain;
+            const coords = this.regions.REGION_COORDS[targetRegion] || terrain;
             const local = coords.gpsToLocal(locData.lat, locData.lon);
             const elevation = datumElevation ?? coords.getElevation(locData.lat, locData.lon);
             group.position.set(local.x, elevation, local.z);
@@ -467,8 +415,10 @@ class MathWorld {
             }
             return this.terrain.getElevationAtLocal(this.locationGroup.position.x + x, this.locationGroup.position.z + z) - this.locationGroup.position.y;
         });
-        const { spawn } = destinationFor(this.currentLocationId);
-        this.player.placeOnTerrain(spawn.x, spawn.z, true);
+        if (this.terrain) {
+            const { spawn } = this.regions.destinationFor(this.currentLocationId);
+            this.player.placeOnTerrain(spawn.x, spawn.z, true);
+        }
         this.player.enable();
 
         // Enable mobile controls if on touch device
@@ -630,7 +580,7 @@ class MathWorld {
 
     async enterInterior(interiorId) {
         if (this.inInterior) return;
-        const Ctor = INTERIORS[interiorId];
+        const Ctor = this.regions.INTERIORS[interiorId];
         if (!Ctor) {
             console.warn(`No interior registered for id: ${interiorId}`);
             return;
@@ -749,7 +699,8 @@ class MathWorld {
 
     async teleportTo(locationId, { holdControls = false } = {}) {
         if (locationId === this.currentLocationId || this._travelInProgress) return;
-        destinationFor(locationId); // reject unavailable destinations before changing state
+        this.regions ??= await import('./regions.js');
+        this.regions.destinationFor(locationId); // reject unavailable destinations before changing state
         this._travelInProgress = true;
         this._travelingTo = locationId;
         try {
@@ -766,7 +717,7 @@ class MathWorld {
 
         await this.loadLocation(locationId);
 
-        const { location: locData, region, spawn } = destinationFor(locationId);
+        const { location: locData, region, spawn } = this.regions.destinationFor(locationId);
         this.player.setLocationGroup(this.locationGroup);
         this.player.setTerrainFunction((x, z) => {
             if (this.locationContent && typeof this.locationContent.getTerrainHeight === 'function') {

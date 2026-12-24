@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { L4, R4130, R4167, ROUTE, campus, site } from '../js/cities/santaCruz/mchenry/plan.js';
+import { COURT, L4, R4130, R4167, ROUTE, WING, campus, monitor, officeSite, site } from '../js/cities/santaCruz/mchenry/plan.js';
 import { ART } from '../js/cities/santaCruz/mchenry/art.js';
 import { FRAMES } from '../js/cities/santaCruz/landmarks/mchenry.js';
 import { places } from '../js/cities/santaCruz/places.js';
@@ -29,4 +29,22 @@ test('places inside belong to one floor only', () => {
 test('every picture frame has a picture with a title and a sentence', () => {
     assert.equal(FRAMES.length, ART.length);
     for (const [title, text, draw] of ART) { assert(title && text.endsWith('.')); assert.equal(typeof draw, 'function'); }
+});
+
+test('4167 opens to the long hall and looks across the atrium', () => {
+    const library = (u, v) => site.to(...officeSite.at(u, v));
+    const [doorX, doorZ] = library(6.01, 6.1);
+    assert(Math.abs(doorX - R4167[0]) < 1e-6);
+    assert(doorZ > WING[1] && doorZ < WING[3]);
+    assert(library(6.01, 6.6)[0] < WING[2]);
+    assert(doorZ > (COURT[0][1] + COURT[2][1]) / 2);
+    assert(COURT[2][1] - R4167[3] < .5);
+    assert(officeSite.at(6, 0)[0] > officeSite.at(6, 4)[0]);
+    for (const u of [4.75, 8.45]) {
+        const [x, z] = library(u, -1);
+        assert(x > COURT[0][0] && x < COURT[1][0]);
+        assert(z > COURT[0][1] && z < COURT[2][1]);
+    }
+    const [mx, mz] = library(monitor.u, monitor.v);
+    assert(mx > R4167[0] && mx < R4167[2] && mz > R4167[1] && mz < R4167[3]);
 });

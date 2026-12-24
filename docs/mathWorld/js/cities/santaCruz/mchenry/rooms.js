@@ -7,9 +7,9 @@ import { tiles, wall } from '../bandstand.js';
 import { site } from './plan.js';
 
 export class Room {
-    constructor(ambient = '#6d6a63') { const b = this.b = new Batch(); b.tx = site.x; b.ty = site.y; b.tz = site.z; b.cs = site.c; b.sn = site.s; this.ambient = rgb(ambient); this.lights = []; }
+    constructor(ambient = '#6d6a63', frame = site) { this.frame = frame; const b = this.b = new Batch(); b.tx = frame.x; b.ty = frame.y; b.tz = frame.z; b.cs = frame.c; b.sn = frame.s; this.ambient = rgb(ambient); this.lights = []; }
     /** Lamp or window at [u, v, y]; reach is the distance at which it has fallen to half. */
-    light(u, v, y, color, power = 1, reach = 3) { const [x, z] = site.at(u, v); this.lights.push([x, site.y + y, z, rgb(color).map(c => c * power), reach]); return this; }
+    light(u, v, y, color, power = 1, reach = 3) { const site = this.frame, [x, z] = site.at(u, v); this.lights.push([x, site.y + y, z, rgb(color).map(c => c * power), reach]); return this; }
     /** Rows of lamps over a rectangle. */
     lamps(u0, v0, u1, v1, y, color, power, reach, step = 4) { const n = Math.max(1, Math.round((u1 - u0) / step)), m = Math.max(1, Math.round((v1 - v0) / step)), out = []; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const u = lerp(u0, u1, (i + .5) / n), v = lerp(v0, v1, (j + .5) / m); this.light(u, v, y, color, power, reach); out.push([u, v]); } return out; }
     bake() {

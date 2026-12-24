@@ -1,6 +1,6 @@
 // Runs in MathWorld's window, using its Three.js instance and library coordinates.
 import * as THREE from 'three';
-import { site, L4 } from '../mathWorld/js/cities/santaCruz/mchenry/plan.js';
+import { officeSite as site, L4, monitor } from '../mathWorld/js/cities/santaCruz/mchenry/plan.js';
 import { plainMaterial } from '../mathWorld/js/city/depth.js';
 
 const tick = () => new Promise(resolve => requestAnimationFrame(resolve));
@@ -37,12 +37,13 @@ window.arrive = async (canvas, reveal, returnHome) => {
   texture.colorSpace = THREE.SRGBColorSpace;
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(.572, .302),
     plainMaterial(new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })));
-  screen.position.copy(point(7.85, 1.08, 1.876));
+  screen.position.copy(point(monitor.u, monitor.h, monitor.v));
   screen.rotation.y = site.rot;
   screen.userData.noCollision = true;
   locationContent.world.root.add(screen);
+  locationContent.monitor = screen;
 
-  const end = point(6.35, 1.72, 4.85);
+  const end = point(7.96, 1.72, 3.85);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let progress = reduced ? 1 : 0;
   let last;
@@ -53,10 +54,13 @@ window.arrive = async (canvas, reveal, returnHome) => {
     const t = progress * progress * (3 - 2 * progress);
     // Exponential distance keeps the first few inches of the pullback slow.
     const start = height / (2 * Math.tan(camera.fov * Math.PI / 360));
-    const distance = start * Math.pow((4.85 - 1.876) / start, t);
-    camera.position.copy(point(7.85 - 1.5 * t * t, 1.08 + .64 * t * t,
-      1.876 + distance));
-    camera.lookAt(point(7.85 - Math.min(1.09, camera.aspect) * t * t, 1.08 + .18 * t * t, 1.876));
+    const distance = start * Math.pow((3.85 - monitor.v) / start, t);
+    camera.position.copy(point(monitor.u + (7.96 - monitor.u) * t * t, monitor.h + (1.72 - monitor.h) * t * t,
+      monitor.v + distance));
+    // In portrait keep the monitor clear of the right-hand touch controls.
+    const wide = THREE.MathUtils.smoothstep(camera.aspect, .5, 1.45);
+    camera.lookAt(point(monitor.u - (.10 + 1.22 * wide) * t * t,
+      monitor.h + .36 * wide * t * t, monitor.v));
     locationContent.update(0, game.clock.elapsedTime, camera.position, camera);
     if (camera.near > distance * .8) {
       camera.near = distance * .5;
@@ -88,7 +92,7 @@ function connectMonitor(game, screen, height, reduced, returnHome) {
   const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(screen.quaternion);
   function hit(x, y) {
     if (!game.isRunning || game.isPaused || game.atlas.isActive || game.inInterior ||
-        game.locationContent !== locationContent || game.vr.active ||
+        screen.parent !== game.locationContent?.world?.root || game.vr.active ||
         camera.position.distanceTo(center) > 2.5) return false;
     const rect = canvas.getBoundingClientRect();
     const pointer = new THREE.Vector2();

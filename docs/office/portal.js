@@ -78,7 +78,7 @@ async function enter() {
         doc.head.append(script);
       };
     });
-    frame.src = 'mathWorld/';
+    frame.src = 'mathWorld/?office=4167';
     layer.prepend(frame);
     const [canvas, arrive] = await Promise.all([photo, ready]);
     if (!layer.open) return;
