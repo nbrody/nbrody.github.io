@@ -61,6 +61,12 @@
             const q = new URLSearchParams(location.search);
             if (q.has('embed')) document.documentElement.classList.add('embed-mode');
             if (q.has('tutorial')) document.documentElement.classList.add('tutorial-mode');
+            // Pilot: ?hand writes the whole page in Nic's handwriting (hand/hand.js).
+            if (q.has('hand')) {
+                document.documentElement.classList.add('hand');
+                document.write(`<link rel="stylesheet" href="hand/hand.css?v=${APP_VERSION}">` +
+                    `<script defer src="hand/hand.js?v=${APP_VERSION}"><\/script>`);
+            }
         })();
     </script>
 
