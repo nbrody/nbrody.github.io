@@ -20,15 +20,28 @@ import * as mchenry from './landmarks/mchenry.js';
 import { Details, driveways, prepareDetails } from './details.js';
 import { materials } from './kit.js';
 import { places } from './places.js';
+import { regions } from './regions.js';
 import { landmarks } from './landmarks/index.js';
 
 /** Places one can enter; each levels its ground, keeps parked cars out and owns a sound. */
 const VENUES = [catalyst, moesAlley, woodhouse, lighthouse, mchenry];
 
 export default {
-    id: 'santaCruz', styles, building: makeBuilding(), landmarks, places,
+    id: 'santaCruz', regions, styles, building: makeBuilding(), landmarks, places,
     prepare(world, doc) { world.looks = { ...boardwalk.LOOKS, ...downtown.LOOKS, ...harbor.LOOKS, ...campus.LOOKS, ...capitola.LOOKS, ...shadowbrook.LOOKS, ...eastCliff.LOOKS, ...crepePlace.LOOKS }; const TOPS = { ...boardwalk.TOPS, ...downtown.TOPS }; for (const b of doc.buildings) if (TOPS[b.i]) b.t = TOPS[b.i]; prepareWharf(world, doc); prepareCoast(world, doc); prepareCapitolaWharf(world, doc); prepareTrestle(world, doc); shadowbrook.prepareShadowbrook(world, doc); crepePlace.prepareCrepePlace(world); for (const v of VENUES) v.prepare(world, doc); prepareDetails(world, doc); },
-    plant: (T, world) => VENUES.reduce((t, v) => v.plant(t, world), crepePlace.plantGarden(T, world)), keepClear: (x, z) => crepePlace.inGarden(x, z) || VENUES.some(v => v.clear(x, z)), dispose() { for (const v of [crepePlace, ...VENUES]) v.sound.dispose(); },
+    plant(T, world, region) {
+        // Apply each venue's clearing only to its own trees. The garden adds new trees.
+        if (!region) return VENUES.reduce((t, v) => v.plant(t, world), crepePlace.plantGarden(T, world));
+        switch (region) {
+            case 'campus': return mchenry.plant(T, world);
+            case 'downtown': return woodhouse.plant(catalyst.plant(T, world), world);
+            case 'liveOak': return moesAlley.plant(T, world);
+            case 'westCliff': return lighthouse.plant(T, world);
+            case 'midtownHarbor': return crepePlace.plantGarden(T, world);
+            default: return T;
+        }
+    },
+    keepClear: (x, z) => crepePlace.inGarden(x, z) || VENUES.some(v => v.clear(x, z)), dispose() { for (const v of [crepePlace, ...VENUES]) v.sound.dispose(); },
     decals: world => [...driveways(world), ...mchenry.decals()],
     ready(world) { const d = new Details(world, world.scMaterials ||= materials()); world.landmarks.add(d.group); world.updaters.push((dt, t, eye) => d.update(eye)); },
     // A clear afternoon with the marine layer waiting on the horizon.

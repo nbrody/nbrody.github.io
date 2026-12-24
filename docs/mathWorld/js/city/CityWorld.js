@@ -4,7 +4,8 @@
  * Coordinates: meters, x east, z south, y above sea level, origin from the city's meta.json.
  */
 import * as THREE from 'three';
-import { Frame, HeightField, decodeHeights, decodeTrees, fetchGz, fetchGzJson } from './data.js';
+import { Frame, HeightField, decodeHeights, decodeTrees, fetchGz } from './data.js';
+import { RegionStream, regionAt } from './regions.js';
 import { Ground } from './ground.js';
 import { Buildings, inside } from './buildings.js';
 import { Vegetation } from './vegetation.js';
@@ -25,22 +26,62 @@ export class CityWorld {
         this.scene = scene; this.config = config; this.id = config.id; this.renderer = renderer; this.base = new URL(base, import.meta.url).href;
         this.lowQuality = lowQuality ?? !!globalThis.matchMedia?.('(pointer: coarse)').matches; this.root = new THREE.Group(); this.root.name = 'city:' + config.id; this.objects = this.addedObjects = [this.root]; this.time = { value: 0 }; this.updaters = []; this.interactables = []; this.places = []; this.root.visible = false; this.credit = config.credit || CREDITS[config.id === 'montreal' ? 'qc' : 'us']; this.eye = new THREE.Vector3(); this.isCity = true;
     }
-    async generate(progress = () => {}) {
+    async generate(progress = () => {}, arrival) {
         const j = await fetch(this.base + 'meta.json'); if (!j.ok) throw new Error(`No city data for ${this.id}`); const meta = this.meta = await j.json(); this.frame = new Frame(meta); const { x0, z0 } = meta.bounds;
         progress('Loading terrain and streets'); const loader = new THREE.ImageBitmapLoader();
-        const [hb, doc, tb, fb, farImg] = await Promise.all([fetchGz(this.base + 'height.bin'), fetchGzJson(this.base + 'features.json'), fetchGz(this.base + 'trees.bin'), fetchGz(this.base + 'far.bin'), loader.loadAsync(this.base + 'far.webp')]);
-        this.doc = doc; const H = meta.height; this.field = new HeightField(decodeHeights(hb, H.cols, H.rows, H.scale, H.offset), H.cols, H.rows, H.cell, x0, z0); if (doc.sea) this.openEdges();
+        const regions = this.config.regions;
+        const start = arrival ? this.frame.toLocal(arrival.lat, arrival.lon) : { x: 0, z: 0 };
+        const initial = regions && regionAt(regions, start.x, start.z);
+        const [hb, features, tb, fb, farImg] = await Promise.all([fetchGz(this.base + 'height.bin'), fetchGz(this.base + 'features.json'), this.treeData(initial), fetchGz(this.base + 'far.bin'), loader.loadAsync(this.base + 'far.webp')]);
+        const doc = this.doc = JSON.parse(new TextDecoder().decode(features)); const H = meta.height; this.field = new HeightField(decodeHeights(hb, H.cols, H.rows, H.scale, H.offset), H.cols, H.rows, H.cell, x0, z0); if (doc.sea) this.openEdges();
         const marks = (this.config.landmarks || []); this.replaced = new Set(marks.flatMap(m => m.replaces || [])); this.decks = new Decks(); this.solids = new Solids(); this.config.prepare?.(this, doc);
         this.sky = new Sky(this); this.root.add(this.sky.group); this.env = this.sky.environment(this.renderer); const { fog, haze } = this.sky.o; this.atmosphere = { color: haze, near: fog[0], far: fog[1] };
         this.ground = new Ground(this); this.root.add(this.ground.group); const tex = new THREE.Texture(farImg); tex.flipY = false; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true; const f = meta.far; this.ground.addBackdrop(decodeHeights(fb, f.n, f.n, f.scale, f.offset), f.n, f.radius, tex, doc.sea); flipV(this.ground.backdrop.geometry);
         this.bedTexture = this.bed(); this.water = new Water(this, doc.water, doc.sea); this.root.add(this.water.group);
         progress('Raising the buildings'); this.indexStreets(doc.roads); this.buildings = new Buildings(this, doc.buildings); this.root.add(this.buildings.group); for (const p of doc.points) if (isShop(p)) { const b = this.buildings.at(p.x / 10, p.z / 10); if (b) b.shops = (b.shops || 0) + 1; } this.walls();
         this.structures = new Structures(this, doc); this.root.add(this.structures.group); this.furniture = new Furniture(this, doc); this.root.add(this.furniture.group); this.people = new People(this, doc.roads); this.root.add(this.people.group);
-        progress('Planting trees'); const trees = decodeTrees(tb, meta); this.vegetation = new Vegetation(this, this.config.plant?.(trees, this) || trees); this.root.add(this.vegetation.group);
+        progress('Planting trees'); this.vegetation = new Vegetation(this, this.prepareTrees(tb, initial)); this.root.add(this.vegetation.group);
         this.signs = new Signs(this, doc.points); this.root.add(this.signs.group); this.landmarks = new THREE.Group(); this.landmarks.name = 'landmarks'; this.root.add(this.landmarks);
-        for (const m of marks) try { await this.addLandmark(m); } catch (e) { console.error(`Landmark "${m.name}" failed`, e); }
+        await this.buildMarks(marks.filter(m => !m.region));
+        if (initial) {
+            this.stream = new RegionStream(regions, region => this.loadRegion(region));
+            this.buildings.activate(initial.id);
+            await this.buildMarks(marks.filter(m => m.region === initial.id));
+            this.stream.loaded.add(initial.id);
+        }
         for (const p of this.config.places || []) this.addPlace(p); this.config.ready?.(this);
-        const style = JSON.parse(JSON.stringify(this.config.paint || {})); await this.ground.startWorker(new URL('./paintWorker.js', import.meta.url), { type: 'init', base: this.base, meta, style, replaced: [...this.replaced], decals: (this.config.decals?.(this) || []) }); plainDepth(this.root); this.scene.add(this.root); progress('');
+        const style = JSON.parse(JSON.stringify(this.config.paint || {})); await this.ground.startWorker(new URL('./paintWorker.js', import.meta.url), { type: 'init', base: this.base, features, meta, style, replaced: [...this.replaced], decals: (this.config.decals?.(this) || []) }); plainDepth(this.root); this.scene.add(this.root); progress('');
+    }
+    treeData(region) {
+        return fetchGz(this.base + (region ? 'regions/' + region.id + '.bin' : 'trees.bin'));
+    }
+    prepareTrees(bytes, region) {
+        if (bytes.byteLength % 8) throw new Error('Invalid city tree data');
+        const trees = decodeTrees(bytes, { ...this.meta, trees: bytes.byteLength / 8 });
+        return this.config.plant?.(trees, this, region?.id) || trees;
+    }
+    async buildMarks(marks, stagger = false) {
+        for (const m of marks) {
+            if (stagger) await new Promise(resolve => setTimeout(resolve, 0));
+            if (this.disposed) return;
+            try { plainDepth(await this.addLandmark(m)); }
+            catch (e) { console.error(`Landmark "${m.name}" failed`, e); }
+        }
+    }
+    async loadRegion(region) {
+        const data = await this.treeData(region);
+        if (this.disposed) return;
+        const trees = this.prepareTrees(data, region);
+        this.buildings.activate(region.id);
+        await this.buildMarks(this.config.landmarks.filter(m => m.region === region.id), true);
+        // Bound main-thread work while the player is moving across a boundary.
+        for (let i = 0; i < trees.n; i += 8192) {
+            if (this.disposed) return;
+            const batch = { n: Math.min(8192, trees.n - i) };
+            for (const key of ['x', 'z', 'r', 'h', 'sp', 'seed']) batch[key] = trees[key].subarray(i, i + batch.n);
+            this.vegetation.append(batch);
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
     }
     /** Sea-bed heights (red) and exposure to swell (green: 0 inside harbors, 1 on open beaches) for the water shader. */
     bed() {
@@ -89,8 +130,8 @@ export class CityWorld {
     }
     streetAt(x, z) { return this.furniture.streetAt(x, z); }
     /** Fill in everything near a point before the player is shown it. */
-    async settle(x, z, { timeout = 9000 } = {}) { const eye = this.eye.set(x, this.arrivalAt(x, z) + 1.7, z), t0 = performance.now(); while (performance.now() - t0 < timeout) { this.ground.update(eye); this.buildings.step(eye, 30); if (this.ground.settled && !this.buildings.todo.some(c => Math.hypot(c.x - x, c.z - z) < 900)) break; await new Promise(r => setTimeout(r, 16)); } this.update(0, this.time.value, eye); }
-    update(dt, time, eye, camera) { if (camera) this.fitCamera(camera, eye); this.time.value = time; this.eye.copy(eye); this.ground.update(eye); this.buildings.step(eye, this.lowQuality ? 3 : 5); if (((this.tick = (this.tick || 0) + 1) & 15) === 1) this.buildings.update(eye); this.vegetation.update(eye, time); this.furniture.update(eye, time, dt); this.signs.update(eye); this.people.update(eye, dt); this.sky.update(eye, time); if (this.water.sea) { this.water.sea.position.set(Math.round(eye.x / 100) * 100, 0, Math.round(eye.z / 100) * 100); } for (const f of this.updaters) f(dt, time, eye); }
+    async settle(x, z, { timeout = 9000 } = {}) { await this.stream?.ensure(x, z); const eye = this.eye.set(x, this.arrivalAt(x, z) + 1.7, z), t0 = performance.now(); while (performance.now() - t0 < timeout) { this.ground.update(eye); this.buildings.step(eye, 30); if (this.ground.settled && !this.buildings.todo.some(c => Math.hypot(c.x - x, c.z - z) < 900)) break; await new Promise(r => setTimeout(r, 16)); } this.update(0, this.time.value, eye); }
+    update(dt, time, eye, camera) { if (camera) this.fitCamera(camera, eye); this.time.value = time; this.eye.copy(eye); this.stream?.approach(eye.x, eye.z); this.ground.update(eye); this.buildings.step(eye, this.lowQuality ? 3 : 5); if (((this.tick = (this.tick || 0) + 1) & 15) === 1) this.buildings.update(eye); this.vegetation.update(eye, time); this.furniture.update(eye, time, dt); this.signs.update(eye); this.people.update(eye, dt); this.sky.update(eye, time); if (this.water.sea) { this.water.sea.position.set(Math.round(eye.x / 100) * 100, 0, Math.round(eye.z / 100) * 100); } for (const f of this.updaters) f(dt, time, eye); }
     gpsToLocal(lat, lon) { return this.frame.toLocal(lat, lon); }
     getElevation(lat, lon) { const p = this.frame.toLocal(lat, lon); return this.field.at(p.x, p.z); }
     /** Keep the camera's clip range right for its height above the city. */

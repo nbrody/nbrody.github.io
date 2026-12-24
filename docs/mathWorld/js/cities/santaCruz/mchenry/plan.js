@@ -43,9 +43,13 @@ export function plant(T, world) {
     return kept;
 }
 /** Trees whose trunks would stand on the walk or in the bridges are left out. */
-function offPath(T) { const keep = []; for (let i = 0; i < T.n; i++) if (!ROUTE.some(([bx, bz], k) => { if (!k) return false; const [ax, az] = ROUTE[k - 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((T.x[i] - ax) * dx + (T.z[i] - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(T.x[i] - ax - dx * t, T.z[i] - az - dz * t) < 2.3; })) keep.push(i); const out = { n: keep.length }; for (const k of ['x', 'z', 'h', 'r', 'sp', 'seed']) { out[k] = new T[k].constructor(keep.length); keep.forEach((i, j) => { out[k][j] = T[k][i]; }); } return out; }
+function offPath(T) { const keep = []; for (let i = 0; i < T.n; i++) if (T.x[i] < pathBounds.left || T.x[i] > pathBounds.right || T.z[i] < pathBounds.top || T.z[i] > pathBounds.bottom || !ROUTE.some(([bx, bz], k) => { if (!k) return false; const [ax, az] = ROUTE[k - 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((T.x[i] - ax) * dx + (T.z[i] - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(T.x[i] - ax - dx * t, T.z[i] - az - dz * t) < 2.3; })) keep.push(i); const out = { n: keep.length }; for (const k of ['x', 'z', 'h', 'r', 'sp', 'seed']) { out[k] = new T[k].constructor(keep.length); keep.forEach((i, j) => { out[k][j] = T[k][i]; }); } return out; }
 /** The walk from Lot 101 to the front doors, along the mapped footpaths: [x, z] in city coordinates. */
 export const ROUTE = [[150.2, -1.8], [149.6, -10.3], [153.4, -12.5], [159.8, -20.9], [162.5, -24], [165.6, -28.8], [164.2, -28.1], [163.1, -29], [163, -31.7], [160.3, -35.2], [152.7, -35.7], [150.4, -27.4], [147.4, -22.7], [140.2, -24.6], [137, -29.3], [135.8, -35.5], [135.7, -52.4], [113.3, -63.6], [89.8, -77.5], [80.6, -82.4], [52.5, -91.4], [45.2, -97.1], [34.8, -96.4], [16.8, -103.8], [13.9, -101.3], [11.4, -99], [7.8, -94.1], [1.7, -90.1], [-1.9, -86.6], [-14.8, -82.9], [-25.1, -85.5], [-27.3, -79]].map(p => campus(...p));
+const pathBounds = {
+    left: Math.min(...ROUTE.map(p => p[0])) - 2.3, right: Math.max(...ROUTE.map(p => p[0])) + 2.3,
+    top: Math.min(...ROUTE.map(p => p[1])) - 2.3, bottom: Math.max(...ROUTE.map(p => p[1])) + 2.3
+};
 /** Parking lots and paved squares near the library, as rings of coordinates. */
 export function pavedNear(doc) { const [cx, cz] = campus(45, -45); return doc.areas.filter(a => /^(parking|pedestrian|plaza|square|pitch|water|footway)$/.test(a.k)).map(a => decodeLine(a.p)).filter(p => { for (let i = 0; i < p.length; i += 2) if (Math.hypot(p[i] - cx, p[i + 1] - cz) < 230) return true; return false; }); }
 /** Every mapped line near the library as points, for keeping ferns and furniture off the paths. */
