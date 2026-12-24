@@ -44,3 +44,20 @@ textarea {width:100%;min-height:12em}
 .prime-bound summary {margin:0;padding:14px 0;font-size:1em;color:var(--blue)}
 @media(max-width:480px){.letter math[display=block]{font-size:min(4.7vw,19px)}}
 @media(max-width:410px){.masthead nav{font-size:11px;gap:8px}}
+
+.letter .compare {margin-bottom:8px}
+.prime-comparison,.prime-quantity {display:flex;align-items:center;justify-content:center}
+.prime-comparison {gap:10px;font-size:18px;margin-bottom:1.25em}
+.prime-quantity {gap:7px;white-space:nowrap}
+.prime-comparison mark,.prime-comparison .million {color:#533608;background:#ffe19a;border-radius:3px;padding:0 .12em}
+.prime-comparison .million {font-size:90%;font-weight:600}
+.prime-comparison math {font-size:1.1em;padding-block:6px}
+.answer {font:inherit;line-height:1.3;min-height:42px;min-width:3.65em;border:0;background:transparent;color:var(--blue);padding:0 .15em;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
+.answer[aria-expanded=false] {background:linear-gradient(var(--blue),var(--blue)) bottom 7px left/100% 1px no-repeat;cursor:pointer}
+.answer[aria-expanded=false] span {visibility:hidden}
+.answer[aria-expanded=false]:hover,.answer:focus-visible {background-color:#e7eef2}
+.nowrap {white-space:nowrap}
+@media(max-width:800px){.prime-comparison{flex-direction:column;gap:0;font-size:19px}}
+@media(max-width:455px){.prime-comparison{font-size:4.52vw}.prime-quantity{gap:4px}}
+
+@media print{.answer[aria-expanded=false] span{visibility:visible}}
