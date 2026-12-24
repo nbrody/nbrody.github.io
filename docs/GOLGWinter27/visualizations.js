@@ -24,92 +24,94 @@ function interactive(svg, update, key) {
     key(Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft'),Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp'));
   };
 }
-const readout = document.querySelector('#figure-value');
-function slider(svg, min, max, render) {
+function slider(svg, min, max, render, inset=18) {
   svg.setAttribute('aria-valuemin',min);
   svg.setAttribute('aria-valuemax',max);
-  let value, active = false;
+  let value;
   function set(v) {
-    value = Math.max(min, Math.min(max, Math.round(v)));
-    const description = render(value);
+    const next=Math.max(min,Math.min(max,Math.round(v)));
+    if (next===value) return;
+    value=next;
     svg.setAttribute('aria-valuenow',value);
-    svg.setAttribute('aria-valuetext',description);
-    if (active) readout.textContent = description;
+    svg.setAttribute('aria-valuetext',render(value));
   }
-  function show() {
-    active = true;
-    readout.textContent = svg.getAttribute('aria-valuetext');
-  }
-  function hide() {
-    if (active && readout.textContent === svg.getAttribute('aria-valuetext')) readout.textContent = '';
-    active = false;
-  }
-  svg.onpointerenter = svg.onfocus = show;
-  svg.onpointerleave = svg.onblur = hide;
-  svg.addEventListener('pointerdown',show);
-  interactive(svg, x=>set(min + (max-min)*(x-18)/284), (dx,dy)=>{
-    show();
-    set(value+dx-dy);
-  });
+  interactive(svg,x=>set(min+(max-min)*(x-inset)/(320-2*inset)),(dx,dy)=>set(value+dx-dy));
   svg.addEventListener('keydown',e=>{
     if (e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
-    show();
     set(e.key === 'Home' ? min : max);
   });
   return set;
 }
 
-// A prime enters at x = log(p/3) and leaves at log(p).
+// Put each prime at log p. The point above the middle of a window
+// represents the sum over that whole window, e^x < p ≤ 3e^x.
 function primeWindow() {
   const svg = document.querySelector('#prime-window');
-  const start = 3, end = 10, ratio = 3;
-  const limit = Math.floor(ratio*Math.exp(end));
-  const composite = new Uint8Array(limit+1);
-  const events = [];
-  let sum = 0;
-  for (let p=2; p<=limit; p++) {
+  const start=2, end=7, width=Math.log(3);
+  const limit=Math.floor(3*Math.exp(end));
+  const composite=new Uint8Array(limit+1), primes=[], events=[];
+  const unit=288/(end-start+width), half=unit*width/2;
+  const X=t=>16+(t-start)*unit, Y=s=>39+360*(1.13-s);
+  let sum=0;
+  for (let p=2;p<=limit;p++) {
     if (composite[p]) continue;
-    for (let k=p*p; k<=limit; k+=p) composite[k] = 1;
-    const exit = Math.log(p);
-    if (exit <= start) continue;
-    const enter = Math.log(p/ratio), weight = (p-1)*exit/(p*p);
-    if (enter <= start) sum += weight;
-    else events.push([enter,weight]);
-    if (exit <= end) events.push([exit,-weight]);
+    for (let k=p*p;k<=limit;k+=p) composite[k]=1;
+    const t=Math.log(p);
+    if (t<=start) continue;
+    const weight=(p-1)*t/(p*p);
+    primes.push(t);
+    if (t-width<=start) sum+=weight;
+    else events.push([t-width,weight]);
+    if (t<=end) events.push([t,-weight]);
   }
+  // Each entry or exit of a prime is a jump of the upper step function.
   events.sort(([a],[b])=>a-b);
-  const samples = [[start,sum]];
-  for (const [x,change] of events) samples.push([x,sum+=change]);
-  samples.push([end,sum]);
-  const X = x=>18+284*(x-start)/(end-start);
-  const Y = s=>45+230*(1.13-s)/.30;
-  // Keep the vertical jumps, even when several primes cross in one pixel.
-  let d = '';
-  for (const [x,s] of samples) {
-    const u = X(x).toFixed(2), v = Y(s).toFixed(2);
-    d += d ? 'H'+u+'V'+v : 'M'+u+' '+v;
+  const steps=[[start,sum]];
+  for (const [x,change] of events) {
+    sum+=change;
+    steps.push([x,sum]);
   }
-  add(svg,'path',{d,stroke:blue,'stroke-width':1.65,'stroke-linejoin':'round',fill:'none'});
-  const level = Y(Math.log(ratio));
-  add(svg,'line',{x1:12,x2:308,y1:level,y2:level,stroke:gold,'stroke-width':1.6,'stroke-dasharray':'6 5'});
-  const point = dot(svg,[0,0],6,gold);
+  steps.push([end,sum]);
+  let d='';
+  for (const [x,s] of steps) {
+    const u=(X(x)+half).toFixed(2), v=Y(s).toFixed(2);
+    d+=d ? 'H'+u+'V'+v : 'M'+u+' '+v;
+  }
+  const level=Y(width);
+  add(svg,'line',{x1:16,x2:304,y1:level,y2:level,stroke:gold,'stroke-width':1.6,'stroke-dasharray':'6 5'});
+  add(svg,'path',{d,stroke:blue,'stroke-width':1.8,'stroke-linejoin':'round',fill:'none'});
+
+  // Every stroke on the lower line is a prime, with equal log distances
+  // representing equal ratios. Keep the window width fixed while dragging.
+  const band=add(svg,'rect',{y:231,width:2*half,height:48,fill:'#f1e4d2'});
+  const ticks=primes.map(t=>add(svg,'line',{x1:X(t),x2:X(t),y1:238,y2:272,stroke:blue,'stroke-width':1.15}));
+  const guide=add(svg,'path',{stroke:gold,'stroke-width':1.25,fill:'none'});
+  const point=dot(svg,[0,0],6.5,gold);
   point.setAttribute('stroke','var(--paper)');
   point.setAttribute('stroke-width',1.5);
-  const select = slider(svg,100*start,100*end,value=>{
-    const x = value/100;
-    let lo = 0, hi = samples.length;
+  const select=slider(svg,100*start,100*end,value=>{
+    const x=value/100, left=X(x), center=left+half, right=left+2*half;
+    let lo=0, hi=steps.length;
     while (lo+1<hi) {
-      const mid = (lo+hi)>>1;
-      if (samples[mid][0] <= x) lo=mid;
+      const mid=(lo+hi)>>1;
+      if (steps[mid][0]<=x) lo=mid;
       else hi=mid;
     }
-    const s = samples[lo][1];
-    point.setAttribute('cx',X(x));
+    const s=steps[lo][1];
+    let count=0;
+    primes.forEach((t,i)=>{
+      const inside=t>x && t<=x+width;
+      if (inside) count++;
+      ticks[i].setAttribute('stroke',inside ? gold : blue);
+    });
+    band.setAttribute('x',left);
+    guide.setAttribute('d','M'+center+' '+Y(s)+'V219 M'+left+' 231V219H'+right+'V231');
+    point.setAttribute('cx',center);
     point.setAttribute('cy',Y(s));
-    return 'x = '+x.toFixed(2)+'  ·  Weighted sum '+s.toFixed(4)+'  ·  log 3 ≈ 1.0986';
-  });
-  select(450);
+    return 'x = '+x.toFixed(2)+', '+count+' primes, sum '+s.toFixed(4)+', compared with log 3.';
+  },16+half);
+  select(315);
 }
 primeWindow();
 
