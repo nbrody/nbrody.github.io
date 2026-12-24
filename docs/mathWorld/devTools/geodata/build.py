@@ -96,7 +96,9 @@ def sea_polygons(c):
     ways = [LineString(line(c, e['geometry'])) for e in osm(c, 'ways') if e.get('tags', {}).get('natural') == 'coastline']
     ways = [w.intersection(c.frame) for w in ways if w.intersects(c.frame)]
     if not ways: return []
-    m = linemerge(unary_union(ways)); out = []
+    merged = unary_union(ways)
+    m = merged if isinstance(merged, LineString) else linemerge(merged)
+    out = []
     lines = list(getattr(m, 'geoms', [m]))
     for f in polygonize(unary_union(lines + [c.frame.boundary])):
         vote = 0
@@ -456,7 +458,7 @@ def main():
         meta = dict(id=cid, name=c.cfg['name'], origin=dict(lat=c.lat0, lon=c.lon0), mPerLat=round(c.mlat, 4), mPerLon=round(c.mlon, 4), bounds=dict(x0=c.x0, x1=c.x1, z0=c.z0, z1=c.z1),
                     height=dict(cols=c.cols, rows=c.rows, cell=c.cell, scale=.02, offset=-60), ground=dict(nx=c.nx, nz=c.nz, size=1024), far=dict(radius=c.cfg['far'], n=512, scale=.05, offset=-60),
                     trees=getattr(c, 'ntrees', old.get('trees', 0)), treeScale=tree_scale(c), species=SPECIES, built=time.strftime('%Y-%m-%d'),
-                    credits=['© OpenStreetMap contributors (ODbL)', 'Overture Maps Foundation'] + (['USGS 3DEP and NAIP (public domain)', 'Canopy height: Meta / World Resources Institute (CC BY 4.0)'] if c.cfg['sources'] == 'us'
+                    credits=['© OpenStreetMap contributors (ODbL)', 'Overture Maps Foundation'] + (['USGS 3DEP and USGS imagery' if c.cfg.get('imagery') == 'usgs' else 'USGS 3DEP and NAIP (public domain)', 'Canopy height: Meta / World Resources Institute (CC BY 4.0)'] if c.cfg['sources'] == 'us'
                              else ['Surface classification: Ville de Montréal (CC BY 4.0)', 'Lidar: Natural Resources Canada (OGL-Canada)', 'Sentinel-2 cloudless by EOX (CC BY 4.0)']))
         mp.write_text(json.dumps(meta, indent=1, ensure_ascii=False))
 

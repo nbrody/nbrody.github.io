@@ -1,4 +1,5 @@
 /** CityWorld configuration for Santa Barbara. See SOURCES.md for what each part is based on. */
+import { santaBarbara as regions } from '../districts.js';
 import { sky, water, paint, structures } from './climate.js';
 import { styles, building } from './looks.js';
 import trees from './trees.js';
@@ -21,12 +22,13 @@ import { figTree } from './landmarks/figTree.js';
 const FIXED = { [WHARF]: DECK, w803261245: 3.2, w52135881: 2.6, w803261263: 3.2, w803261262: 3.2 };
 
 export default {
+    regions,
     id: 'santaBarbara', sky, water, structures, pierHeight: a => FIXED[a.i] ?? .6, styles, building, trees, decals,
     paint: { ...paint, walkStreets: { 'State Street': { walk: 'brick', width: 3.8 } } },
     streets: { lamp: { kind: 'lantern', height: 3.7, color: '#26302c' }, lampSpacing: 34, parked: .5, traffic: 48, people: 60 },
     landmarks: [mission, courthouse, wharf, dolphins, harbor, breakwater, nets, chromaticGate, arlington, granada, lobero, museumOfArt, library, cityHall, casaDeLaGuerra, presidio, station, sorrows, trinity, figTree, chalkArt],
     places,
     prepare: claimWharf,
-    ready(world) { tileCopings(world); channelIslands(world); },
+    buildingDetails: tileCopings, ready: channelIslands,
     dispose() { forgetMaterials(); },
 };

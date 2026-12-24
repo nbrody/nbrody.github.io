@@ -1,4 +1,5 @@
 /** CityWorld configuration for Felton, in the redwoods of the San Lorenzo Valley. See SOURCES.md. */
+import { felton as regions } from '../districts.js';
 import { styles, makeBuilding } from '../santaCruz/look.js';
 import * as hall from './landmarks/musicHall.js';
 import { buildBridge, prepareBridge, plantBridge, REPLACES as BRIDGE } from './landmarks/coveredBridge.js';
@@ -7,8 +8,9 @@ import { landmark } from '../santaCruz/landmark.js';
 import { places } from './places.js';
 
 export default {
+    regions,
     id: 'felton', styles, building: makeBuilding(), places,
-    landmarks: [landmark('Felton Music Hall', hall.REPLACES, hall.buildMusicHall), landmark('Felton Covered Bridge', BRIDGE, buildBridge), landmark('San Lorenzo River', [], buildRiver)],
+    landmarks: [{ ...landmark('Felton Music Hall', hall.REPLACES, hall.buildMusicHall), region: 'town' }, { ...landmark('Felton Covered Bridge', BRIDGE, buildBridge), region: 'town' }, landmark('San Lorenzo River', [], buildRiver)],
     prepare(world, doc) { doc.roads = doc.roads.filter(r => r.i !== 39933865); hall.prepare(world); prepareBridge(world); }, decals: () => hall.forecourt(),
     plant: T => plantBridge(hall.plant(T)), keepClear: hall.clear, dispose() { hall.sound.dispose(); },
     sky: { azimuth: 222, elevation: 47, sun: '#fff0d2', sunPower: 3.1, skyLight: '#c6d6e0', zenith: '#3b7bbd', horizon: '#c3d8e4', haze: '#d5e0e0', ground: '#7a7a5c', ambient: 1.9, clouds: .12, fog: [1500, 16000] },

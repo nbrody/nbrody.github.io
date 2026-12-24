@@ -41,11 +41,16 @@ Optional functions, each called with the city `c` first. `c.xz(lat, lon)` and `c
 
 Stage results depend on the hook file, so rerun the affected stage after editing it.
 
-### Santa Cruz regions
+### Regional loading
 
-After rebuilding Santa Cruz trees or editing the region boundaries, run
-`node devTools/geodata/splitRegions.mjs` from `docs/mathWorld` and check in the
-seven generated files under `assets/cities/santaCruz/regions/`. The full
-`trees.bin` remains the source for repacking. Both the packer and runtime use
-`js/cities/santaCruz/regions.js` in local meters (east, south). Keep landmark
-assignments and venue tree clearings aligned with these boundaries.
+Run `node devTools/geodata/splitRegions.mjs` from `docs/mathWorld` after changing
+trees or boundaries. Pass city IDs to repack only those cities. Commit the
+generated files in `assets/cities/<id>/regions/` alongside the source inventory.
+Santa Cruz has its own boundary manifest. The other cities share
+`js/cities/districts.js`. Coordinates are local meters east and south.
+Models with GPS anchors follow these boundaries unless explicitly assigned a
+region or marked citywide.
+
+Goleta and Montecito use USGS Imagery Only for ground tiles. Their elevation,
+buildings, roads and canopy use the same sources as downtown Santa Barbara.
+The species mix is estimated from canopy height and mapped trees.

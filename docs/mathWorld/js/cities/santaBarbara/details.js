@@ -14,10 +14,10 @@ export function offsetRing(p, d) {
     return q;
 }
 
-export function tileCopings(world, wanted = L => L.coping) {
+export function tileCopings(world, buildings) {
     const B = world.buildings, cells = new Map(), col = new THREE.Color(), cover = -ROOFS.tile - 1;
-    for (const b of B.list) {
-        if (b.gone || b.hasParts || b.m || b.a < 60 || b.p.length > 90) continue; const L = B.look(b), color = L.roof === 'flat' && wanted(L, b); if (!color) continue;
+    for (const b of buildings) {
+        if (b.gone || b.hasParts || b.m || b.a < 60 || b.p.length > 90) continue; const L = B.look(b), color = L.roof === 'flat' && L.coping; if (!color) continue;
         const k = `${Math.floor(b.p[0] / CELL)},${Math.floor(b.p[1] / CELL)}`; let c = cells.get(k); if (!c) cells.set(k, c = { p: [], n: [], c: [], a: [], b: [], i: [], x: 0, z: 0, m: 0 });
         const o = offsetRing(b.p, .34), q = offsetRing(b.p, -.5), y = b.t + (b.a > 70 ? (L.parapet ?? .7) : 0), n = b.p.length / 2; col.set(color); c.x += b.p[0]; c.z += b.p[1]; c.m++;
         for (let i = 0; i < n; i++) {

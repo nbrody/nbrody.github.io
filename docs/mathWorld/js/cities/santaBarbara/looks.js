@@ -69,11 +69,12 @@ function cottage(b, r, wood) {
     return { style: r() < .7 ? 'ranch' : 'ranchWood', color: r() < .5 ? cream(r) : pick(BUNGALOW, r), roof: r() < .6 ? 'gable' : 'hip', roofCover: 'shingle', slope: .34, overhang: .6 };
 }
 
-export function building(b, r) {
-    const k = b.k, h = b.t - b.y, x = b.p[0], z = b.p[1], where = neighborhood(x, z, b.y), tile = isTile(b.rc), T = b.T || {};
+export function building(b, r, world) {
+    const district = world?.config?.neighborhood;
+    const k = b.k, h = b.t - b.y, x = b.p[0], z = b.p[1], where = district ?? neighborhood(x, z, b.y), tile = isTile(b.rc), T = b.T || {};
     if (k === 'static_caravan') return { style: 'trailer', color: pick(['#f2f0e8', '#e5e3d6', '#d9e0df', '#efe5cf'], r), roof: 'gable', roofCover: 'metal', slope: .16, overhang: .2 };
     if (/^(garage|garages|shed|hut|carport)$/.test(k) || b.a < 42) return { style: 'blank', color: tile ? cream(r) : pick(BUNGALOW, r), roof: b.R ? 'gable' : 'flat', roofCover: tile ? 'tile' : 'shingle', roofColor: tile ? clay(b.rc, r) : undefined, slope: .34, overhang: .3 };
-    if (b.y === 5.3 && x > 1000 && z > 1090) return { style: r() < .5 ? 'ranchWood' : 'brownShingle', color: pick(['#8d9290', '#a39a88', '#7f8c90', '#b3aa97'], r), roof: b.R ? 'gable' : 'hip', roofCover: 'shingle', roofColor: '#7a756c', slope: .42, overhang: .5, shop: b.a > 150 }; // Stearns Wharf: weathered boards
+    if (!district && b.y === 5.3 && x > 1000 && z > 1090) return { style: r() < .5 ? 'ranchWood' : 'brownShingle', color: pick(['#8d9290', '#a39a88', '#7f8c90', '#b3aa97'], r), roof: b.R ? 'gable' : 'hip', roofCover: 'shingle', roofColor: '#7a756c', slope: .42, overhang: .5, shop: b.a > 150 }; // Stearns Wharf: weathered boards
     const shops = T.shop || /retail|commercial|supermarket|restaurant|kiosk/.test(k) || /restaurant|cafe|bar|fast_food|pub|bank/.test(T.amenity || '');
     const [u, v] = streetFrame(x, z), main = Math.abs(v) < 62 && u > 320 && u < 2260;
     if (where === 'funk' && !tile) {

@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { DESTINATIONS, destinationFor } from '../js/destinations.js';
-import { cityOf } from '../js/cities/index.js';
+import { cityChildren, cityOf } from '../js/cities/index.js';
 import { Frame, HeightField, decodeHeights, decodeLine, pointInRing } from '../js/city/data.js';
 import { Solids } from '../js/city/collision.js';
 import { cityCamera, plainMaterial } from '../js/city/depth.js';
@@ -21,11 +21,11 @@ function city(id) {
 const ids = Object.keys(DESTINATIONS).filter(id => cityOf(DESTINATIONS[id].region)), cities = [...new Set(ids.map(id => cityOf(DESTINATIONS[id].region)))];
 
 test('every city ships complete map data', () => {
-    assert.deepEqual([...cities].sort(), ['felton', 'islaVista', 'montreal', 'santaBarbara', 'santaCruz']);
+    assert.deepEqual([...cities].sort(), ['felton', 'goleta', 'islaVista', 'montecito', 'montreal', 'santaBarbara', 'santaCruz']);
     for (const id of cities) {
         const { meta, doc, at } = city(id), g = meta.ground;
         for (let i = 0; i < g.nx; i++) for (let j = 0; j < g.nz; j++) assert(existsSync(at(`ground/${i}_${j}.webp`)), `${id} is missing ground tile ${i}_${j}`);
-        assert(doc.buildings.length > (id === 'felton' ? 1500 : 3000) && doc.roads.length > (id === 'felton' ? 600 : 5000), `${id} looks empty`);
+        assert(doc.buildings.length > (id === 'felton' ? 1500 : 3000) && doc.roads.length > ({ felton: 600, montecito: 1800 }[id] ?? 5000), `${id} looks empty`);
         for (const b of doc.buildings) assert(b.t > b.y && b.t - b.y < 260, `${id} building ${b.i} has height ${b.t - b.y}`);
         for (const e of ['height.bin', 'features.json', 'trees.bin', 'far.bin', 'far.webp', 'overview.webp']) assert(existsSync(at(e)), `${id}/${e}`);
     }
@@ -60,5 +60,14 @@ test('arrivals stand on a pier deck over water and on the ground under a bridge'
         const world = { field: { at: () => ground }, surfaceAt: () => Math.max(ground, deck), arrivalAt: CityWorld.prototype.arrivalAt }, group = new THREE.Group(); group.position.set(100, ground, 50);
         const player = Object.create(Player.prototype), place = new CityLocation(group, null, world); let y; Object.assign(player, { mathWorld: { locationContent: place }, eyeHeight: 1.7, getTerrainHeight: () => 0, setPositionOnGround: (_x, h) => { y = h; } });
         player.placeOnTerrain(0, 0); assert(Math.abs(y + ground - 1.7 - expected) < 1e-9);
+    }
+});
+
+test('the Santa Barbara Atlas covers the coastal destinations', () => {
+    assert(city('montecito').doc.sea, 'the coastline must continue past Butterfly Beach');
+    const stops = cityChildren('santaBarbara');
+    for (const id of ['goleta', 'ucsb', 'islaVista', 'downtownSB', 'montecito']) {
+        assert(stops.includes(id));
+        assert.equal(destinationFor(id).location.hasContent, true);
     }
 });

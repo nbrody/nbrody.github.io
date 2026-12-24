@@ -107,6 +107,30 @@ def canopy(c):
     return f'chm: {keys} canopy>2m {100 * (acc > 2).mean():.0f}%'
 
 
+def usgs_image(c):
+    """USGS orthoimagery, regridded to our one-meter tiles."""
+    from PIL import Image
+    out = c.cache / 'ortho.npy'
+    if out.exists(): return 'usgs: cached'
+    url = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export'
+    def tile(index):
+        i, j = index
+        n, w = c.ll(c.x0 + 1024 * i, c.z0 + 1024 * j)
+        s, e = c.ll(c.x0 + 1024 * (i + 1), c.z0 + 1024 * (j + 1))
+        # Request square pixels in degrees so ArcGIS does not grow the bounds.
+        params = dict(bbox=f'{w},{s},{e},{n}', bboxSR=4326, imageSR=4326,
+                      size=f'{round(1024 * c.mlat / c.mlon)},1024', format='jpg', f='image')
+        path = get(url, c.cache / f'ground{i}_{j}.jpg', params=params, check=lambda r: r.content[:2] == bytes([255, 216]))
+        with Image.open(path) as image:
+            return i, j, np.asarray(image.convert('RGB').resize((1024, 1024)))
+    rgb = np.zeros((1024 * c.nz, 1024 * c.nx, 3), dtype='uint8')
+    with ThreadPoolExecutor(4) as ex:
+        for i, j, data in ex.map(tile, [(i, j) for i in range(c.nx) for j in range(c.nz)]):
+            rgb[j * 1024:(j + 1) * 1024, i * 1024:(i + 1) * 1024] = data
+    np.save(out, rgb)
+    return f'USGS imagery: {c.nx * c.nz} tiles'
+
+
 def naip(c):
     """Latest USDA NAIP aerial photos (public domain, 0.6 m) from the Planetary Computer, averaged onto the 1 m grid."""
     out = c.cache / 'ortho.npy'
@@ -185,7 +209,7 @@ def far(c, kind):
 def jobs(c):
     us = c.cfg['sources'] == 'us'
     js = [('osm ' + t, osm, c, t) for t in OSM] + [('overture', overture, c), ('far h', far, c, 'h'), ('far i', far, c, 'i')]
-    if us: js += [('dtm', dem_us, c), ('chm', canopy, c), ('naip', naip, c)]
+    if us: js += [('dtm', dem_us, c), ('chm', canopy, c), ('imagery', usgs_image if c.cfg.get('imagery') == 'usgs' else naip, c)]
     else: js += [('dtm', dem_qc, c), ('dsm', dsm_qc, c), ('dtm2', dtm2_qc, c), ('ortho', ortho_qc, c)]
     return js
 

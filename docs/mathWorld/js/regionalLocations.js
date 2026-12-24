@@ -130,7 +130,7 @@ export const REGIONAL_LOCATIONS = {
     },
     santaBarbara: {
         name: 'Santa Barbara',
-        description: 'American Riviera on the Pacific',
+        description: 'Goleta, UCSB, downtown Santa Barbara and Montecito',
         lat: 34.4208, lon: -119.6982,
         type: 'cityCluster',
         hasContent: false,
@@ -178,6 +178,8 @@ export const REGIONAL_LOCATIONS = {
 
     // Santa Barbara area
     ...cityLocations('santaBarbara'),
+    ...cityLocations('goleta'),
+    ...cityLocations('montecito'),
     ...cityLocations('islaVista'),
 
     // LA area

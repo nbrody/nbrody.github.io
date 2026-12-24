@@ -1,0 +1,61 @@
+{
+ "id": "goleta",
+ "name": "Goleta, California",
+ "origin": {
+  "lat": 34.435,
+  "lon": -119.827
+ },
+ "mPerLat": 110930.2768,
+ "mPerLon": 91911.288,
+ "bounds": {
+  "x0": -5107,
+  "x1": 3085,
+  "z0": -2714,
+  "z1": 1382
+ },
+ "height": {
+  "cols": 2731,
+  "rows": 1366,
+  "cell": 3,
+  "scale": 0.02,
+  "offset": -60
+ },
+ "ground": {
+  "nx": 8,
+  "nz": 4,
+  "size": 1024
+ },
+ "far": {
+  "radius": 45000,
+  "n": 512,
+  "scale": 0.05,
+  "offset": -60
+ },
+ "trees": 142972,
+ "treeScale": 4,
+ "species": [
+  "broadleaf",
+  "oak",
+  "maple",
+  "redwood",
+  "conifer",
+  "cypress",
+  "eucalyptus",
+  "palmFan",
+  "palmDate",
+  "pine",
+  "birch",
+  "shrub",
+  "willow",
+  "sycamore",
+  "jacaranda",
+  "olive"
+ ],
+ "built": "2026-12-24",
+ "credits": [
+  "© OpenStreetMap contributors (ODbL)",
+  "Overture Maps Foundation",
+  "USGS 3DEP and USGS imagery",
+  "Canopy height: Meta / World Resources Institute (CC BY 4.0)"
+ ]
+}

@@ -166,7 +166,10 @@ export class Buildings {
         }
     }
     activate(id) {
-        this.todo.push(...(this.deferred.get(id) || []));
+        const chunks = this.deferred.get(id);
+        if (!chunks) return;
+        this.world.config.buildingDetails?.(this.world, chunks.flatMap(chunk => chunk.list));
+        this.todo.push(...chunks);
         this.deferred.delete(id);
     }
     /** The ordinary building standing at a point. */

@@ -1,4 +1,5 @@
 /** CityWorld configuration for UC Santa Barbara and Isla Vista. See SOURCES.md. */
+import { islaVista as regions } from '../districts.js';
 import { sky, water, paint, structures } from '../santaBarbara/climate.js';
 import trees from '../santaBarbara/trees.js';
 import { channelIslands } from '../santaBarbara/channelIslands.js';
@@ -24,12 +25,13 @@ function cutAtTunnel(road) {
 }
 
 export default {
+    regions,
     id: 'islaVista', sky, water, structures, styles, building, trees,
     paint: { ...paint, cyclewayColor: '#6d6c6a', colors: { ...paint.colors, concrete: '#c6bca9' }, areasById: { r2896110: { pattern: 'pavers', alpha: 1 }, w1487881058: { pattern: 'concrete', alpha: 1 } } },
     streets: { lamp: { kind: 'globe', height: 4, color: '#4a4f4b' }, lampSpacing: 42, parked: .42, traffic: 22, people: 70 },
     decals: () => labyrinth(17, 755.5, 12.5),
     prepare(world, doc) { doc.lines = doc.lines.filter(l => !GATE_WALLS.has(l.i)); doc.roads = doc.roads.flatMap(cutAtTunnel); },
-    landmarks: [storke, campbell, davidson, kohn, tunnel, henleyGate, southHall, delPlaya],
+    landmarks: [storke, campbell, davidson, kohn, tunnel, henleyGate, southHall, { ...delPlaya, region: 'islaVista' }],
     places,
     ready(world) { channelIslands(world); },
     dispose() { forgetMaterials(); },
