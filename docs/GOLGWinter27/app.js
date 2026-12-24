@@ -148,16 +148,3 @@ if (frame.contentDocument?.readyState === 'complete') setupExplorer();
 start.onclick = () => explore(true);
 done.onclick = () => explore(false);
 window.addEventListener('keydown', leavePlot);
-
-// Leave both answers visible if scripting is disabled.
-for (const button of document.querySelectorAll('.prime-comparison .answer')) {
-  const prompt = button.title;
-  const answer = button.textContent.trim();
-  function reveal(show) {
-    button.setAttribute('aria-expanded', String(show));
-    button.title = show ? 'Hide ' + answer : prompt;
-    button.setAttribute('aria-label', button.title);
-  }
-  reveal(false);
-  button.onclick = () => reveal(button.getAttribute('aria-expanded') !== 'true');
-}
