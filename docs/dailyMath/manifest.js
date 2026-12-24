@@ -16,6 +16,16 @@
 
   root.DM_PLATES = [
     {
+      plate: '036',
+      date: '2026-12-24',
+      file: '2026-12-24-nielsen-thurston-mapping-tori.html',
+      title: 'Nielsen–Thurston Classification & Mapping Tori',
+      hook: 'A matrix trace classifies torus automorphisms into periodic, reducible, or hyperbolic mapping tori.',
+      topics: ['topology', 'dynamics'],
+      defaultTheme: 'dark',
+      form: '3d',
+    },
+    {
       plate: '035',
       date: '2026-12-23',
       file: '2026-12-23-koebe-andreev-thurston-circle-packings.html',

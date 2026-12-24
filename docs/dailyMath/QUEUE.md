@@ -6,15 +6,6 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 
 ---
 
-## Nielsen–Thurston Classification & Mapping Tori
-- topics: topology, dynamics · form: 3d (Anosov mapping torus & invariant foliations in $\mathbb{R}^3$) · theme: dark · modules: `space3d`, `math-linalg`, `draw`, `tex`
-- idea: every surface homeomorphism is isotopic to one of three canonical types—periodic, reducible, or pseudo-Anosov—determined on the torus by the trace $|\operatorname{tr}(A)|$ of $A \in \mathrm{SL}_2(\mathbb{Z})$.
-- gesture: orbit the 3D mapping torus, switch between elliptic ($|\operatorname{tr}|<2$), parabolic ($|\operatorname{tr}|=2$), and hyperbolic Arnold cat ($|\operatorname{tr}|>2$) monodromies, or slide the suspension fiber $t \in [0,1]$.
-- aha: when $|\operatorname{tr}(A)| > 2$, stable and unstable eigen-foliations stretch by $\lambda > 1$ and contract by $\lambda^{-1}$ along the suspension flow, building a hyperbolic Sol 3-manifold.
-- live check: eigenvalue product $\lambda_+ \lambda_- = \det(A) = 1$ and golden stretch factor $\lambda = \frac{3+\sqrt{5}}{2}$ for $A = \begin{pmatrix}2&1\\1&1\end{pmatrix}$ (`DM.check`).
-- tour: periodic elliptic rotation -> parabolic Dehn twist shearing vertical fibers -> hyperbolic pseudo-Anosov stretch along irrational eigen-leaves -> trace a suspended periodic orbit closing inside the mapping torus.
-- math: Jakob Nielsen (1927–1944) and William Thurston (1988); the Nielsen–Thurston classification links mapping class groups, measured foliations, and Thurston's hyperbolization of fibered 3-manifolds.
-
 ## Minkowski’s Convex Body Theorem & Lattice Geometry
 - topics: numbers, geometry · form: panes+plot (symmetric convex body over $\mathbb{Z}^2$ lattice | area-to-determinant threshold $4\det\Lambda$) · theme: light · modules: `draw`, `plot`, `math-linalg`, `tex`
 - idea: any centrally symmetric convex region in $\mathbb{R}^n$ with volume exceeding $2^n \det\Lambda$ must trap at least one nonzero lattice point of $\Lambda$.
@@ -68,3 +59,12 @@ Maintained by each daily run: build the TOP entry, remove it from this list, and
 - live check: exact Artin relation $\rho(\sigma_1\sigma_2\sigma_1) = \rho(\sigma_2\sigma_1\sigma_2)$ and Alexander determinant identity (`DM.check`).
 - tour: elementary braid twist $\sigma_1$ on $3$ strands -> verify Artin braid move $\sigma_1\sigma_2\sigma_1 = \sigma_2\sigma_1\sigma_2$ -> trace the lifted loop in the punctured disk -> close a positive braid into the trefoil and evaluate its Alexander polynomial.
 - math: Emil Artin (1925) and Werner Burau (1936); the Burau representation bridges braid groups, punctured-disk mapping class groups, and classical knot polynomials.
+
+## Grigorchuk’s Group & Intermediate Word Growth
+- topics: groups, combinatorics · form: panes+plot (binary rooted tree automorphism action & Schreier orbital graph | log-log ball growth $\gamma(n)$) · theme: light · modules: `draw`, `plot`, `tex`
+- idea: four self-similar involutions $a, b, c, d$ acting on the infinite binary rooted tree generate a finitely generated infinite torsion group whose word growth sits strictly between polynomial and exponential.
+- gesture: apply generators $a, b, c, d$ to binary rays, inspect the level-$k$ Schreier orbital graph, or sweep ball radius $n$ to compare subexponential growth $\exp(n^\alpha)$ against $\mathbb{Z}^2$ and $F_2$.
+- aha: recursive splitting along the left and right subtrees cancels long words into infinite torsion ($g^{2^k} = 1$) while keeping Cayley ball growth strictly subexponential.
+- live check: exact involution and Klein-four relations $a^2 = b^2 = c^2 = d^2 = bcd = 1$ plus finite order on every ray prefix (`DM.check`).
+- tour: flip the root with $a$ and cascade $b, c, d$ down the binary spine -> trace the level-$4$ Schreier graph -> verify the $2$-torsion relation $(ad)^4 = 1$ -> compare subexponential growth against polynomial and exponential bounds.
+- math: Rostislav Grigorchuk (1980, 1984); the first explicit answer to John Milnor's 1968 question on groups of intermediate word growth.

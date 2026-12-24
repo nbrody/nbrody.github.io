@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('dailyMath.theme');if(t==='light'||t==='dark')document.querySelector('meta[name="color-scheme"]').content=t;}catch(e){}</script>
+<title>Nielsen–Thurston Classification &amp; Mapping Tori · Daily Math</title>
+<link rel="stylesheet" href="../atelier/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../atelier/atelier.css">
+<style>
+  .dm-tex-label {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--dm-glass);
+    border: 1px solid var(--dm-line);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+</style>
+</head>
+<body>
+<script src="../atelier/vendor/katex/katex.min.js"></script>
+<script src="../atelier/palette.js"></script>
+<script src="../atelier/atelier.js"></script>
+<script src="../atelier/draw.js"></script>
+<script src="../atelier/math-linalg.js"></script>
+<script src="../atelier/space3d.js"></script>
+<script src="../atelier/tex.js"></script>
+<script>
+'use strict';
+
+/* ---------- pure mathematics: SL2(Z) monodromies, Sol suspension & periodic orbits ---------- */
+
+const PHI = (1 + Math.sqrt(5)) / 2;
+const LAMBDA_PLUS = (3 + Math.sqrt(5)) / 2;   // phi^2 ≈ 2.6180339887
+const LAMBDA_MINUS = (3 - Math.sqrt(5)) / 2;  // phi^-2 ≈ 0.3819660113
+const EIG_NORM = Math.hypot(PHI, 1);
+const E_PLUS = [PHI / EIG_NORM, 1 / EIG_NORM];
+const E_MINUS = [-1 / EIG_NORM, PHI / EIG_NORM];
+
+const REGIMES = {
+  elliptic: {
+    key: 'elliptic',
+    ntClass: 'Periodic',
+    mat: [[0, -1], [1, 0]],
+    matTex: '\\begin{pmatrix}0 & -1\\\\ 1 & 0\\end{pmatrix}',
+    tr: 0,
+    period: 4,
+    seed: [0.30, 0.12],
+    patchHalf: 0.36,
+    patchBasis: [[1, 0], [0, 1]],
+  },
+  parabolic: {
+    key: 'parabolic',
+    ntClass: 'Reducible',
+    mat: [[1, 1], [0, 1]],
+    matTex: '\\begin{pmatrix}1 & 1\\\\ 0 & 1\\end{pmatrix}',
+    tr: 2,
+    period: 3,
+    seed: [-1 / 3, 1 / 3],
+    patchHalf: 0.36,
+    patchBasis: [[1, 0], [0, 1]],
+  },
+  hyperbolic: {
+    key: 'hyperbolic',
+    ntClass: 'Pseudo-Anosov',
+    mat: [[2, 1], [1, 1]],
+    matTex: '\\begin{pmatrix}2 & 1\\\\ 1 & 1\\end{pmatrix}',
+    tr: 3,
+    period: 2,
+    seed: [1 / 5, 2 / 5],
+    patchHalf: 0.34,
+    patchBasis: [E_PLUS, E_MINUS],
+  },
+};
+
+function flowMatrix(key, t) {
+  if (key === 'elliptic') {
+    const a = (Math.PI / 2) * t;
+    const c = Math.cos(a), s = Math.sin(a);
+    return [[c, -s], [s, c]];
+  }
+  if (key === 'parabolic') {
+    return [[1, t], [0, 1]];
+  }
+  const lp = Math.pow(LAMBDA_PLUS, t);
+  const lm = Math.pow(LAMBDA_MINUS, t);
+  const u0 = E_PLUS[0], u1 = E_PLUS[1];
+  const v0 = E_MINUS[0], v1 = E_MINUS[1];
+  return [
+    [lp * u0 * u0 + lm * v0 * v0, lp * u0 * u1 + lm * v0 * v1],
+    [lp * u1 * u0 + lm * v1 * v0, lp * u1 * u1 + lm * v1 * v1],
+  ];
+}
+
+function applyMat2(M, p) {
+  return [M[0][0] * p[0] + M[0][1] * p[1], M[1][0] * p[0] + M[1][1] * p[1]];
+}
+
+function det2(M) {
+  return M[0][0] * M[1][1] - M[0][1] * M[1][0];
+}
+
+// Wrap a point in R^2 into the centered fundamental square [-0.5, 0.5)^2
+function wrapTorus(x) {
+  const wrap1 = v => {
+    let r = v - Math.floor(v + 0.5);
+    if (r >= 0.5) r -= 1;
+    return r;
+  };
+  return [wrap1(x[0]), wrap1(x[1])];
+}
+
+// Clip a line p0 + s*dir to [-0.5, 0.5]^2 via Liang-Barsky
+function clipLineToUnitSquare(p0, dir) {
+  let t0 = -1e9, t1 = 1e9;
+  const checks = [
+    [-dir[0], p0[0] + 0.5],
+    [dir[0], 0.5 - p0[0]],
+    [-dir[1], p0[1] + 0.5],
+    [dir[1], 0.5 - p0[1]],
+  ];
+  for (const [p, q] of checks) {
+    if (Math.abs(p) < 1e-12) {
+      if (q < 0) return null;
+    } else {
+      const r = q / p;
+      if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; }
+      else { if (r < t0) return null; if (r < t1) t1 = r; }
+    }
+  }
+  if (t0 >= t1) return null;
+  return [
+    [p0[0] + t0 * dir[0], p0[1] + t0 * dir[1]],
+    [p0[0] + t1 * dir[0], p0[1] + t1 * dir[1]],
+  ];
+}
+
+// Map torus (u, v) in R^2 and height t in [0, 1] into 3D space (y-up)
+const TORUS_SCALE = 0.76;
+const PRISM_HEIGHT = 1.36;
+
+function toWorld3D(uv, t) {
+  return [uv[0] * TORUS_SCALE, (t - 0.5) * PRISM_HEIGHT, uv[1] * TORUS_SCALE];
+}
+
+function viewRotate(p, yaw, pitch) {
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+  const cpi = Math.cos(pitch), spi = Math.sin(pitch);
+  const x1 = cyw * p[0] + syw * p[2];
+  const z1 = -syw * p[0] + cyw * p[2];
+  const y2 = cpi * p[1] - spi * z1;
+  const z2 = spi * p[1] + cpi * z1;
+  return [x1, y2, z2];
+}
+
+function patchCornersAt(spec, tau) {
+  const M = flowMatrix(spec.key, tau);
+  const r = spec.patchHalf;
+  const [b0, b1] = spec.patchBasis;
+  const local = [[-r, -r], [r, -r], [r, r], [-r, r]];
+  return local.map(([c0, c1]) => {
+    const p = [c0 * b0[0] + c1 * b1[0], c0 * b0[1] + c1 * b1[1]];
+    return applyMat2(M, p);
+  });
+}
+
+function patchArea(corners) {
+  let a = 0;
+  for (let i = 0; i < 4; i++) {
+    const p = corners[i], q = corners[(i + 1) % 4];
+    a += p[0] * q[1] - q[0] * p[1];
+  }
+  return Math.abs(a) * 0.5;
+}
+
+// Build exact periodic orbit strands across all k = 0..period-1 passes, split cleanly at torus boundary wraps
+function buildPeriodicOrbit(spec) {
+  const p = spec.period;
+  const stepsPerPass = 52;
+  const passes = [];
+  let start = spec.seed.slice();
+
+  for (let k = 0; k < p; k++) {
+    const segments = [];
+    const seams = [];
+    let curSeg = [];
+    let prevUnwrapped = null;
+
+    for (let i = 0; i <= stepsPerPass; i++) {
+      const tau = i / stepsPerPass;
+      const M = flowMatrix(spec.key, tau);
+      const raw = applyMat2(M, start);
+      const w = wrapTorus(raw);
+
+      if (prevUnwrapped) {
+        const cxPrev = Math.floor(prevUnwrapped[0] + 0.5);
+        const cyPrev = Math.floor(prevUnwrapped[1] + 0.5);
+        const cxCur = Math.floor(raw[0] + 0.5);
+        const cyCur = Math.floor(raw[1] + 0.5);
+
+        if (cxPrev !== cxCur || cyPrev !== cyCur) {
+          // Find exact crossing fraction alpha on the cell boundary
+          const dx = raw[0] - prevUnwrapped[0];
+          const dy = raw[1] - prevUnwrapped[1];
+          const candidates = [];
+          if (cxPrev !== cxCur && Math.abs(dx) > 1e-12) {
+            const xWall = (cxCur > cxPrev ? cxPrev + 0.5 : cxPrev - 0.5);
+            candidates.push({ alpha: (xWall - prevUnwrapped[0]) / dx, axis: 'x' });
+          }
+          if (cyPrev !== cyCur && Math.abs(dy) > 1e-12) {
+            const yWall = (cyCur > cyPrev ? cyPrev + 0.5 : cyPrev - 0.5);
+            candidates.push({ alpha: (yWall - prevUnwrapped[1]) / dy, axis: 'y' });
+          }
+          candidates.sort((a, b) => a.alpha - b.alpha);
+          if (candidates.length) {
+            const c0 = candidates[0];
+            const tauPrev = (i - 1) / stepsPerPass;
+            const tauHit = DM.lerp(tauPrev, tau, c0.alpha);
+            const hitRaw = [
+              DM.lerp(prevUnwrapped[0], raw[0], c0.alpha),
+              DM.lerp(prevUnwrapped[1], raw[1], c0.alpha),
+            ];
+            // Exit point on boundary of [-0.5, 0.5]^2
+            const exitPt = [
+              hitRaw[0] - cxPrev,
+              hitRaw[1] - cyPrev,
+            ];
+            const entryPt = [
+              hitRaw[0] - cxCur,
+              hitRaw[1] - cyCur,
+            ];
+            curSeg.push({ uv: exitPt, t: tauHit });
+            if (curSeg.length >= 2) segments.push(curSeg);
+            seams.push({ uv: exitPt, t: tauHit }, { uv: entryPt, t: tauHit });
+            curSeg = [{ uv: entryPt, t: tauHit }];
+          }
+        }
+      }
+      curSeg.push({ uv: w, t: tau });
+      prevUnwrapped = raw;
+    }
+    if (curSeg.length >= 2) segments.push(curSeg);
+    passes.push({ k, start: start.slice(), segments, seams });
+    start = wrapTorus(applyMat2(spec.mat, start));
+  }
+  return passes;
+}
+
+const ORBIT_CACHE = {
+  elliptic: buildPeriodicOrbit(REGIMES.elliptic),
+  parabolic: buildPeriodicOrbit(REGIMES.parabolic),
+  hyperbolic: buildPeriodicOrbit(REGIMES.hyperbolic),
+};
+
+/* ---------- state ---------- */
+
+let geom = { x: 0, y: 0, r: 100 };
+let cam = null;
+let labels = null;
+let activePass = 0;
+let cyclePhase = 0.55;
+
+/* ---------- draw ---------- */
+
+function draw(app) {
+  const ctx = app.ctx;
+  const P = app.palette;
+  const isDark = app.theme === 'dark';
+  const key = app.get('regime') || 'hyperbolic';
+  const t = DM.clamp(app.get('t') ?? 0.55, 0, 1);
+  const showOrbit = !!app.get('orbit');
+  const spec = REGIMES[key];
+
+  DM.clear(app);
+  if (!cam) return;
+
+  const yaw = cam.yaw;
+  const pitch = cam.pitch;
+  const drawItems = [];
+
+  const la = DM.la;
+  const lightDir = la.unit([0.48, 0.72, 0.50]);
+
+  function pushSeg(a3, b3, color, width, opts = {}) {
+    const s0 = cam.project(a3, geom);
+    const s1 = cam.project(b3, geom);
+    if (!s0 || !s1) return;
+    const va = viewRotate(a3, yaw, pitch);
+    const vb = viewRotate(b3, yaw, pitch);
+    drawItems.push({
+      kind: 'seg',
+      z: 0.5 * (va[2] + vb[2]) + (opts.zBias || 0),
+      s0,
+      s1,
+      color,
+      width,
+      dash: opts.dash || null,
+      arrow: !!opts.arrow,
+    });
+  }
+
+  function pushPoly(pts3, fill, stroke, strokeWidth = 0.8, zBias = 0) {
+    const projs = pts3.map(p => cam.project(p, geom));
+    if (projs.some(q => !q)) return;
+    const vs = pts3.map(p => viewRotate(p, yaw, pitch));
+    let zSum = 0;
+    for (const v of vs) zSum += v[2];
+    drawItems.push({
+      kind: 'poly',
+      z: zSum / vs.length + zBias,
+      pts: projs,
+      fill,
+      stroke,
+      strokeWidth,
+    });
+  }
+
+  function pushDot(pt3, r, fill, stroke = null, zBias = 0.04) {
+    const q = cam.project(pt3, geom);
+    if (!q) return;
+    const v = viewRotate(pt3, yaw, pitch);
+    drawItems.push({
+      kind: 'dot',
+      z: v[2] + zBias,
+      q,
+      r,
+      fill,
+      stroke,
+    });
+  }
+
+  // 1. Reference torus cage T^2 x [0, 1]
+  const sq = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+  const cageCol = DM.rgba(P.ink2, isDark ? 0.24 : 0.22);
+  const frameCol = DM.rgba(P.ink2, isDark ? 0.42 : 0.36);
+
+  // Subtle floor and ceiling torus planes
+  const floorFill = DM.rgba(P.slate, isDark ? 0.09 : 0.06);
+  const ceilFill = DM.rgba(P.slate, isDark ? 0.06 : 0.04);
+  pushPoly(sq.map(uv => toWorld3D(uv, 0)), floorFill, frameCol, 1.05, -0.02);
+  pushPoly(sq.map(uv => toWorld3D(uv, 1)), ceilFill, frameCol, 1.05, -0.02);
+
+  // Reference 4x4 grid on base fiber t=0
+  for (let i = -1; i <= 1; i++) {
+    const g = i * 0.25;
+    pushSeg(toWorld3D([g, -0.5], 0), toWorld3D([g, 0.5], 0), cageCol, 0.75, { zBias: -0.01 });
+    pushSeg(toWorld3D([-0.5, g], 0), toWorld3D([0.5, g], 0), cageCol, 0.75, { zBias: -0.01 });
+  }
+  // Vertical corner posts of T^2 x [0, 1]
+  for (const c of sq) {
+    pushSeg(toWorld3D(c, 0), toWorld3D(c, 1), cageCol, 0.85, { dash: [3, 4], zBias: -0.015 });
+  }
+
+  // 2. Swept 3D monodromy prism A^tau(S_0) from tau = 0 to 1, split cleanly at tau = t
+  const rawSteps = [];
+  const N_SUB = 28;
+  for (let i = 0; i <= N_SUB; i++) rawSteps.push(i / N_SUB);
+  if (t > 1e-4 && t < 1 - 1e-4 && !rawSteps.some(v => Math.abs(v - t) < 1e-4)) {
+    rawSteps.push(t);
+    rawSteps.sort((a, b) => a - b);
+  }
+
+  const rings = rawSteps.map(tau => ({
+    tau,
+    pts: patchCornersAt(spec, tau).map(uv => toWorld3D(uv, tau)),
+  }));
+
+  const wallBaseCol = key === 'hyperbolic' ? P.cobalt : (key === 'parabolic' ? P.verdigris : P.plum);
+  const wallTint = key === 'hyperbolic' ? P.vermilion : wallBaseCol;
+
+  for (let i = 0; i + 1 < rings.length; i++) {
+    const r0 = rings[i], r1 = rings[i + 1];
+    const below = 0.5 * (r0.tau + r1.tau) <= t + 1e-5;
+
+    for (let f = 0; f < 4; f++) {
+      const fn = (f + 1) % 4;
+      const p00 = r0.pts[f], p10 = r0.pts[fn], p11 = r1.pts[fn], p01 = r1.pts[f];
+
+      const e1 = la.sub(p10, p00);
+      const e2 = la.sub(p01, p00);
+      const nrm = la.unit(la.cross(e1, e2));
+      const v0 = viewRotate(p00, yaw, pitch);
+      const v1 = viewRotate(p10, yaw, pitch);
+      const v2 = viewRotate(p01, yaw, pitch);
+      const vN = la.cross(la.sub(v1, v0), la.sub(v2, v0));
+      const ndl = Math.abs(la.dot(nrm, lightDir));
+      const frontFacing = vN[2] >= 0;
+
+      // Alternate faces in hyperbolic mode to distinguish expanding vs contracting sides
+      const faceHue = (key === 'hyperbolic' && (f === 1 || f === 3)) ? wallTint : wallBaseCol;
+      const shaded = DM.mix(P.surface, faceHue, isDark ? (0.48 + 0.36 * ndl) : (0.36 + 0.34 * ndl));
+      const alpha = below
+        ? (isDark ? (frontFacing ? 0.36 : 0.22) : (frontFacing ? 0.32 : 0.18))
+        : (isDark ? 0.11 : 0.085);
+
+      const strokeCol = below
+        ? DM.rgba(faceHue, isDark ? 0.14 : 0.12)
+        : DM.rgba(faceHue, isDark ? 0.06 : 0.05);
+
+      pushPoly([p00, p10, p11, p01], DM.rgba(shaded, alpha), strokeCol, 0.45, 0);
+    }
+  }
+
+  // Swept vertical prism corner ridges (brighter below t, faint above t)
+  for (let f = 0; f < 4; f++) {
+    for (let i = 0; i + 1 < rings.length; i++) {
+      const below = 0.5 * (rings[i].tau + rings[i + 1].tau) <= t + 1e-5;
+      const ridgeCol = below
+        ? DM.rgba(wallBaseCol, isDark ? 0.86 : 0.80)
+        : DM.rgba(wallBaseCol, isDark ? 0.28 : 0.24);
+      pushSeg(rings[i].pts[f], rings[i + 1].pts[f], ridgeCol, below ? 1.75 : 1.0, { zBias: 0.01 });
+    }
+  }
+
+  // Base (tau=0) and top (tau=1) patch outlines
+  const baseOutlineCol = DM.rgba(wallBaseCol, isDark ? 0.76 : 0.70);
+  const topOutlineCol = DM.rgba(wallBaseCol, isDark ? 0.48 : 0.42);
+  for (let f = 0; f < 4; f++) {
+    const fn = (f + 1) % 4;
+    pushSeg(rings[0].pts[f], rings[0].pts[fn], baseOutlineCol, 1.45, { zBias: 0.012 });
+    pushSeg(rings[rings.length - 1].pts[f], rings[rings.length - 1].pts[fn], topOutlineCol, 1.2, { dash: [4, 3], zBias: 0.012 });
+  }
+
+  // 3. Active moving fiber plane T^2_t at height t
+  const sliceGlass = isDark ? DM.rgba(P.surface, 0.36) : DM.rgba(P.surface, 0.46);
+  const sliceBorder = DM.rgba(P.ink, isDark ? 0.78 : 0.68);
+  pushPoly(sq.map(uv => toWorld3D(uv, t)), sliceGlass, sliceBorder, 1.45, 0.008);
+
+  // Invariant foliation & geometric action inside T^2_t (clipped to [-0.5, 0.5]^2)
+  const leafZ = 0.016;
+  if (key === 'hyperbolic') {
+    const uStep = 0.16 / Math.pow(LAMBDA_PLUS, t * 0.35);
+    const sStep = 0.14 * Math.pow(LAMBDA_PLUS, t * 0.25);
+    // Unstable foliation F^u (parallel to E_PLUS)
+    for (let m = -5; m <= 5; m++) {
+      const p0 = [m * uStep * E_MINUS[0], m * uStep * E_MINUS[1]];
+      const seg = clipLineToUnitSquare(p0, E_PLUS);
+      if (seg) {
+        const isMain = m === 0;
+        pushSeg(
+          toWorld3D(seg[0], t),
+          toWorld3D(seg[1], t),
+          DM.rgba(P.cobalt, isMain ? 0.98 : (isDark ? 0.60 : 0.52)),
+          isMain ? 2.0 : 1.05,
+          { zBias: leafZ }
+        );
+      }
+    }
+    // Stable foliation F^s (parallel to E_MINUS)
+    for (let m = -5; m <= 5; m++) {
+      const p0 = [m * sStep * E_PLUS[0], m * sStep * E_PLUS[1]];
+      const seg = clipLineToUnitSquare(p0, E_MINUS);
+      if (seg) {
+        const isMain = m === 0;
+        pushSeg(
+          toWorld3D(seg[0], t),
+          toWorld3D(seg[1], t),
+          DM.rgba(P.vermilion, isMain ? 0.96 : (isDark ? 0.56 : 0.48)),
+          isMain ? 1.9 : 1.0,
+          { zBias: leafZ + 0.002 }
+        );
+      }
+    }
+  } else if (key === 'parabolic') {
+    // Fixed horizontal invariant curves (reducing curves)
+    for (let m = -2; m <= 2; m++) {
+      const y = m * 0.16;
+      const isMain = m === 0;
+      pushSeg(
+        toWorld3D([-0.5, y], t),
+        toWorld3D([0.5, y], t),
+        DM.rgba(P.verdigris, isMain ? 0.95 : (isDark ? 0.56 : 0.48)),
+        isMain ? 1.9 : 1.05,
+        { zBias: leafZ }
+      );
+    }
+    // Sheared transverse segments (x0 + t*y, y) wrapped modulo 1
+    for (let m = -2; m <= 2; m++) {
+      const x0 = m * 0.2;
+      const dir = [t, 1];
+      for (let shift = -1; shift <= 1; shift++) {
+        const seg = clipLineToUnitSquare([x0 + shift, 0], dir);
+        if (seg) {
+          pushSeg(
+            toWorld3D(seg[0], t),
+            toWorld3D(seg[1], t),
+            DM.rgba(P.ochre, isDark ? 0.72 : 0.68),
+            1.25,
+            { zBias: leafZ + 0.002 }
+          );
+        }
+      }
+    }
+  } else {
+    // Elliptic: concentric invariant rings & rotating orthogonal spokes
+    const M = flowMatrix('elliptic', t);
+    for (const rad of [0.16, 0.30, 0.42]) {
+      const N_ARC = 36;
+      for (let i = 0; i < N_ARC; i++) {
+        const a0 = (2 * Math.PI * i) / N_ARC;
+        const a1 = (2 * Math.PI * (i + 1)) / N_ARC;
+        pushSeg(
+          toWorld3D([rad * Math.cos(a0), rad * Math.sin(a0)], t),
+          toWorld3D([rad * Math.cos(a1), rad * Math.sin(a1)], t),
+          DM.rgba(P.plum, isDark ? 0.56 : 0.50),
+          1.15,
+          { zBias: leafZ }
+        );
+      }
+    }
+    for (let k = 0; k < 4; k++) {
+      const ang = (k * Math.PI) / 2;
+      const tip = applyMat2(M, [0.44 * Math.cos(ang), 0.44 * Math.sin(ang)]);
+      pushSeg(
+        toWorld3D([0, 0], t),
+        toWorld3D(tip, t),
+        k === 0 ? P.ochre : DM.rgba(P.cobalt, 0.78),
+        k === 0 ? 2.1 : 1.35,
+        { zBias: leafZ + 0.002, arrow: k === 0 }
+      );
+    }
+  }
+
+  // Highlight active deformed patch A^t(S_0) directly on slice T^2_t
+  const activePatch = patchCornersAt(spec, t).map(uv => toWorld3D(uv, t));
+  const activeStroke = key === 'hyperbolic' ? P.ochre : wallBaseCol;
+  for (let f = 0; f < 4; f++) {
+    const fn = (f + 1) % 4;
+    pushSeg(activePatch[f], activePatch[fn], activeStroke, 2.25, { zBias: 0.024 });
+  }
+
+  // 4. Suspended periodic orbit closing across passes of M_A
+  if (showOrbit) {
+    const passes = ORBIT_CACHE[key];
+    const orbitCols = [P.ochre, P.verdigris, P.vermilion, P.plum];
+    for (const pass of passes) {
+      const col = passes.length <= 2 ? P.ochre : orbitCols[pass.k % orbitCols.length];
+      const isCur = pass.k === (activePass % passes.length);
+      const colDraw = DM.rgba(col, isCur ? 0.96 : (isDark ? 0.62 : 0.58));
+      const w = isCur ? 2.4 : 1.65;
+      for (const seg of pass.segments) {
+        for (let i = 0; i + 1 < seg.length; i++) {
+          pushSeg(
+            toWorld3D(seg[i].uv, seg[i].t),
+            toWorld3D(seg[i + 1].uv, seg[i + 1].t),
+            colDraw,
+            w,
+            { zBias: 0.03 }
+          );
+        }
+      }
+      // Seam dots at boundary wrap points
+      for (const sm of pass.seams) {
+        pushDot(toWorld3D(sm.uv, sm.t), 2.7, colDraw, P.bg, 0.035);
+      }
+      // Gluing identification dots at t=0 and t=1
+      pushDot(toWorld3D(pass.start, 0), 3.2, col, P.bg, 0.036);
+      const endPt = wrapTorus(applyMat2(spec.mat, pass.start));
+      pushDot(toWorld3D(endPt, 1), 3.2, col, P.bg, 0.036);
+    }
+
+    // Active traveling bead on slice t along the current pass
+    const curPassObj = passes[activePass % passes.length];
+    const beadUV = wrapTorus(applyMat2(flowMatrix(spec.key, t), curPassObj.start));
+    pushDot(toWorld3D(beadUV, t), 5.2, P.ochre, P.ink, 0.055);
+  }
+
+  // Painter's sort back-to-front
+  drawItems.sort((a, b) => a.z - b.z);
+
+  for (const it of drawItems) {
+    if (it.kind === 'poly') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(it.pts[0].x, it.pts[0].y);
+      for (let i = 1; i < it.pts.length; i++) ctx.lineTo(it.pts[i].x, it.pts[i].y);
+      ctx.closePath();
+      if (it.fill) {
+        ctx.fillStyle = it.fill;
+        ctx.fill();
+      }
+      if (it.stroke && it.strokeWidth > 0) {
+        ctx.strokeStyle = it.stroke;
+        ctx.lineWidth = it.strokeWidth;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (it.kind === 'seg') {
+      if (it.arrow) DM.arrow(ctx, it.s0.x, it.s0.y, it.s1.x, it.s1.y, it.color, it.width, 6.5);
+      else if (it.dash) DM.dashed(ctx, it.s0.x, it.s0.y, it.s1.x, it.s1.y, it.color, it.width, it.dash);
+      else DM.line(ctx, it.s0.x, it.s0.y, it.s1.x, it.s1.y, it.color, it.width);
+    } else if (it.kind === 'dot') {
+      DM.dot(ctx, it.q.x, it.q.y, it.r, it.fill, { stroke: it.stroke, strokeWidth: 1.2 });
+    }
+  }
+
+  // Pinned KaTeX fiber labels
+  if (labels) {
+    const lblList = [];
+    const q0 = cam.project(toWorld3D([-0.55, -0.52], 0), geom);
+    const q1 = cam.project(toWorld3D([-0.55, -0.52], 1), geom);
+    const qt = cam.project(toWorld3D([0.56, 0.52], t), geom);
+    if (q0) lblList.push({ key: 't0', x: q0.x - 6, y: q0.y, tex: 'T^2_0', color: P.ink2, size: 12, align: 'right' });
+    if (q1) lblList.push({ key: 't1', x: q1.x - 6, y: q1.y, tex: 'T^2_1', color: P.ink2, size: 12, align: 'right' });
+    if (qt) lblList.push({ key: 'tt', x: qt.x + 8, y: qt.y, tex: `T^2_{t}`, color: P.ink, size: 12.5, align: 'left' });
+    labels.set(lblList);
+  }
+
+  // Live invariant check & readout
+  const Mt = flowMatrix(key, t);
+  const detMt = det2(Mt);
+  const areaBase = patchArea(patchCornersAt(spec, 0));
+  const areaNow = patchArea(patchCornersAt(spec, t));
+  const areaOk = Math.abs(areaNow - areaBase) < 1e-10 && Math.abs(detMt - 1) < 1e-10;
+
+  let eigLine;
+  if (key === 'hyperbolic') {
+    const stretch = Math.pow(LAMBDA_PLUS, t);
+    const lamOk = Math.abs(LAMBDA_PLUS * LAMBDA_MINUS - 1) < 1e-12;
+    eigLine =
+      `${DM.tex(`\\lambda_+^t = ${DM.fmt(stretch, 2)}`)} <span style="opacity:.45;margin:0 4px">|</span> ` +
+      `${DM.tex(`\\lambda_+\\lambda_- = 1`)} ${DM.check(lamOk && areaOk, 'Sol area')}`;
+  } else if (key === 'parabolic') {
+    eigLine =
+      `${DM.tex(`\\text{shear } t = ${DM.fmt(t, 2)}`)} <span style="opacity:.45;margin:0 4px">|</span> ` +
+      `${DM.check(areaOk, DM.tex('\\det A^t = 1'))}`;
+  } else {
+    const deg = Math.round(90 * t);
+    eigLine =
+      `${DM.tex(`\\theta = ${deg}^\\circ`)} <span style="opacity:.45;margin:0 4px">|</span> ` +
+      `${DM.check(areaOk, DM.tex('\\det A^t = 1'))}`;
+  }
+
+  app.readout(
+    `<span class="big">${spec.ntClass}</span> &nbsp; ${DM.tex(`|\\operatorname{tr}(A)| = ${Math.abs(spec.tr)}`)}<br>` +
+    `${DM.tex(`A = ${spec.matTex}`)} &nbsp; <small>${DM.tex(`\\operatorname{Area}(A^t S) = ${DM.fmt(areaNow / areaBase, 2)}`)}</small><br>` +
+    `<small>${eigLine}</small>`
+  );
+
+  // Dynamic legend (concise to stay on one horizontal row)
+  if (key === 'hyperbolic') {
+    const items = [
+      { color: P.cobalt, label: `${DM.tex('\\mathcal{F}^u')} stretch`, line: true },
+      { color: P.vermilion, label: `${DM.tex('\\mathcal{F}^s')} contract`, line: true },
+    ];
+    if (showOrbit) items.push({ color: P.ochre, label: `period-${spec.period} orbit`, line: true });
+    app.legend(items);
+  } else if (key === 'parabolic') {
+    const items = [
+      { color: P.verdigris, label: 'invariant curves', line: true },
+      { color: P.ochre, label: showOrbit ? `period-${spec.period} orbit` : 'sheared fibers', line: true },
+    ];
+    app.legend(items);
+  } else {
+    const items = [
+      { color: P.plum, label: 'invariant rings', line: true },
+      { color: P.ochre, label: showOrbit ? `period-${spec.period} orbit` : 'rotating spoke', line: true },
+    ];
+    app.legend(items);
+  }
+}
+
+/* ---------- page ---------- */
+
+const app = DM.page({
+  plate: '036',
+  title: 'Nielsen–Thurston Classification & Mapping Tori',
+  hook: 'A matrix trace classifies torus automorphisms into periodic, reducible, or hyperbolic mapping tori.',
+  date: '2026-12-24',
+  defaultTheme: 'dark',
+  hint: 'drag to orbit in 3D · scroll to zoom',
+  posterStep: 2,
+  controls: [
+    { type: 'play' },
+    {
+      type: 'segmented',
+      id: 'regime',
+      label: 'Monodromy class',
+      value: 'hyperbolic',
+      options: [
+        { value: 'elliptic', label: 'Elliptic' },
+        { value: 'parabolic', label: 'Parabolic' },
+        { value: 'hyperbolic', label: 'Hyperbolic' },
+      ],
+    },
+    {
+      type: 'slider',
+      id: 't',
+      label: 'Fiber t',
+      min: 0,
+      max: 1,
+      step: 0.01,
+      value: 0.55,
+      format: v => DM.fmt(v, 2),
+    },
+    {
+      type: 'toggle',
+      id: 'orbit',
+      label: 'Closed orbit',
+      value: false,
+    },
+  ],
+  tour: [
+    {
+      text: DM.texify('Elliptic monodromy ($|\\operatorname{tr}(A)| = 0 < 2$): rigid $\\pi/2$ rotation builds a periodic helical prism with zero distortion.'),
+      enter: a => {
+        a.pause();
+        a.set('regime', 'elliptic');
+        a.set('t', 0.60);
+        a.set('orbit', false);
+        activePass = 0;
+        if (cam) cam.set(0.62, 0.36, 2.75);
+      },
+    },
+    {
+      text: DM.texify('Parabolic Dehn twist ($|\\operatorname{tr}(A)| = 2$): horizontal curves stay fixed (reducible) while transverse fibers shear linearly by $t$.'),
+      enter: a => {
+        a.pause();
+        a.pulse('regime');
+        a.set('regime', 'parabolic');
+        a.set('t', 0.60);
+        a.set('orbit', false);
+        activePass = 0;
+        if (cam) {
+          const y0 = cam.yaw, p0 = cam.pitch, d0 = cam.dist;
+          a.tween(540, u => cam.set(DM.lerp(y0, 0.48, u), DM.lerp(p0, 0.34, u), DM.lerp(d0, 2.85, u)), { key: 'cam' });
+        }
+      },
+    },
+    {
+      text: DM.texify('Pseudo-Anosov cat map ($|\\operatorname{tr}(A)| = 3 > 2$): unstable leaves stretch by $\\lambda_+^t$ while stable leaves contract by $\\lambda_-^t$.'),
+      enter: a => {
+        a.pause();
+        a.pulse('t');
+        a.set('regime', 'hyperbolic');
+        a.set('t', 0.62);
+        a.set('orbit', false);
+        activePass = 0;
+        if (cam) {
+          const y0 = cam.yaw, p0 = cam.pitch, d0 = cam.dist;
+          a.tween(540, u => cam.set(DM.lerp(y0, 0.92, u), DM.lerp(p0, 0.42, u), DM.lerp(d0, 2.95, u)), { key: 'cam' });
+        }
+      },
+    },
+    {
+      text: DM.texify('A rational fiber point traces a closed periodic orbit across passes of $T^2 \\times [0,1]$, winding around the Sol mapping torus.'),
+      enter: a => {
+        a.pulse('orbit');
+        a.set('regime', 'hyperbolic');
+        a.set('orbit', true);
+        a.set('t', 0.42);
+        activePass = 0;
+        cyclePhase = 0.42;
+        if (cam) {
+          const y0 = cam.yaw, p0 = cam.pitch, d0 = cam.dist;
+          a.tween(540, u => cam.set(DM.lerp(y0, 0.98, u), DM.lerp(p0, 0.44, u), DM.lerp(d0, 2.90, u)), { key: 'cam' });
+        }
+        a.play();
+      },
+    },
+  ],
+  math: DM.texify(
+    `<p>The <b>Nielsen–Thurston classification</b> (Jakob Nielsen, 1927–1944; William Thurston, 1988) shows every surface diffeomorphism is isotopic to a periodic, reducible, or pseudo-Anosov representative. On the torus $T^2 = \\mathbb{R}^2/\\mathbb{Z}^2$, a matrix $A \\in \\mathrm{SL}_2(\\mathbb{Z})$ determines its class by $|\\operatorname{tr}(A)|$.</p>` +
+    `<p>Elliptic ($|\\operatorname{tr}| < 2$) yields finite-order rotation; parabolic ($|\\operatorname{tr}| = 2$) fixes a reducing curve via Dehn twist; hyperbolic ($|\\operatorname{tr}| > 2$) preserves transverse unstable and stable eigen-foliations $\\mathcal{F}^u, \\mathcal{F}^s$ stretched by $\\lambda_+ = \\frac{3+\\sqrt{5}}{2}$ and $\\lambda_- = \\lambda_+^{-1}$. Suspending $A^t$ across $T^2 \\times [0,1]$ forms the mapping torus $M_A$, endowed with hyperbolic Sol geometry.</p>`
+  ),
+  setup: a => {
+    cam = DM.orbit3d(a, { yaw: 0.62, pitch: 0.36, dist: 2.85, fov: 2.65 });
+    cam.attach();
+    labels = DM.texLabels(a);
+  },
+  step: (dt, a) => {
+    const key = a.get('regime') || 'hyperbolic';
+    const p = REGIMES[key].period;
+    cyclePhase = (cyclePhase + dt * 0.42) % p;
+    activePass = Math.floor(cyclePhase);
+    a.set('t', cyclePhase - activePass, { silent: true });
+    if (cam) {
+      cam.spin(dt * 0.16, 0);
+      cam.step(dt);
+    }
+  },
+  draw,
+});
+
+app.onResize(a => { geom = a.fitCircle(20); });
+
+/* ---------- self-tests ---------- */
+
+DM.test('SL2(Z) flows preserve area and satisfy exact golden eigenvalues', () => {
+  if (Math.abs(LAMBDA_PLUS * LAMBDA_MINUS - 1) > 1e-12) return 'lambda_+ * lambda_- != 1';
+  if (Math.abs(LAMBDA_PLUS + LAMBDA_MINUS - 3) > 1e-12) return 'tr(A) != 3';
+  for (const key of Object.keys(REGIMES)) {
+    const spec = REGIMES[key];
+    const baseArea = patchArea(patchCornersAt(spec, 0));
+    for (const tau of [0, 0.25, 0.5, 0.75, 1]) {
+      const Mt = flowMatrix(key, tau);
+      if (Math.abs(det2(Mt) - 1) > 1e-12) return `${key} det(A^t) != 1 at t=${tau}`;
+      const nowArea = patchArea(patchCornersAt(spec, tau));
+      if (Math.abs(nowArea - baseArea) > 1e-11) return `${key} prism area changed at t=${tau}`;
+    }
+    const M1 = flowMatrix(key, 1);
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 2; c++) {
+        if (Math.abs(M1[r][c] - spec.mat[r][c]) > 1e-12) return `${key} flowMatrix(1) != mat`;
+      }
+    }
+  }
+  return true;
+});
+
+DM.test('periodic orbits close modulo Z^2 after their exact Nielsen-Thurston period', () => {
+  for (const key of Object.keys(REGIMES)) {
+    const spec = REGIMES[key];
+    let x = spec.seed.slice();
+    for (let step = 1; step <= spec.period; step++) {
+      x = wrapTorus(applyMat2(spec.mat, x));
+      const dist = Math.hypot(x[0] - spec.seed[0], x[1] - spec.seed[1]);
+      if (step < spec.period && dist < 1e-6) return `${key} closed prematurely at step ${step}`;
+      if (step === spec.period && dist > 1e-12) return `${key} failed to close at period ${spec.period}: dist=${dist}`;
+    }
+  }
+  return true;
+});
+</script>
+</body>
+</html>
