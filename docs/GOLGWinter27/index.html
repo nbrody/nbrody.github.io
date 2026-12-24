@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Geometry of Linear Groups Seminar, Winter 2027. Arithmetic Tensor Geometry and the Riemann Hypothesis at UC Santa Cruz."><meta name="theme-color" content="#f7f5ed"><title>Geometry of Linear Groups · Winter 2027</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Crimson+Pro:wght@400;500&family=Josefin+Sans:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="../GOLGFall26/style.css"><link rel="stylesheet" href="equations.css"><link rel="stylesheet" href="winter.css"><script type="module" src="app.js"></script><script type="module" src="visualizations.js"></script><script type="module" src="strip.js"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Geometry of Linear Groups Seminar, Winter 2027. Arithmetic Tensor Geometry and the Riemann Hypothesis at UC Santa Cruz."><meta name="theme-color" content="#f7f5ed"><title>Geometry of Linear Groups · Winter 2027</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Crimson+Pro:wght@400;500&family=Josefin+Sans:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="../GOLGFall26/style.css"><link rel="stylesheet" href="equations.css"><link rel="stylesheet" href="winter.css?v=dd1d0a4717"><script type="module" src="app.js"></script><script type="module" src="visualizations.js?v=db8bc42e87"></script><script type="module" src="strip.js"></script></head>
 <body><a class="skip" href="#survey">Skip to interest survey</a>
 <a id="zeta-strip" href="../GeometryofLinearGroups/Arithmetic/Tools/Riemann/?c=0.5,14.134725&amp;w=3&amp;pal=lagoon&amp;pin=0.5,14.134725" target="_blank" rel="noopener" aria-label="Explore ζ(s) for real parts from −1 to 2 in a new tab. Start on the real axis and scroll down through increasing imaginary parts."></a>
 <header class="wrap masthead"><a class="brand" href="../GeometryofLinearGroups/index.html"><span aria-hidden="true">Γ</span> Geometry of Linear Groups</a><nav aria-label="Main navigation"><a href="#survey">When can you meet?</a><a href="../GOLGFall26/">Fall 2026</a></nav></header>
@@ -12,8 +12,17 @@
 </section>
 <section class="wrap math-gallery" aria-label="Interactive figures">
   <svg id="zeta" viewBox="0 0 320 320" tabindex="0" aria-label="The image of the critical line under the Riemann zeta function. Drag or use the arrow keys to trace the curve."></svg>
-  <svg id="rank-drops" viewBox="0 0 320 320" role="slider" tabindex="0" aria-label="Matrix of determinant 420. Solid, hollow and small dots represent 1, minus 1 and 0. Gold rows depend on earlier rows modulo the chosen prime. Drag or use the arrow keys to change primes."></svg>
-  <svg id="prime-window" viewBox="0 0 320 320" role="slider" tabindex="0" aria-label="Each tick marks a prime on a logarithmic scale. The point gives the sum of (p−1) log p over p squared for the highlighted primes between exp(x) and 3 exp(x). The dashed line marks log 3. Drag or use the arrow keys to change x."></svg>
+  <svg id="rank-drops" viewBox="0 0 352 320" role="slider" tabindex="0" aria-label="Matrix of determinant 420. Solid, hollow and small dots represent 1, minus 1 and 0. The columns on the right form a basis of the kernel modulo the selected prime. Hover over an entry to highlight its column. Choose a prime below, drag, or use the arrow keys."></svg>
+  <svg id="prime-window" viewBox="0 0 320 320" role="slider" tabindex="0" aria-label="Each bar marks a prime p at ln p. Its height is proportional to (p−1) ln p over p squared. The orange bars in the sliding window are laid end to end below. The point above shows their sum against the dashed line at ln 3. Drag or use the arrow keys to move the window."></svg>
+  <div class="matrix-note">
+    <div id="prime-choice" role="group" aria-label="Reduce the matrix modulo p">
+      <span aria-hidden="true"><i>p</i> =</span>
+      <button type="button" value="2" aria-label="p = 2">2</button>
+      <button type="button" value="3" aria-label="p = 3">3</button>
+      <button type="button" value="5" aria-label="p = 5">5</button>
+      <button type="button" value="7" aria-label="p = 7">7</button>
+    </div>
+  </div>
 </section>
 <section class="wrap letter" aria-label="About the seminar">
   <p class="compare">Compare</p>
@@ -64,7 +73,7 @@ M834 80h400000v40h-400000z"/></svg></span></span></span><span class="vlist-s">�
   <p>So there are at most six such primes!</p>
   
 
-  <p>This simple example gives a very subtle glimpse into how we can relate prime-counting to the geometry of tensors. </p> 
+  <p>This simple example gives a cursory glimpse into how we can relate prime-counting to the geometry of tensors.</p>
   <p>Now, suppose we had a three-dimensional matrix with small entries. What would it mean for this tensor to become singular modulo a prime? And how many primes could have this property?</p>
   
   <p>A nontrivial zero off the critical line would give us intervals with <em>too many</em> primes, suitably weighted. Can we use the tensor analogue of our inequality to rule this out?</p>

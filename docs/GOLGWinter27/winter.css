@@ -63,3 +63,30 @@ body {--strip-width:clamp(66px,10vw,168px);display:flow-root;position:relative;p
   body {padding-left:0}
   #zeta-strip {display:none}
 }
+#prime-window {user-select:none;-webkit-user-select:none}
+.math-gallery {row-gap:0;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr)}
+.matrix-note {
+  grid-column:1/-1;
+  text-align:center;
+  font:clamp(16px,2.25vw,21px)/1.5 KaTeX_Main,Georgia,serif;
+  color:#345e80;
+}
+.matrix-note i {font-family:KaTeX_Math,Georgia,serif}
+#prime-choice {display:flex;justify-content:center;align-items:center;gap:6px;margin:0 auto 9px}
+#prime-choice button {
+  display:inline-grid;place-items:center;min-width:34px;height:34px;
+  font:inherit;line-height:1;background:none;border:1px solid transparent;
+  border-radius:50%;padding:0;color:inherit
+}
+#prime-choice button:hover {border-color:#bbcfdb}
+#prime-choice button[aria-pressed=true] {color:#fff;background:#345e80}
+
+#rank-drops text {user-select:none;-webkit-user-select:none}
+#rank-drops g.matched rect {fill:#f1e4d2}
+#rank-drops g.matched circle {stroke:#b97932}
+#rank-drops g.matched .solid {fill:#b97932}
+#rank-drops text.matched {fill:#83440e;font-weight:bold}
+@media(max-width:650px){
+  .math-gallery {grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,1fr)}
+  #prime-choice {margin-top:5px;gap:3px}
+}

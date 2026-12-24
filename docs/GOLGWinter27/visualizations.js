@@ -25,6 +25,7 @@ function interactive(svg, update, key) {
   };
 }
 function slider(svg, min, max, render, inset=18) {
+  const width=Number(svg.getAttribute('viewBox').split(' ')[2]);
   svg.setAttribute('aria-valuemin',min);
   svg.setAttribute('aria-valuemax',max);
   let value;
@@ -35,7 +36,7 @@ function slider(svg, min, max, render, inset=18) {
     svg.setAttribute('aria-valuenow',value);
     svg.setAttribute('aria-valuetext',render(value));
   }
-  interactive(svg,x=>set(min+(max-min)*(x-inset)/(320-2*inset)),(dx,dy)=>set(value+dx-dy));
+  interactive(svg,x=>set(min+(max-min)*(x-inset)/(width-2*inset)),(dx,dy)=>set(value+dx-dy));
   svg.addEventListener('keydown',e=>{
     if (e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
@@ -60,7 +61,7 @@ function primeWindow() {
     const t=Math.log(p);
     if (t<=start) continue;
     const weight=(p-1)*t/(p*p);
-    primes.push(t);
+    primes.push({t,weight});
     if (t-width<=start) sum+=weight;
     else events.push([t-width,weight]);
     if (t<=end) events.push([t,-weight]);
@@ -82,31 +83,41 @@ function primeWindow() {
   add(svg,'line',{x1:16,x2:304,y1:level,y2:level,stroke:gold,'stroke-width':1.6,'stroke-dasharray':'6 5'});
   add(svg,'path',{d,stroke:blue,'stroke-width':1.8,'stroke-linejoin':'round',fill:'none'});
 
-  // Every stroke on the lower line is a prime, with equal log distances
-  // representing equal ratios. Keep the window width fixed while dragging.
-  const band=add(svg,'rect',{y:231,width:2*half,height:48,fill:'#f1e4d2'});
-  const ticks=primes.map(t=>add(svg,'line',{x1:X(t),x2:X(t),y1:238,y2:272,stroke:blue,'stroke-width':1.15}));
+  // Use the same scale vertically for a prime and horizontally for its
+  // contribution to the total. Only the upper graph magnifies the error.
+  const scale=245, base=269;
+  const band=add(svg,'rect',{y:215,width:2*half,height:60,fill:'#f1e4d2'});
+  const bars=primes.map(({t,weight})=>add(svg,'line',{
+    x1:X(t),x2:X(t),y1:base-scale*weight,y2:base,stroke:blue,
+    'stroke-width':Math.min(2.8,Math.max(.85,scale*weight/7))
+  }));
+  const total=add(svg,'g',{});
+  const target=16+scale*width;
+  trace(svg,[[target,282],[target,302]],gold,1.2).setAttribute('stroke-dasharray','3 2');
   const guide=add(svg,'path',{stroke:gold,'stroke-width':1.25,fill:'none'});
   const point=dot(svg,[0,0],6.5,gold);
   point.setAttribute('stroke','var(--paper)');
   point.setAttribute('stroke-width',1.5);
   const select=slider(svg,100*start,100*end,value=>{
     const x=value/100, left=X(x), center=left+half, right=left+2*half;
-    let lo=0, hi=steps.length;
-    while (lo+1<hi) {
-      const mid=(lo+hi)>>1;
-      if (steps[mid][0]<=x) lo=mid;
-      else hi=mid;
-    }
-    const s=steps[lo][1];
-    let count=0;
-    primes.forEach((t,i)=>{
+    let s=0, count=0;
+    total.replaceChildren();
+    primes.forEach(({t,weight},i)=>{
       const inside=t>x && t<=x+width;
-      if (inside) count++;
-      ticks[i].setAttribute('stroke',inside ? gold : blue);
+      const bar=bars[i];
+      const color=inside ? gold : blue;
+      if (bar.getAttribute('stroke')!==color) bar.setAttribute('stroke',color);
+      if (!inside) return;
+      const length=scale*weight;
+      const from=16+scale*s;
+      add(total,'rect',{x:from,y:288,width:length,height:8,fill:gold});
+      // Draw a fine joint over each seam, without changing the total length.
+      if (count) trace(total,[[from,288],[from,296]],'var(--paper)',Math.min(1.2,length*.24));
+      s+=weight;
+      count++;
     });
     band.setAttribute('x',left);
-    guide.setAttribute('d','M'+center+' '+Y(s)+'V219 M'+left+' 231V219H'+right+'V231');
+    guide.setAttribute('d','M'+center+' '+Y(s)+'V207 M'+left+' 215V207H'+right+'V215');
     point.setAttribute('cx',center);
     point.setAttribute('cy',Y(s));
     return 'x = '+x.toFixed(2)+', '+count+' primes, sum '+s.toFixed(4)+', compared with log 3.';
@@ -115,61 +126,90 @@ function primeWindow() {
 }
 primeWindow();
 
-// Rows of a nonsingular integer matrix with determinant 420.
-const matrix = [
+// Each string is a column of M. Reduce these columns, keeping track of
+// the original coefficients. A column reduced to zero gives Mv = 0.
+const columns = [
   '----+--+++', '+-+0+----+', '----0+0-0-', '+--000-+++', '0+0+++--+-',
   '-+-+00+---', '+--++---++', '+--+0-++0+', '+--+-+-+-0', '+0++------'
-].map(row=>Array.from(row,c=>c==='-' ? -1 : Number(c==='+')));
+].map(col=>Array.from(col,c=>c==='-' ? -1 : Number(c==='+')));
 
-function dependentRows(p) {
-  const basis = [], lost = [];
-  matrix.forEach((row,i)=>{
-    const a = row.map(v=>(v+p)%p);
-    for (let j=0;j<a.length;j++) {
+function columnRelations(p) {
+  const basis=[], relations=[];
+  const n=columns[0].length;
+  columns.forEach((column,i)=>{
+    const a=column.map(v=>(v+p)%p).concat(columns.map((_,k)=>Number(k===i)));
+    for (let j=0;j<n;j++) {
       if (!a[j]) continue;
       if (!basis[j]) {
         let inverse=1;
-        while ((a[j]*inverse)%p!==1) inverse++;
+        while (a[j]*inverse%p!==1) inverse++;
         basis[j]=a.map(v=>v*inverse%p);
         return;
       }
       const multiplier=a[j];
       for (let k=j;k<a.length;k++) a[k]=(a[k]-multiplier*basis[j][k]%p+p)%p;
     }
-    lost.push(i);
+    relations.push({column:i,coefficients:a.slice(n)});
   });
-  return lost;
+  return relations;
 }
 
 function rankDrops() {
-  const svg = document.querySelector('#rank-drops');
-  const primes = [2,3,5,7,11,13,17];
-  const coord = i=>160+25*(i-4.5);
-  const select = slider(svg,0,primes.length-1,index=>{
-    const p=primes[index], lost=dependentRows(p);
-    svg.replaceChildren();
-    for (const i of lost) {
-      add(svg,'rect',{x:30,y:coord(i)-11,width:260,height:22,fill:'#f1e4d2'});
-      dot(svg,[311,coord(i)],4.3,gold);
-    }
+  const svg=document.querySelector('#rank-drops');
+  const buttons=[...document.querySelectorAll('#prime-choice button')];
+  const primes=buttons.map(button=>Number(button.value));
+  const coord=i=>160+25*(i-4.5);
+
+  for (const side of [-1,1]) {
+    const x=146+side*133;
+    trace(svg,[[x-side*10,31],[x,31],[x,289],[x-side*10,289]],blue,2.2);
+  }
+  columns.forEach((col,j)=>{
+    const x=coord(j)-14;
+    const g=add(svg,'g',{'data-column':j});
+    add(g,'rect',{x:x-12.5,y:31,width:25,height:258,fill:'transparent'});
+    col.forEach((n,i)=>{
+      const at=[x,coord(i)];
+      if (!n) dot(g,at,1.8,pale);
+      else {
+        const entry=dot(g,at,6,n>0?blue:'var(--paper)');
+        if (n>0) entry.setAttribute('class','solid');
+        entry.setAttribute('stroke',blue);
+        entry.setAttribute('stroke-width',2);
+      }
+    });
+  });
+  const kernel=add(svg,'g',{id:'kernel-basis'});
+  const select=slider(svg,0,primes.length-1,index=>{
+    const p=primes[index];
+    // Each dependent column supplies an independent relation. Keep the
+    // previously displayed sparse vector first when the nullity is two.
+    const vectors=columnRelations(p).map(r=>r.coefficients);
+    const size=v=>v.filter(Boolean).length;
+    vectors.sort((a,b)=>size(a)-size(b));
+    buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(index===i)));
+    kernel.replaceChildren();
     for (const side of [-1,1]) {
-      const x=160+side*140;
-      trace(svg,[[x-side*10,31],[x,31],[x,289],[x-side*10,289]],blue,2.2);
+      const x=317+side*(vectors.length===2?28:23);
+      trace(kernel,[[x-side*8,31],[x,31],[x,289],[x-side*8,289]],gold,2.2);
     }
-    matrix.forEach((row,i)=>{
-      const color = lost.includes(i) ? gold : blue;
-      row.forEach((n,j)=>{
-        const at = [coord(j),coord(i)];
-        if (!n) dot(svg,at,1.8,pale);
-        else {
-          const entry = dot(svg,at,6,n>0 ? color : 'var(--paper)');
-          entry.setAttribute('stroke',color);
-          entry.setAttribute('stroke-width',2);
-        }
+    vectors.forEach((v,j)=>{
+      const g=add(kernel,'g',{'data-vector':j});
+      const x=317+22*(j-(vectors.length-1)/2);
+      v.forEach((value,i)=>{
+        add(g,'text',{x,y:coord(i)+7,'text-anchor':'middle','data-column':i,
+          'font-family':'KaTeX_Main,serif','font-size':22,fill:value?'#995b1c':'#837c6e'}).textContent=value;
       });
     });
-    return 'det M = 420  ·  Rank '+(10-lost.length)+' modulo '+p;
+    return 'det M = 420 · Rank '+(columns.length-vectors.length)+' modulo '+p+
+      '. Kernel basis: '+vectors.map(v=>'('+v.join(', ')+')').join(' and ')+'.';
   });
+  buttons.forEach((button,i)=>button.addEventListener('click',()=>select(i)));
+  function highlight(column) {
+    svg.querySelectorAll('[data-column]').forEach(el=>el.classList.toggle('matched',el.dataset.column===column));
+  }
+  svg.addEventListener('pointerover',e=>highlight(e.target.closest('[data-column]')?.dataset.column));
+  svg.addEventListener('pointerleave',()=>highlight(null));
   select(0);
 }
 rankDrops();
