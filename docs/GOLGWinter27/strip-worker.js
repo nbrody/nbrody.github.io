@@ -13,13 +13,13 @@ const palette = Array.from({length:1024}, (_, i) => {
 });
 
 self.onmessage = ({data:{index,pixels}}) => {
-  const top = index*9 + 8;
+  const top = index*9;
   const n = 6*Math.min(10, Math.max(4, Math.ceil(pixels/18)));
   const stride = 2*(n+1);
   const grid = new Float64Array(stride*(3*n+1));
   // Interpolate (s−1)ζ(s), whose removable singularity at 1 has value 1.
   for (let j=0; j<=3*n; j++) {
-    const t = top-3*j/n;
+    const t = top+3*j/n;
     for (let i=0; i<=n; i++) {
       const x = 3*i/n-1, k = j*stride+2*i;
       if (x === 1 && t === 0) {
@@ -35,7 +35,7 @@ self.onmessage = ({data:{index,pixels}}) => {
   let p = 0;
   for (let y=0; y<3*pixels; y++) {
     const row = (y+.5)*n/pixels, j = Math.floor(row), dy = row-j;
-    const t = top-3*row/n;
+    const t = top+3*row/n;
     for (let x=0; x<pixels; x++) {
       const col = (x+.5)*n/pixels, i = Math.floor(col), dx = col-i;
       const k = j*stride+2*i, h = k+stride;
@@ -51,5 +51,5 @@ self.onmessage = ({data:{index,pixels}}) => {
       rgba[p++] = 255;
     }
   }
-  self.postMessage({index,pixels,rgba,zeros:zerosBetween(top-9,top)}, [rgba.buffer]);
+  self.postMessage({index,pixels,rgba,zeros:zerosBetween(top,top+9)}, [rgba.buffer]);
 };
