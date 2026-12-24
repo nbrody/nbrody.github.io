@@ -8,7 +8,6 @@ import { takeRecovery, watchGraphics } from './graphicsRecovery.js';
 import { Player } from './player.js';
 import { Boost } from './boost.js';
 import { MobileControls } from './mobileControls.js';
-import { cityLabel, cityOf, createCity } from './cities/index.js';
 import { VRMode } from './vr/vrMode.js';
 
 // Per-region atmosphere: distance fog tuned to each region's sky-dome
@@ -134,7 +133,7 @@ class MathWorld {
             const { spawn, location } = office
                 ? { spawn: { x: 0, z: 0 }, location: { name: 'McHenry Library · 4167' } }
                 : this.regions.destinationFor(first);
-            await this.setLoadingStatus(office ? 'Opening 4167…' : recovery.id ? `Reopening ${location.name}…` : 'Preparing McHenry Library and the Santa Cruz landscape…');
+            if (!office) await this.setLoadingStatus(recovery.id ? `Reopening ${location.name}…` : 'Preparing McHenry Library and the Santa Cruz landscape…');
             const loadingStatus = document.getElementById('loading-status');
             this.onTravelProgress = message => { if (message && loadingStatus) loadingStatus.textContent = `${message}…`; };
             if (office) {
@@ -149,7 +148,7 @@ class MathWorld {
             this.camera.position.set(this.locationGroup.position.x + spawn.x,
                 this.locationGroup.position.y + ground + 1.7, this.locationGroup.position.z + spawn.z);
             this.camera.lookAt(this.camera.position.x - Math.sin(yaw) * 40, this.camera.position.y, this.camera.position.z - Math.cos(yaw) * 40);
-            await this.setLoadingStatus('Getting your controls ready…');
+            if (!office) await this.setLoadingStatus('Getting your controls ready…');
 
             // Create player (initially disabled)
             this.player = new Player(this.camera, this.canvas, this, null);
@@ -199,14 +198,14 @@ class MathWorld {
 
     // Each region owns its own terrain and coordinate system.
     createRegion(region) {
-        if (cityOf(region)) return createCity(region, this.scene, this.renderer, this.lite);
+        if (this.regions.cityOf(region)) return this.regions.createCity(region, this.scene, this.renderer, this.lite);
         const Terrain = this.regions.constructors[region];
         if (!Terrain) throw new Error(`Unknown region: ${region}`);
         return new Terrain(this.scene);
     }
 
     _applyRegionAtmosphere(region) {
-        const f = (cityOf(region) && this.terrain?.atmosphere) || REGION_FOG[region] || REGION_FOG.santaCruz;
+        const f = (this.regions.cityOf(region) && this.terrain?.atmosphere) || REGION_FOG[region] || REGION_FOG.santaCruz;
         this._regionFog = new THREE.Fog(f.color, f.near, f.far);
         this.scene.fog = this._regionFog;
         this.scene.background = new THREE.Color(f.color);
@@ -739,7 +738,7 @@ class MathWorld {
             if (this.mobileControls && this.mobileControls.isTouch()) this.mobileControls.enable();
         }
 
-        const regionLabel = cityLabel(region) || (
+        const regionLabel = this.regions.cityLabel(region) || (
             locationId === 'monterey' ? 'Monterey Bay' :
             region === 'bayArea' ? 'SF Bay Area' :
             region === 'santaBarbara' ? 'Santa Barbara' :

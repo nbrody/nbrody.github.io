@@ -1,11 +1,18 @@
 // Keep the normal homepage light. Only load the camera and world after discovery.
 let active = false;
+let warming;
+function warmSnapshot() {
+  // A partial code or double tap can start the capture library without opening WebGL.
+  warming ??= import('./html2canvas.min.js').catch(() => { warming = undefined; });
+  return warming;
+}
 let digits = '';
 let taps = [];
 document.addEventListener('keydown', event => {
   if (active || event.repeat || event.metaKey || event.ctrlKey || event.altKey ||
       event.target.closest('input,textarea,select,[contenteditable]')) return;
   digits = (digits + event.key).slice(-4);
+  if (digits.endsWith('41')) warmSnapshot();
   if (digits === '4167') enter();
 });
 const name = document.querySelector('h1');
@@ -14,11 +21,12 @@ name.style.userSelect = 'none';
 name.addEventListener('click', () => {
   const now = performance.now();
   taps = [...taps.filter(t => now - t < 1100), now];
+  if (taps.length === 2) warmSnapshot();
   if (taps.length === 3) enter();
 });
 
 async function snapshot() {
-  if (!window.html2canvas) await import('./html2canvas.min.js');
+  if (!window.html2canvas) await warmSnapshot();
   return window.html2canvas(document.body, {
     width: innerWidth, height: innerHeight, x: scrollX, y: scrollY,
     scale: Math.min(devicePixelRatio, 2048 / Math.max(innerWidth, innerHeight)),
