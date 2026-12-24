@@ -40,3 +40,12 @@ Optional functions, each called with the city `c` first. `c.xz(lat, lon)` and `c
 | `trees(c, T, features)` | dict of arrays `x, z, h, r` (meters) and `sp` (index into `SPECIES`); assign species here |
 
 Stage results depend on the hook file, so rerun the affected stage after editing it.
+
+### Santa Cruz regions
+
+After rebuilding Santa Cruz trees or editing the region boundaries, run
+`node devTools/geodata/splitRegions.mjs` from `docs/mathWorld` and check in the
+seven generated files under `assets/cities/santaCruz/regions/`. The full
+`trees.bin` remains the source for repacking. Both the packer and runtime use
+`js/cities/santaCruz/regions.js` in local meters (east, south). Keep landmark
+assignments and venue tree clearings aligned with these boundaries.

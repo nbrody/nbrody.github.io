@@ -4,6 +4,7 @@
  * driven by per-vertex style parameters (see STYLES). Landmarks replace individual footprints.
  */
 import * as THREE from 'three';
+import { regionAt } from './regions.js';
 import { plainMaterial } from './depth.js';
 import { decodeLine, hash, rng, ringArea, SpatialIndex, pointInRing } from './data.js';
 
@@ -155,7 +156,18 @@ export class Buildings {
             const x = (b.p[0] + b.p[(b.p.length >> 2) * 2]) / 2, z = (b.p[1] + b.p[(b.p.length >> 2) * 2 + 1]) / 2, k = `${Math.floor(x / this.CH)},${Math.floor(z / this.CH)}`;
             let c = this.chunks.get(k); if (!c) { c = { k, x: (Math.floor(x / this.CH) + .5) * this.CH, z: (Math.floor(z / this.CH) + .5) * this.CH, list: [] }; this.chunks.set(k, c); } c.list.push(b); this.index.addLine(b, b.p, .5);
         }
-        this.todo = [...this.chunks.values()];
+        this.todo = [];
+        this.deferred = new Map();
+        for (const chunk of this.chunks.values()) {
+            if (!world.config.regions) { this.todo.push(chunk); continue; }
+            const { id } = regionAt(world.config.regions, chunk.x, chunk.z);
+            if (!this.deferred.has(id)) this.deferred.set(id, []);
+            this.deferred.get(id).push(chunk);
+        }
+    }
+    activate(id) {
+        this.todo.push(...(this.deferred.get(id) || []));
+        this.deferred.delete(id);
     }
     /** The ordinary building standing at a point. */
     at(x, z) { for (const b of this.index.cellAt(x, z)) if (inside(b, x, z)) return b; return null; }

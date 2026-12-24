@@ -222,7 +222,7 @@ class MathWorld {
         const group = new THREE.Group();
         let content = null;
         try {
-            if (changedRegion) await terrain.generate(message => this.onTravelProgress?.(message));
+            if (changedRegion) await terrain.generate(message => this.onTravelProgress?.(message), locData);
             const coords = this.regions.REGION_COORDS[targetRegion] || terrain;
             const local = coords.gpsToLocal(locData.lat, locData.lon);
             const elevation = datumElevation ?? coords.getElevation(locData.lat, locData.lon);

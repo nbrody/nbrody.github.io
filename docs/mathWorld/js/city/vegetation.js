@@ -88,7 +88,9 @@ export class Vegetation {
         this.defs = this.names.map(n => ({ ...TREES[n], ...(world.config.trees?.[n] || {}) })); this.trunks = new SpatialIndex(16); this.build();
     }
     build() {
-        const T = this.trees, used = [...new Set(T.sp)], blocks = new Map(), f = this.world.field; T.y = new Float32Array(T.n);
+        // One atlas per city. Later regions may contain species absent at the arrival point.
+        const T = this.trees, used = this.world.config.regions ? this.names.map((_, i) => i) : [...new Set(T.sp)];
+        T.y = new Float32Array(T.n);
         this.leafTex = {}; this.kits = new Map();
         for (const s of used) {
             const d = this.defs[s], k = d.habit === 'palm' ? (d.fan ? 'fan' : 'feather') : d.shape; this.leafTex[k] ||= d.habit === 'palm' ? frondTexture(d.fan) : leafTexture(d.shape);
@@ -100,8 +102,29 @@ export class Vegetation {
             this.kits.set(s, { d, g, cap, wood: g.wood.attributes.position ? mk(g.wood, wood) : null, leaves: mk(g.leaves, leaf), fewer: g.fewer ? mk(g.fewer, leaf) : null });
         }
         if (this.world.renderer) this.photograph(used);
-        const cells = new Map(); for (let i = 0; i < T.n; i++) { T.y[i] = f.at(T.x[i], T.z[i]); const k = `${Math.floor(T.x[i] / CELL)},${Math.floor(T.z[i] / CELL)}`; let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(i); const e = `${Math.floor(T.x[i] / BLOCK)},${Math.floor(T.z[i] / BLOCK)}`; let q = blocks.get(e); if (!q) blocks.set(e, q = []); q.push(i); if (this.defs[T.sp[i]].habit !== 'bush') this.trunks.add(i, T.x[i], T.z[i], T.x[i], T.z[i]); }
-        this.cells = cells; this.impostors = []; if (this.atlas) for (const [k, list] of blocks) this.impostor(k, list);
+        this.cells = new Map();
+        this.impostors = [];
+        this.indexRange(0);
+    }
+    append(batch) {
+        const T = this.trees, first = T.n, count = first + batch.n;
+        if (count > T.x.length) {
+            const capacity = Math.max(count, this.world.meta.trees);
+            for (const key of ['x', 'y', 'z', 'r', 'h', 'sp', 'seed']) {
+                const next = new T[key].constructor(capacity);
+                next.set(T[key]);
+                T[key] = next;
+            }
+        }
+        for (const key of ['x', 'z', 'r', 'h', 'sp', 'seed']) T[key].set(batch[key], first);
+        T.n = count;
+        this.indexRange(first);
+        this.center.set(1e9, 0, 0);
+    }
+    indexRange(first) {
+        const T = this.trees, cells = this.cells, blocks = new Map(), f = this.world.field;
+        for (let i = first; i < T.n; i++) { T.y[i] = f.at(T.x[i], T.z[i]); const k = `${Math.floor(T.x[i] / CELL)},${Math.floor(T.z[i] / CELL)}`; let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(i); const e = `${Math.floor(T.x[i] / BLOCK)},${Math.floor(T.z[i] / BLOCK)}`; let q = blocks.get(e); if (!q) blocks.set(e, q = []); q.push(i); if (this.defs[T.sp[i]].habit !== 'bush') this.trunks.add(i, T.x[i], T.z[i], T.x[i], T.z[i]); }
+        if (this.atlas) for (const [k, list] of blocks) this.impostor(k, list);
     }
     /** Render each species once from the side into an atlas (color only; lighting is applied when drawn). */
     photograph(used) {

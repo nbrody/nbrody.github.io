@@ -33,7 +33,7 @@ function pattern(ctx, name, color) {
 }
 
 async function init(m) {
-    S = m.style; base = m.base; const doc = await fetchGzJson(base + 'features.json');
+    S = m.style; base = m.base; const doc = m.features ? JSON.parse(new TextDecoder().decode(m.features)) : await fetchGzJson(base + 'features.json');
     F = { meta: m.meta, idx: new SpatialIndex(96), ai: new SpatialIndex(96), pi: new SpatialIndex(96), li: new SpatialIndex(96), di: new SpatialIndex(96) };
     const nodes = new Map();
     F.roads = doc.roads.filter(r => !r.u).map(r => ({ ...r, p: decodeLine(r.p), rank: RANK[r.c] ?? -1, drive: DRIVE.has(r.c) }));
