@@ -237,17 +237,79 @@ trace(plot,[[12,oy],[308,oy]],pale);
 trace(plot,[[ox,12],[ox,308]],pale);
 trace(plot,path,blue,2);
 dot(plot,[ox,oy],4,blue);
-const marker=dot(plot,path[0],6,gold);
-let index;
-function mark(i) {
-  index=Math.max(0,Math.min(path.length-1,i));
-  marker.setAttribute('cx',path[index][0]);
-  marker.setAttribute('cy',path[index][1]);
-  marker.replaceChildren();
-  add(marker,'title',{}).textContent='ζ(½ + '+(index/50).toFixed(2)+'i)';
+// One height t identifies both the input on the strip and its image under ζ.
+const strip=document.querySelector('#zeta-strip');
+const pin=document.createElement('span');
+pin.id='zeta-pin';
+pin.setAttribute('aria-hidden','true');
+strip.append(pin);
+const marker=dot(plot,path[0],7,gold);
+marker.setAttribute('stroke','var(--paper)');
+marker.setAttribute('stroke-width',1.2);
+const tooltip=add(marker,'title',{});
+const maxT=(path.length-1)/50;
+let height;
+function positionPin() {
+  // The strip covers three units of real part, starting at t=0 at the top.
+  pin.style.top=height*strip.getBoundingClientRect().width/3+'px';
 }
-interactive(plot,(x,y)=>{
-  const distances=path.map(([u,v])=>(x-u)**2+(y-v)**2);
-  mark(distances.indexOf(Math.min(...distances)));
-},(dx,dy)=>mark(index+dx*5-dy*50));
-mark(1320);
+function mark(t) {
+  height=Math.max(0,Math.min(maxT,t));
+  const [re,im]=zeta(height);
+  marker.setAttribute('cx',ox+scale*re);
+  marker.setAttribute('cy',oy-scale*im);
+  tooltip.textContent='ζ(½ + '+height.toFixed(3)+'i)';
+  plot.setAttribute('aria-valuenow',height.toFixed(5));
+  plot.setAttribute('aria-valuetext',tooltip.textContent);
+  positionPin();
+}
+interactive(plot,(x,y,down)=>{
+  // Project onto a segment. At a crossing prefer the branch being traced.
+  let best=Infinity, t=height;
+  for (let i=1;i<path.length;i++) {
+    const [a,b]=path[i-1], dx=path[i][0]-a, dy=path[i][1]-b;
+    const u=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy)));
+    const next=(i-1+u)/50;
+    const distance=(x-a-u*dx)**2+(y-b-u*dy)**2;
+    const score=distance+(down?0:Math.min(9,4*(next-height)**2));
+    if (score<best) { best=score; t=next; }
+  }
+  mark(t);
+},(dx,dy)=>mark(height+dx*.1-dy));
+plot.addEventListener('keydown',e=>{
+  if (e.key!=='Home' && e.key!=='End') return;
+  e.preventDefault();
+  mark(e.key==='Home'?0:maxT);
+});
+
+// Drag the pin, or move along the center of the strip with a mouse.
+// An ordinary click still opens the explorer at the clicked coordinate.
+let drag=null, moved=false;
+strip.addEventListener('pointerdown',e=>{
+  moved=false;
+  if (e.button!==0 || e.target!==pin) return;
+  drag={id:e.pointerId,y:e.clientY};
+  pin.setPointerCapture(e.pointerId);
+});
+strip.addEventListener('dragstart',e=>{ if (drag) e.preventDefault(); });
+strip.addEventListener('pointermove',e=>{
+  const box=strip.getBoundingClientRect();
+  const t=3*(e.clientY-box.top)/box.width;
+  if (drag && e.pointerId===drag.id) {
+    if (Math.abs(e.clientY-drag.y)>3) moved=true;
+    if (moved) mark(t);
+  } else if (!drag && e.pointerType==='mouse' && !e.buttons &&
+             Math.abs(e.clientX-box.left-box.width/2)<=9 && t>=0 && t<=maxT) {
+    mark(t);
+  }
+});
+pin.addEventListener('lostpointercapture',()=>{drag=null;});
+strip.addEventListener('click',e=>{
+  if (moved && e.detail) e.preventDefault();
+  moved=false;
+});
+
+// Start beside the figure, then preserve the selected height across resizes.
+const bounds=plot.getBoundingClientRect(), box=strip.getBoundingClientRect();
+mark(Math.min(26.4,3*(bounds.top+bounds.height/2-box.top)/box.width));
+if (window.ResizeObserver) new ResizeObserver(positionPin).observe(strip);

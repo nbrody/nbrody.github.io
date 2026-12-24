@@ -90,3 +90,15 @@ body {--strip-width:clamp(66px,10vw,168px);display:flow-root;position:relative;p
   .math-gallery {grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,1fr)}
   #prime-choice {margin-top:5px;gap:3px}
 }
+#zeta-pin {
+  position:absolute;z-index:1;left:50%;width:28px;height:28px;
+  transform:translate(-50%,-50%);cursor:ns-resize;touch-action:none;
+  display:grid;place-items:center;
+}
+#zeta-pin::after {
+  content:"";width:clamp(9px,1.1vw,13px);aspect-ratio:1;
+  background:#b97932;border:1.5px solid var(--paper);border-radius:50%;
+  box-shadow:0 0 0 1px #15344799;
+}
+.math-gallery #zeta {touch-action:none;cursor:grab}
+.math-gallery #zeta:active {cursor:grabbing}
