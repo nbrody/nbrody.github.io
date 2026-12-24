@@ -76,8 +76,8 @@ export class VRMode {
     /** Call directly in a click/gesture handler: requestSession precedes any await. */
     async enter() {
         if (this.active || this.entering) return;
-        if (this.world.currentLocationId !== 'mchenryLibrary' || this.world.inInterior || !this.world.locationGroup) {
-            throw new Error('Enter VR from the McHenry Library courtyard.');
+        if (this.world.currentLocationId !== 'ucscCampus' || this.world.inInterior || !this.world.locationGroup) {
+            throw new Error('Enter VR from the UC Santa Cruz campus made for headsets.');
         }
         if (!this.player.locationGroup) throw new Error('The McHenry courtyard is not ready yet.');
         if (!globalThis.navigator?.xr) throw new Error('Immersive VR is not available in this browser.');

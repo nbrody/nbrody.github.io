@@ -13,7 +13,7 @@ function makeFixture() {
     scene.add(locationGroup, camera);
     const wall = new THREE.Mesh(new THREE.BoxGeometry(5, 3, .1), new THREE.MeshBasicMaterial());
     wall.position.set(0, 1.5, -3); locationGroup.add(wall); scene.updateMatrixWorld(true);
-    const world = { scene, camera, locationGroup, currentLocationId: 'mchenryLibrary', isRunning: true, hideInfoCard() {} };
+    const world = { scene, camera, locationGroup, currentLocationId: 'ucscCampus', isRunning: true, hideInfoCard() {} };
     const player = new Player(camera, {}, world, locationGroup); world.player = player;
     player.setTerrainFunction(() => 0); player.localPosition.set(0, player.eyeHeight, 0); player.enabled = true;
     const controllers = [new THREE.Group(), new THREE.Group()];

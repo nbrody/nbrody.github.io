@@ -15,9 +15,10 @@ export const SANTA_CRUZ_LOCATIONS = {
         hasContent: false // group — drill down for specific buildings
     },
 
-    mchenryLibrary: {
-        name: 'McHenry Library',
-        description: 'UC Santa Cruz main library - brutalist architecture',
+    ucscCampus: {
+        name: 'UC Santa Cruz (VR)',
+        description: 'A lighter version of the campus center, made for headsets, with Quarry Plaza',
+        pin: [36.99770, -122.05560], // on the Atlas, at the plaza, clear of the pin of the library
         // Local scene datum aligns the library model to the OSM footprint.
         lat: 36.9954384,
         lon: -122.0588675,
@@ -26,7 +27,8 @@ export const SANTA_CRUZ_LOCATIONS = {
     },
 
     // Downtown, the boardwalk, the lighthouse and the coast stand in the real-data city.
-    ...cityLocations('santaCruz')
+    ...cityLocations('santaCruz'),
+    ...cityLocations('felton')
 };
 
 // Get default starting location

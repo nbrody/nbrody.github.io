@@ -48,6 +48,20 @@ export const CHALK_TOPICS = {
         description: 'The queen of mathematics: primes, congruences, and the Riemann zeta function, whose zeros encode the rhythm of the primes.'
     },
 
+    // Boards of the seminar room in McHenry Library
+    'The Ping-Pong Lemma': {
+        lines: [String.raw`a^n(X_b) \subset X_a, \quad b^n(X_a) \subset X_b \quad (n \neq 0)`, String.raw`\Longrightarrow\ \langle a, b \rangle \cong F_2`],
+        description: 'Two players, a and b, each own a region, and every power of one throws the other region into its own. Follow a point: a word in a and b moves it, so no word is trivial, and the group is free.'
+    },
+    'An Example': {
+        lines: [String.raw`a = \begin{pmatrix} 1 & 2 \\ 0 & 1 \end{pmatrix}, \quad b = \begin{pmatrix} 1 & 0 \\ 2 & 1 \end{pmatrix}`, String.raw`|x| < |y| \ \Rightarrow\ |x + 2ny| > |y|`],
+        description: 'Two shears of the plane. Powers of the first push steep vectors into the flat region, powers of the second push flat vectors into the steep one, and the ping-pong lemma says they generate a free group.'
+    },
+    'A Question': {
+        lines: [String.raw`A_t = \begin{pmatrix} 1 & t \\ 0 & 1 \end{pmatrix}, \quad B_t = \begin{pmatrix} 1 & 0 \\ t & 1 \end{pmatrix}`, String.raw`t \ge 2 \ \Rightarrow\ \text{free}`, String.raw`\text{What about smaller } t \,?`],
+        description: 'With entries of two or more the two shears play ping-pong and the group is free. Below two the regions overlap and the game breaks down. For some values the group is still free, for others it is not, and in general it is hard to tell.'
+    },
+
     // ---- Berkeley ----
     'Differential Geometry': {
         lines: [String.raw`\int_M K\, dA = 2\pi\chi(M)`, String.raw`\nabla_X Y - \nabla_Y X = [X, Y]`, String.raw`\text{geodesics: } \nabla_{\dot\gamma}\, \dot\gamma = 0`],

@@ -10,6 +10,7 @@ venv/bin/python build.py santaCruz --only trees      # stages: far, height, imag
 ```
 
 `trees` reads `features.json`, so run it after `features`.
+Areas wider than 8 km store tree positions in steps of 25 cm instead of 12.5 cm (`treeScale` in `meta.json`).
 
 ## Sources
 

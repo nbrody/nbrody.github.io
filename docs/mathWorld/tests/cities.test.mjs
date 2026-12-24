@@ -21,11 +21,11 @@ function city(id) {
 const ids = Object.keys(DESTINATIONS).filter(id => cityOf(DESTINATIONS[id].region)), cities = [...new Set(ids.map(id => cityOf(DESTINATIONS[id].region)))];
 
 test('every city ships complete map data', () => {
-    assert.deepEqual([...cities].sort(), ['islaVista', 'montreal', 'santaBarbara', 'santaCruz']);
+    assert.deepEqual([...cities].sort(), ['felton', 'islaVista', 'montreal', 'santaBarbara', 'santaCruz']);
     for (const id of cities) {
         const { meta, doc, at } = city(id), g = meta.ground;
         for (let i = 0; i < g.nx; i++) for (let j = 0; j < g.nz; j++) assert(existsSync(at(`ground/${i}_${j}.webp`)), `${id} is missing ground tile ${i}_${j}`);
-        assert(doc.buildings.length > 3000 && doc.roads.length > 5000, `${id} looks empty`);
+        assert(doc.buildings.length > (id === 'felton' ? 1500 : 3000) && doc.roads.length > (id === 'felton' ? 600 : 5000), `${id} looks empty`);
         for (const b of doc.buildings) assert(b.t > b.y && b.t - b.y < 260, `${id} building ${b.i} has height ${b.t - b.y}`);
         for (const e of ['height.bin', 'features.json', 'trees.bin', 'far.bin', 'far.webp', 'overview.webp']) assert(existsSync(at(e)), `${id}/${e}`);
     }

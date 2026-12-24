@@ -10,6 +10,10 @@ import { gpsToLocal, getElevation } from './santaCruz/santaCruz.js';
 import { SANTA_CRUZ_LOCATIONS } from './santaCruz/locations.js';
 import { REGIONAL_LOCATIONS } from './regionalLocations.js';
 import { CITY_NODES, cityChildren, cityOf } from './cities/index.js';
+import { TripleClick } from './boost.js';
+
+/** Arrival points of the Santa Cruz city that belong to the university. */
+const CAMPUS = ['mchenryLibrary', 'lot101'];
 
 // Hierarchical location tree
 //
@@ -113,7 +117,7 @@ const LOCATION_TREE = {
         focusLat: 37.75, focusLon: -122.40, focusHeight: 80000
     },
     santaCruz: {
-        children: ['ucsc', ...cityChildren('santaCruz')],
+        children: ['ucsc', ...cityChildren('santaCruz').filter(id => !CAMPUS.includes(id))],
         focusLat: 36.9741, focusLon: -122.0308, focusHeight: 16000
     },
     santaBarbara: {
@@ -127,8 +131,8 @@ const LOCATION_TREE = {
 
     // Campus group (drills to specific buildings)
     ucsc: {
-        children: ['mchenryLibrary'],
-        focusLat: 36.9916, focusLon: -122.0583, focusHeight: 4000
+        children: [...CAMPUS, 'ucscCampus'],
+        focusLat: 36.9958, focusLon: -122.0572, focusHeight: 1700
     },
 
     // NorCal city + nature leaves
@@ -485,8 +489,8 @@ export class Atlas {
         };
 
         if (category === 'local') {
-            const local = gpsToLocal(locData.lat, locData.lon);
-            const elevation = getElevation(locData.lat, locData.lon);
+            const [lat, lon] = locData.pin || [locData.lat, locData.lon], local = gpsToLocal(lat, lon);
+            const elevation = getElevation(lat, lon);
             marker.position.set(local.x, elevation + 40, local.z);
         } else {
             // Spherical projection for regional markers
@@ -1084,7 +1088,8 @@ export class Atlas {
         if (!this.isActive || this.traveling) return;
 
         const locId = this.pickMarker(event);
-        if (!locId) return;
+        if (!locId) { this.boostFromMap(event); return; }
+        this.mapClicks?.clear();
 
         // Sync list selection to the clicked marker, then activate it.
         const children = this.getCurrentChildrenIds();
@@ -1092,6 +1097,31 @@ export class Atlas {
         if (idx >= 0) this.selectedIndex = idx;
         this.activateChild(locId);
         this.refreshListSelection(false);
+    }
+
+    /** Three quick clicks on open map carry the player there, if the place is in the area that is loaded. */
+    boostFromMap(event) {
+        this.mapClicks ||= new TripleClick();
+        const first = this.mapClicks.add({ x: event.clientX, y: event.clientY });
+        if (!first) return;
+        const spot = this.mapPoint(first.x, first.y), name = this.getLocationMeta(this.mathWorld.currentLocationId)?.name || 'here';
+        if (spot && !this.mathWorld.inInterior && this.mathWorld.boost?.reaches(spot.x, spot.z)) {
+            this.close();
+            this.mathWorld.boost.toMap(spot.x, spot.z);
+        } else if (this.hoverHint) this.hoverHint.textContent = `That is too far from ${name} to boost. Choose a marker to travel there.`;
+    }
+
+    /** Point of the map under the cursor, in meters east and south of the current place. */
+    mapPoint(clientX, clientY) {
+        const rect = this.mathWorld.canvas.getBoundingClientRect(), origin = this.mathWorld.locationGroup?.position;
+        if (!origin) return null;
+        this.mouse.set((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2);
+        this.raycaster.setFromCamera(this.mouse, this.mathWorld.camera);
+        const center = this.globeCenter(), hit = this.raycaster.ray.intersectSphere(new THREE.Sphere(center, center.distanceTo(origin)), new THREE.Vector3());
+        if (!hit) return null;
+        // Unroll the globe around the place, so distances along the ground stay right.
+        const v = hit.sub(center).normalize(), flat = Math.hypot(v.x, v.z), arc = Math.atan2(flat, v.y) * center.distanceTo(origin);
+        return flat < 1e-12 ? { x: 0, z: 0 } : { x: v.x / flat * arc, z: v.z / flat * arc };
     }
 
     onMouseMove(event) {
@@ -1532,7 +1562,8 @@ export class Atlas {
         }
 
         // Scale and animate visible markers
-        const altitudeScale = 1.0 + THREE.MathUtils.clamp(cameraHeight / 20000, 0, 2000);
+        // Pins shrink on the closest maps, so that they do not cover the places beside them.
+        const altitudeScale = (1.0 + THREE.MathUtils.clamp(cameraHeight / 20000, 0, 2000)) * THREE.MathUtils.clamp(cameraHeight / 9000, .1, 1);
 
         Object.values(this.markers).forEach((marker, i) => {
             if (!marker.visible) return;

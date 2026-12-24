@@ -9,19 +9,19 @@
  "mPerLon": 89041.9395,
  "bounds": {
   "x0": -4225,
-  "x1": 2943,
+  "x1": 9087,
   "z0": -3684,
   "z1": 3484
  },
  "height": {
-  "cols": 2390,
+  "cols": 4438,
   "rows": 2390,
   "cell": 3,
   "scale": 0.02,
   "offset": -60
  },
  "ground": {
-  "nx": 7,
+  "nx": 13,
   "nz": 7,
   "size": 1024
  },
@@ -31,7 +31,8 @@
   "scale": 0.05,
   "offset": -60
  },
- "trees": 260000,
+ "trees": 400000,
+ "treeScale": 4,
  "species": [
   "broadleaf",
   "oak",
@@ -50,7 +51,7 @@
   "jacaranda",
   "olive"
  ],
- "built": "2026-12-22",
+ "built": "2026-12-23",
  "credits": [
   "© OpenStreetMap contributors (ODbL)",
   "Overture Maps Foundation",

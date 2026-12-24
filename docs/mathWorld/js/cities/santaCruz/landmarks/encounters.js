@@ -9,7 +9,8 @@ export const BOARDS = [
     ['Number Theory', 355, -334, 150, 'Clock arithmetic', 'A clock face is a number system that wraps around: five hours after ten is three. Arithmetic with wrap-around is called modular arithmetic, and it is where the study of prime numbers and modern secret codes begins.'],
     ['Partial Differential Equations', 411, 2502, 300, 'The mathematics of waves', 'Swell reaches this point after crossing the open Pacific. Long waves travel faster than short ones, so a distant storm announces itself with slow, widely spaced sets, followed by shorter ones. In shallow water waves slow down, bend toward the point and steepen until they break.'],
     ['Geometric Topology', -2030, -368, 200, 'Surfaces, knots and spaces', 'Mathematicians on the hill above study shapes that can be bent and stretched but not torn. A question they ask: if you lived inside a space, how could you tell its overall shape without ever leaving it?'],
-    ['Dynamical Systems', -2292, 2726, 60, 'Slow change, sudden change', 'Three arches stood here once. Waves remove a little rock each year, and nothing much seems to happen until a span is too thin to hold itself up. Many systems behave this way: smooth causes, abrupt effects.']
+    ['Dynamical Systems', -2292, 2726, 60, 'Slow change, sudden change', 'Three arches stood here once. Waves remove a little rock each year, and nothing much seems to happen until a span is too thin to hold itself up. Many systems behave this way: smooth causes, abrupt effects.'],
+    ['Geometry', 6883.5, 95, 240, 'Why bridges are made of triangles', 'Look up at the iron truss over the creek. Four bars joined at their corners can lean over without any bar changing length. Three bars cannot: the lengths of its sides fix a triangle completely. A frame divided into triangles therefore holds its shape.']
 ];
 export const RAMPS = { x: 1082, z: 1122, heading: 350 };
 

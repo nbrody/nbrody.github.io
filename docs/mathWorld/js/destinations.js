@@ -36,7 +36,8 @@ export const DESTINATIONS = Object.freeze({
     vegas: { region: 'vegas', Content: VegasStrip, spawn: { x: 0, z: 0, yaw: -Math.PI / 2 } },
     // Santa Cruz itself remains a navigable regional view.
     santaCruz: { region: 'santaCruz', Content: null, spawn: { x: 0, z: -12 } },
-    mchenryLibrary: { region: 'santaCruz', Content: UCSCCampus, spawn: { x: -1.5, z: 17, yaw: 0 } },
+    // The first campus level, kept because it is light enough for a headset. McHenry itself is in the real-data city.
+    ucscCampus: { region: 'santaCruz', Content: UCSCCampus, spawn: { x: -1.5, z: 17, yaw: 0 } },
     berkeley: { region: 'bayArea', Content: UCBerkeleyCampus, spawn: { x: -11, z: 318, yaw: 0 } },
     topanga: { region: 'laBasin', Content: TopangaCanyon, spawn: { x: 0, z: 12, yaw: 0 } },
     venice: { region: 'laBasin', Content: VeniceBeach, spawn: { x: 3, z: 8, yaw: 0 } },

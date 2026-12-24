@@ -160,6 +160,7 @@ export class Player {
                 this.keys.run = true;
                 break;
             case 'Space':
+                if (this.holdFly) break;    // still held down since before a boost
                 this.keys.fly = true;
                 this.isFlying = true;
                 break;
@@ -195,6 +196,7 @@ export class Player {
                 break;
             case 'Space':
                 this.keys.fly = false;
+                this.holdFly = false;
                 break;
         }
     }
@@ -220,6 +222,13 @@ export class Player {
         // A background tab or stalled frame must not become a multi-metre
         // physics step. Input and gravity resume smoothly on the next frame.
         delta = Math.max(0, Math.min(Number.isFinite(delta) ? delta : 0, 0.05));
+
+        // A boost (see boost.js) carries the player until it lands.
+        if (this.mathWorld?.boost?.update(delta)) {
+            this.updateCamera();
+            this.hideInteractionPrompt();
+            return;
+        }
 
         // Update shift hold time and speed multiplier
         if (this.keys.run) {
@@ -594,6 +603,13 @@ export class Player {
         this.setPositionOnGround(x, (Number.isFinite(height) ? height : 0) + this.eyeHeight, z, preserveOrientation);
     }
 
+    /** Moved up or down by the floor of an elevator. */
+    carry(dy) {
+        if (this.isFlying && !this.isGrounded) return;
+        this.localPosition.y += dy;
+        this.velocity.y = 0;
+    }
+
     // Set yaw/pitch to match current camera orientation
     syncOrientationFromCamera() {
         // Extract yaw from camera's forward direction
@@ -627,6 +643,7 @@ export class Player {
     disable() {
         this.enabled = false;
         this.drag = null;
+        this.holdFly = false;
         Object.keys(this.keys).forEach(key => this.keys[key] = false);
     }
 }

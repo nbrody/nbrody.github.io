@@ -42,6 +42,7 @@ import { MalibuTerrain, gpsToLocal as malibuGpsToLocal, getElevation as malibuGe
 import { BoiseTerrain, gpsToLocal as boiseGpsToLocal, getElevation as boiseGetElevation } from './boise/index.js';
 import { SingaporeTerrain, gpsToLocal as singaporeGpsToLocal, getElevation as singaporeGetElevation } from './singapore/index.js';
 import { Player } from './player.js';
+import { Boost } from './boost.js';
 import { Atlas } from './atlas.js';
 import { MobileControls } from './mobileControls.js';
 import { INTERIORS } from './interiors/index.js';
@@ -90,7 +91,8 @@ const REGION_COORDS = {
     singapore: { gpsToLocal: singaporeGpsToLocal, getElevation: singaporeGetElevation }
 };
 
-
+/** Is a VR headset connected? Answers within a moment, so ordinary browsers do not wait. */
+const headsetReady = () => Promise.race([Promise.resolve(window.isSecureContext && navigator.xr?.isSessionSupported('immersive-vr')).catch(() => false), new Promise(resolve => setTimeout(resolve, 600, false))]);
 
 class MathWorld {
     constructor() {
@@ -174,7 +176,8 @@ class MathWorld {
             // After a graphics crash, reopen the place the player was in.
             const recovery = takeRecovery();
             this.lite = recovery.lite;
-            let first = 'mchenryLibrary';
+            // Headsets start in the lighter version of the campus, the only place that has a VR mode.
+            let first = await headsetReady() ? 'ucscCampus' : 'mchenryLibrary';
             if (recovery.id) try { destinationFor(recovery.id); first = recovery.id; } catch { /* no longer a destination */ }
             this._travelingTo = first;
 
@@ -183,9 +186,11 @@ class MathWorld {
             this.setupCamera();
 
             const { spawn, location } = destinationFor(first);
-            await this.setLoadingStatus(first === 'mchenryLibrary'
-                ? 'Preparing McHenry Library and the Santa Cruz landscape…' : `Reopening ${location.name}…`);
+            await this.setLoadingStatus(recovery.id ? `Reopening ${location.name}…` : 'Preparing McHenry Library and the Santa Cruz landscape…');
+            const loadingStatus = document.getElementById('loading-status');
+            this.onTravelProgress = message => { if (message && loadingStatus) loadingStatus.textContent = `${message}…`; };
             await this.loadLocation(first);
+            this.onTravelProgress = null;
             this._travelingTo = null;
             if (recovery.id) this.startStatus.textContent = `${location.name}. The graphics were interrupted, so this visit uses lighter ones.`;
             const ground = (this.locationContent.arrivalHeight || this.locationContent.getTerrainHeight).call(this.locationContent, spawn.x, spawn.z);
@@ -199,6 +204,7 @@ class MathWorld {
             this.player = new Player(this.camera, this.canvas, this, null);
 
             this.atlas = new Atlas(this);
+            this.boost = new Boost(this);
 
             // Create Mobile Controls
             this.mobileControls = new MobileControls(this.player, this);
@@ -394,10 +400,12 @@ class MathWorld {
 
         // Click on canvas to request pointer lock (for mouse look).
         // If paused, resume instead so a stray click doesn't bypass the menu.
-        this.canvas.addEventListener('click', () => {
+        this.canvas.addEventListener('click', (e) => {
             if (this.isPaused) {
                 this.resume();
             } else if (!this.player.dragged) {
+                // Three quick clicks in the air carry the player to the spot (boost.js).
+                this.boost.click(e.clientX, e.clientY, document.pointerLockElement === this.canvas);
                 this.requestPointerLock();
             }
         });
@@ -432,7 +440,7 @@ class MathWorld {
         this.startButton.disabled = true;
         this.startScreen.classList.add('hidden');
         this.beginPlay();
-        this.showLocation(this.currentLocationId === 'mchenryLibrary' ? 'McHenry Library · UC Santa Cruz' : this.currentLocation.name);
+        this.showLocation(['mchenryLibrary', 'ucscCampus'].includes(this.currentLocationId) ? 'McHenry Library · UC Santa Cruz' : this.currentLocation.name);
     }
 
     showLocation(name) {
@@ -483,14 +491,14 @@ class MathWorld {
         } catch (_) {
             this.vrSupported = false;
         }
-        this.startVrButton.classList.toggle('hidden', !this.vrSupported || this.currentLocationId !== 'mchenryLibrary');
+        this.startVrButton.classList.toggle('hidden', !this.vrSupported || this.currentLocationId !== 'ucscCampus');
         this.updateVRMenu();
         if (!this.vrSupported) this.vrStatus.textContent =
             'For VR, open MathWorld over HTTPS or localhost in a compatible headset browser.';
     }
 
     updateVRMenu() {
-        const available = this.vrSupported && this.currentLocationId === 'mchenryLibrary' && !this.inInterior;
+        const available = this.vrSupported && this.currentLocationId === 'ucscCampus' && !this.inInterior;
         this.pauseVrButton.classList.toggle('hidden', !available);
     }
 
@@ -752,6 +760,7 @@ class MathWorld {
         if (this.inInterior) this.exitInterior();
 
         this.hideInfoCard();
+        this.boost?.stop();
         this.player.disable();
         this.isRunning = false;
 

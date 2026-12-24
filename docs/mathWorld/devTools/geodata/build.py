@@ -191,7 +191,7 @@ def build_image(c):
     d = c.out / 'ground'; d.mkdir(exist_ok=True)
     js = [(a[j * 1024:(j + 1) * 1024, i * 1024:(i + 1) * 1024], d / f'{i}_{j}.webp', c.cfg.get('quality', 62)) for i in range(c.nx) for j in range(c.nz)]
     with ProcessPoolExecutor(8) as ex: n = sum(ex.map(_tile, js))
-    im = Image.fromarray(a); k = 2048 / max(im.size); draw_water(c, im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)).save(c.out / 'overview.webp', quality=72, method=5)
+    im = Image.fromarray(a); k = (3072 if max(im.size) > 9000 else 2048) / max(im.size); draw_water(c, im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)).save(c.out / 'overview.webp', quality=72, method=5)
     return f'imagery {len(js)} tiles {n >> 20} MB'
 
 def build_far(c):
@@ -428,12 +428,16 @@ def build_trees(c):
     cap = c.cfg.get('treeCap', 260000); k = len(T['x'])
     if k > cap: q = np.sort(rng.permutation(k)[:cap]); T = {a: b[q] for a, b in T.items()}
     k = len(T['x']); rec = np.zeros(k, dtype=[('x', '<u2'), ('z', '<u2'), ('h', 'u1'), ('sp', 'u1'), ('r', 'u1'), ('s', 'u1')])
-    rec['x'], rec['z'] = np.clip((T['x'] - c.x0) * 8, 0, 65535), np.clip((T['z'] - c.z0) * 8, 0, 65535)
+    ts = tree_scale(c); rec['x'], rec['z'] = np.clip((T['x'] - c.x0) * ts, 0, 65535), np.clip((T['z'] - c.z0) * ts, 0, 65535)
     rec['h'], rec['sp'], rec['r'], rec['s'] = np.clip(T['h'] * 4, 4, 255), T['sp'], np.clip(T['r'] * 20, 10, 255), rng.integers(0, 256, k)
     q = np.lexsort((rec['x'], rec['z'] // 512, )); rec = rec[q]
     n = pack(c.out / 'trees.bin', b''.join(rec[f].tobytes() if rec[f].dtype.itemsize == 1 else rec[f].view('u1').reshape(-1, 2).T.tobytes() if rec[f].flags.c_contiguous else np.ascontiguousarray(rec[f]).view('u1').reshape(-1, 2).T.tobytes() for f in ('x', 'z', 'h', 'sp', 'r', 's')))
     c.ntrees = k
     return f'trees {k} ({n >> 10} KB), median {np.median(T["h"]):.1f} m, species {dict(zip(*[a.tolist() for a in np.unique(rec["sp"], return_counts=True)]))}'
+
+def tree_scale(c):
+    """Steps per meter of the 16-bit tree positions: 8, or 4 for areas wider than 8 km."""
+    return 8 if max(c.x1 - c.x0, c.z1 - c.z0) * 8 < 65536 else 4
 
 def c_sea(c):
     import pickle; return pickle.load(open(c.cache / 'water.pkl', 'rb'))[1]
@@ -451,7 +455,7 @@ def main():
         mp = c.out / 'meta.json'; old = json.loads(mp.read_text()) if mp.exists() else {}
         meta = dict(id=cid, name=c.cfg['name'], origin=dict(lat=c.lat0, lon=c.lon0), mPerLat=round(c.mlat, 4), mPerLon=round(c.mlon, 4), bounds=dict(x0=c.x0, x1=c.x1, z0=c.z0, z1=c.z1),
                     height=dict(cols=c.cols, rows=c.rows, cell=c.cell, scale=.02, offset=-60), ground=dict(nx=c.nx, nz=c.nz, size=1024), far=dict(radius=c.cfg['far'], n=512, scale=.05, offset=-60),
-                    trees=getattr(c, 'ntrees', old.get('trees', 0)), species=SPECIES, built=time.strftime('%Y-%m-%d'),
+                    trees=getattr(c, 'ntrees', old.get('trees', 0)), treeScale=tree_scale(c), species=SPECIES, built=time.strftime('%Y-%m-%d'),
                     credits=['© OpenStreetMap contributors (ODbL)', 'Overture Maps Foundation'] + (['USGS 3DEP and NAIP (public domain)', 'Canopy height: Meta / World Resources Institute (CC BY 4.0)'] if c.cfg['sources'] == 'us'
                              else ['Surface classification: Ville de Montréal (CC BY 4.0)', 'Lidar: Natural Resources Canada (OGL-Canada)', 'Sentinel-2 cloudless by EOX (CC BY 4.0)']))
         mp.write_text(json.dumps(meta, indent=1, ensure_ascii=False))

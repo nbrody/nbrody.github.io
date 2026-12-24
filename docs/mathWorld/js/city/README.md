@@ -1,6 +1,6 @@
 # Real-data cities
 
-Santa Cruz, Santa Barbara, Isla Vista/UCSB and Montréal are walkable cities generated from public map data.
+Santa Cruz, Santa Barbara, Isla Vista/UCSB and Montréal are walkable cities generated from public map data. Santa Cruz runs from Natural Bridges through Live Oak to Capitola.
 Every building footprint, street, tree and slope is at its measured position. A city is
 
 | part | where |
@@ -26,6 +26,8 @@ A compass heading `h` degrees corresponds to `rotation.y = -h·π/180`.
 - `trees` — per-species overrides of `TREES` in `vegetation.js`, e.g. `{ maple: { leaf: '#…' } }`.
 - `streets` — `lamps: {name: lamp}` with `lampFor(road)` returning a name (or null for no lamps), `lamp: {kind: 'cobra'|'globe'|'lantern', height, color}`, `lampSpacing`, `lampStreets` (RegExp on road class), `parked` 0–1, `traffic` count, `people` count. Named shops in the map get a sign and a glazed ground floor on their street wall automatically (`shop: false` turns the glazing off for a building).
 - `structures` — `fences: 'open'` draws untagged fences as iron railings instead of solid boards, `railing` color; colors for bridges, piers, walls, hedges; `pierHeight(area, world)` in meters above sea level.
+- `plant(trees, world)` — change the measured trees before they are drawn; return the new list.
+- `keepClear(x, z)` — true where no parked car may stand, for gardens that the map leaves inside a parking lot.
 - `prepare(world, doc)` — before anything is built: fix or add map features in memory (prefer a geodata hook when data is wrong).
 - `landmarks: [{ name, at: [lat, lon], heading, y?, replaces: ['w123'], description?, type?, radius?, build(kit) }]` — authored models. `replaces` removes the generic building(s), pier(s) or bridge(s) with those ids.
   `build(kit)` gets `{ THREE, world, group, field, solids, decks, footprint(id), origin }`. Add meshes to `kit.group` (its frame: x right, −z forward along `heading`, y = 0 at ground) or return an Object3D. Return `{ update(dt, time, eye) }` or a function to animate.
@@ -38,6 +40,10 @@ Helpers for landmark models: `merge.js` (`mergeGeometries`, `tinted` vertex-colo
 Materials created **after** `build` returns must go through `plainMaterial` from `depth.js` (cities do not use the logarithmic depth buffer; see that file).
 
 `destinations.js` in the same folder lists arrival points: `{ id: { name, description, lat, lon, heading, type } }`. They appear in the Atlas automatically. `tests/cities.test.mjs` checks that each stands on dry open ground.
+
+## Boost
+
+`js/boost.js`: three quick clicks (or taps) in the air carry the player to the spot clicked, and on the Atlas to any point of the loaded area. In a city the target comes from heights and `solids`, not from raycasting meshes. A place may set `tall` to limit how far above and below its `y` it can be read, for buildings with several floors.
 
 ## Looking at a city quickly
 

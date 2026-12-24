@@ -30,12 +30,14 @@ export function decodeLine(p) {
     for (let i = 0; i < p.length; i += 2) { x += p[i]; z += p[i + 1]; out[i] = x / 10; out[i + 1] = z / 10; }
     return out;
 }
+/** The other way round: meters to tenths, each point relative to the last. */
+export function encodeLine(q) { const out = []; let x = 0, z = 0; for (let i = 0; i < q.length; i += 2) { const a = Math.round(q[i] * 10), b = Math.round(q[i + 1] * 10); out.push(a - x, b - z); x = a; z = b; } return out; }
 
 export function decodeTrees(buffer, meta) {
-    const n = meta.trees, b = new Uint8Array(buffer), { x0, z0 } = meta.bounds;
+    const n = meta.trees, b = new Uint8Array(buffer), { x0, z0 } = meta.bounds, k = meta.treeScale || 8;
     const x = new Float32Array(n), z = new Float32Array(n), h = new Float32Array(n), r = new Float32Array(n);
     for (let i = 0; i < n; i++) {
-        x[i] = x0 + (b[i] | b[n + i] << 8) / 8; z[i] = z0 + (b[2 * n + i] | b[3 * n + i] << 8) / 8;
+        x[i] = x0 + (b[i] | b[n + i] << 8) / k; z[i] = z0 + (b[2 * n + i] | b[3 * n + i] << 8) / k;
         h[i] = b[4 * n + i] / 4; r[i] = b[6 * n + i] / 20;
     }
     return { n, x, z, h, r, sp: b.slice(5 * n, 6 * n), seed: b.slice(7 * n, 8 * n) };
