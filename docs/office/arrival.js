@@ -45,12 +45,12 @@ window.arrive = async (canvas, reveal, returnHome) => {
 
   const end = point(7.96, 1.72, 3.85);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Start the clock after the first render, including shader compilation.
   let progress = reduced ? 1 : 0;
-  let last;
+  let firstFrame;
   do {
     const now = await tick();
-    if (last !== undefined) progress = Math.min(1, progress + Math.min(now - last, 100) / 4100);
-    last = now;
+    if (firstFrame !== undefined) progress = Math.min(1, (now - firstFrame) / 2200);
     const t = progress * progress * (3 - 2 * progress);
     // Exponential distance keeps the first few inches of the pullback slow.
     const start = height / (2 * Math.tan(camera.fov * Math.PI / 360));
@@ -66,9 +66,10 @@ window.arrive = async (canvas, reveal, returnHome) => {
       camera.near = distance * .5;
       camera.updateProjectionMatrix();
     }
-    if (!progress || reduced) {
+    if (firstFrame === undefined) {
       game.renderer.render(game.scene, camera);
       reveal();
+      firstFrame = performance.now();
     }
   } while (progress < 1);
 

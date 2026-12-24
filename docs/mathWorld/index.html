@@ -10,6 +10,33 @@
     <title>Math World - An Immersive Mathematical Journey</title>
     <meta name="description"
         content="Explore an immersive 3D world of mathematics, featuring interactive chalkboards and study cabins in a beautiful outdoor environment.">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "./vendor/three/three.module.min.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+            "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <script>
+        // Fetch the room in parallel instead of paying one network round trip per import level.
+        if (parent !== window && new URLSearchParams(location.search).get('office') === '4167') {
+            const modules = [
+                'vendor/three/three.module.min.js', 'js/main.js', '../office/arrival.js',
+                ...['preview', 'office', 'atrium', 'rooms', 'plan'].map(m => 'js/cities/santaCruz/mchenry/' + m + '.js'),
+                ...['bandstand', 'kit', 'puppets'].map(m => 'js/cities/santaCruz/' + m + '.js'),
+                ...['graphicsRecovery', 'player', 'mobileControls', 'boost', 'vr/vrMode', 'vr/vrHud',
+                    'city/data', 'city/collision', 'city/depth'].map(m => 'js/' + m + '.js')
+            ];
+            for (const href of modules) {
+                const hint = document.createElement('link');
+                hint.rel = 'modulepreload';
+                hint.href = href;
+                document.head.append(hint);
+            }
+        }
+    </script>
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="atlas-upgrade.css">
 </head>
@@ -151,15 +178,6 @@
 
     <canvas id="game-canvas"></canvas>
 
-    <script type="importmap">
-    {
-        "imports": {
-            "three": "./vendor/three/three.module.min.js",
-            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-            "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-        }
-    }
-    </script>
     <script>
         // Boot outside the module graph so a failed Three.js import has a visible recovery path.
         const loadingStatus = document.getElementById('loading-status');
