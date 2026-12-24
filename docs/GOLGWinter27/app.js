@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const selected = new Set();
 function edited() {
   $('status').textContent = '';
-  document.querySelector('textarea').hidden = true;
+  if (saved) $('status').textContent = 'You have unsaved changes.';
 }
 function paint() {
   for (const button of $('calendar').querySelectorAll('.slot')) button.setAttribute('aria-pressed', String(selected.has(button.dataset.slot)));
@@ -51,46 +51,85 @@ $('name').addEventListener('input', edited);
 $('flexible').addEventListener('change', edited);
 
 
-function response() {
-  const name = $('name').value.trim();
+const form = $('availability-form');
+const root = 'seminars/geometry-linear-groups-winter-2027/responses';
+let saved = false, busy = false, connection;
+
+function backend() {
+  if (!connection) connection = (async () => {
+    const base = 'https://www.gstatic.com/firebasejs/10.14.1/';
+    const [{ firebaseConfig }, { initializeApp }, authSDK] = await Promise.all([
+      import('../GOLGFall26/firebase-config.js'), import(base + 'firebase-app.js'), import(base + 'firebase-auth.js')
+    ]);
+    const auth = authSDK.getAuth(initializeApp(firebaseConfig, 'golg-winter-2027'));
+    await auth.authStateReady();
+    return { auth, authSDK, url: firebaseConfig.databaseURL };
+  })().catch(error => { connection = null; throw error; });
+  return connection;
+}
+
+async function request(method, body) {
+  const { auth, authSDK, url } = await backend();
+  // Browsing the seminar page should never create an account.
+  const user = auth.currentUser || (method === 'PUT' && (await authSDK.signInAnonymously(auth)).user);
+  if (!user) {
+    if (method === 'GET') return null;
+    throw new Error('Missing participant');
+  }
+  const token = await user.getIdToken();
+  const result = await fetch(url + '/' + root + '/' + user.uid + '.json?auth=' + encodeURIComponent(token), {
+    method, cache: 'no-store', signal: AbortSignal.timeout(12000),
+    body: JSON.stringify(body)
+  });
+  if (!result.ok) throw new Error('Database request failed');
+  return result.json();
+}
+
+function fill(data) {
+  saved = Boolean(data);
+  $('name').value = data?.name || '';
+  $('flexible').checked = Boolean(data?.flexible);
+  selected.clear();
+  for (const id of Object.keys(data?.slots || {})) selected.add(id);
+  paint();
+  $('remove').hidden = !saved;
+  $('save').textContent = saved ? 'Update my availability' : 'Save my availability';
+}
+async function submit(method, body) {
+  if (busy) return;
+  busy = true;
+  dragging = false;
+  for (const field of form.elements) field.disabled = true;
+  $('status').textContent = ({GET:'Checking for a saved response…', PUT:'Saving…', DELETE:'Removing…'})[method];
+  try {
+    const data = await request(method, body);
+    fill(data);
+    $('status').textContent = method === 'GET' ? (data ? 'Here’s your saved response.' : '') :
+      method === 'PUT' ? 'Thanks! Your response is saved.' : 'Your response has been removed.';
+  } catch {
+    $('status').textContent = method === 'GET' ?
+      'Couldn’t load a previous response. Reload to try again, or save to replace it.' :
+      'Couldn’t confirm the change. Please try again or email nic@ucsc.edu.';
+  } finally {
+    busy = false;
+    for (const field of form.elements) field.disabled = false;
+  }
+}
+form.onsubmit = event => {
+  event.preventDefault();
+  const name = $('name').value.trim(), flexible = $('flexible').checked;
   if (!name) {
     $('status').textContent = 'Please include your name.';
     $('name').focus();
     return;
   }
-  if (!selected.size && !$('flexible').checked) {
+  if (!selected.size && !flexible) {
     $('status').textContent = 'Pick a time or let me know if you’re still figuring out your schedule.';
     return;
   }
-  const lines = ['Hi Nic,', '', 'I’m interested in the Winter 2027 seminar.'];
-  if (selected.size) lines.push('Here’s when I’m generally free (Pacific time).', '');
-  days.forEach((day, d) => {
-    const ranges = [];
-    for (const r of rows) {
-      if (!selected.has(d + '-' + r)) continue;
-      if (ranges.at(-1)?.end === r) ranges.at(-1).end++;
-      else ranges.push({start:r, end:r+1});
-    }
-    if (ranges.length) lines.push(day + ' ' + ranges.map(({start,end}) => time(start)+'–'+time(end)).join(', '));
-  });
-  if ($('flexible').checked) lines.push('My schedule is still up in the air.');
-  return [...lines, '', name].join('\n');
-}
-$('availability-form').onsubmit = e => {
-  e.preventDefault();
-  const body = response();
-  if (body) location.href = 'mailto:nic@ucsc.edu?subject=Winter%202027%20seminar&body=' + encodeURIComponent(body);
+  submit('PUT', { name, flexible, slots: Object.fromEntries([...selected].map(id => [id,true])), updatedAt: {'.sv':'timestamp'} });
 };
-$('copy').onclick = async () => {
-  const body = response();
-  if (!body) return;
-  try {
-    await navigator.clipboard.writeText(body);
-    $('status').textContent = 'Copied. You can paste this into an email to nic@ucsc.edu.';
-  } catch {
-    const box = document.querySelector('textarea');
-    box.hidden = false;
-    box.value = body;
-    box.select();
-  }
+$('remove').onclick = () => {
+  if (saved && confirm('Remove your saved response?')) submit('DELETE');
 };
+submit('GET');

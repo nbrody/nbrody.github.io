@@ -29,6 +29,33 @@
             }
           }
         }
+      },
+      "geometry-linear-groups-winter-2027": {
+        "responses": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['name', 'flexible', 'updatedAt']) && (newData.child('flexible').val() === true || newData.child('slots').exists())",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
+            },
+            "flexible": {
+              ".validate": "newData.isBoolean()"
+            },
+            "updatedAt": {
+              ".validate": "newData.isNumber() && newData.val() === now"
+            },
+            "slots": {
+              ".validate": "newData.hasChildren()",
+              "$slot": {
+                ".validate": "$slot.matches(/^[0-4]-([2-9]|1[0-7])$/) && newData.val() === true"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
       }
     }
   }
