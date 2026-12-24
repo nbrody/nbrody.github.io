@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Geometry of Linear Groups Seminar, Winter 2027. Arithmetic Tensor Geometry and the Riemann Hypothesis at UC Santa Cruz."><meta name="theme-color" content="#f7f5ed"><title>Geometry of Linear Groups · Winter 2027</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Crimson+Pro:wght@400;500&family=Josefin+Sans:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="../GOLGFall26/style.css"><link rel="stylesheet" href="winter.css"><script type="module" src="app.js"></script><script type="module" src="visualizations.js"></script></head>
-<body><a class="skip" href="#survey">Skip to interest survey</a><header class="wrap masthead"><a class="brand" href="../GeometryofLinearGroups/index.html"><span aria-hidden="true">Γ</span> Geometry of Linear Groups</a><nav aria-label="Main navigation"><a href="#survey">When can you meet?</a><a href="../GOLGFall26/">Fall 2026</a></nav></header>
+<body><a class="skip" href="#survey">Skip to interest survey</a><header class="wrap masthead"><a class="brand" href="../GeometryofLinearGroups/index.html"><span aria-hidden="true">Γ</span> Geometry of Linear Groups</a><nav aria-label="Main navigation"><a href="#zeta-explorer">Explore ζ(<i>s</i>)</a><a href="#survey">When can you meet?</a><a href="../GOLGFall26/">Fall 2026</a></nav></header>
 <main>
 <section class="wrap hero" aria-labelledby="title">
   <div>
@@ -15,11 +15,60 @@
 </section>
 <section class="wrap letter" aria-label="About the seminar">
   <p>Hi friends,</p>
-  <p>I was thinking it might be fun to spend the winter quarter trying to understand the proof of the Riemann Hypothesis.</p>
-  <p>In particular, I’d like to understand the following. Suppose I give you a finite collection of points in the plane. You take their convex hull and compute its perimeter. What on earth does this have to do with the zeros of the Riemann zeta function?</p>
+  <p>There are 78,498 primes less than a million. Suppose we had been a little too lazy to count them. How close could we have come to this number?</p>
+  <p>The prime number theorem tells us that the number π(<i>x</i>) of primes up to <i>x</i> is asymptotic to <i>x</i>/log <i>x</i>. Plugging in a million gives us about 72,382. We seem to have misplaced a little over six thousand primes.</p>
+  <p>There’s a fairly obvious objection to what we’ve just done. If we’re going to count an integer near a million with weight 1/log 1,000,000, why in the world should we count an integer near a hundred with the same weight? Let’s try</p>
+  <math display="block" aria-label="L of x is the integral from two to x of dt over log t"><mrow><mi>L</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>=</mo><msubsup><mo>∫</mo><mn>2</mn><mi>x</mi></msubsup><mfrac><mrow><mi>d</mi><mi>t</mi></mrow><mrow><mo form="prefix" lspace="0.14em" rspace="0.14em">log</mo><mi>t</mi></mrow></mfrac><mo>.</mo></mrow></math>
+  <p>To the nearest integer we get 78,627. Much better! On the other hand, as far as the prime number theorem is concerned we’ve accomplished absolutely nothing. The two estimates are asymptotic to one another.</p>
+  <p>So how far off can we be? One <a href="https://dlmf.nist.gov/27.12#E7">equivalent formulation</a> of the <a href="#zeta-explorer">Riemann hypothesis</a> is that for some constant <i>C</i> and all <i>x</i> ≥ 2,</p>
+  <math display="block" aria-label="The absolute value of pi of x minus L of x is at most C times the square root of x times log x"><mrow><mo>|</mo><mi>π</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>−</mo><mi>L</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>|</mo><mo>≤</mo><mi>C</mi><msqrt><mi>x</mi></msqrt><mo form="prefix" lspace="0.14em" rspace="0.14em">log</mo><mi>x</mi><mo>.</mo></mrow></math>
+  <p>What I find rather amusing is that we can get an upper bound on the excess of primes by computing a determinant.</p>
+  <p>For instance, write down the first eleven entries of rows 0, 1, …, 9 and <em>20</em> of Pascal’s triangle, filling in zeros where necessary. What’s the determinant of this matrix? It’s lower triangular, and all of the diagonal entries are 1 except for the last one. So we get</p>
+  <math display="block" aria-label="20 choose 10 equals 184756, which is four times eleven times thirteen times seventeen times nineteen"><mrow><mo>(</mo><mfrac linethickness="0"><mn>20</mn><mn>10</mn></mfrac><mo>)</mo><mo>=</mo><mn>184756</mn><mo>=</mo><mn>4</mn><mo>·</mo><mn>11</mn><mo>·</mo><mn>13</mn><mo>·</mo><mn>17</mn><mo>·</mo><mn>19</mn><mo>.</mo></mrow></math>
+  <p>Why did we get all of the primes between 10 and 20? Reduce the matrix modulo 13. The last row agrees with row 7, since 20 ≡ 7 mod 13 and the only denominators we’ve used are 0!, 1!, …, 10!. Modulo 17 it agrees with row 3. In general, for any prime <i>p</i> between 10 and 20, the last row agrees with row 20 − <i>p</i>. So the determinant vanishes modulo <i>p</i>.</p>
+  <p>Replacing 10 by <i>n</i> and observing that the middle entry of row 2<i>n</i> is at most the sum of the entries in that row, we obtain, for <i>n</i> ≥ 2,</p>
+  <math display="block" aria-label="n to the power pi of 2n minus pi of n is at most the product of the primes in that interval, at most 2n choose n, at most 4 to the n"><mrow><msup><mi>n</mi><mrow><mi>π</mi><mo stretchy="false">(</mo><mn>2</mn><mi>n</mi><mo stretchy="false">)</mo><mo>−</mo><mi>π</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo></mrow></msup><mo>≤</mo><munder><mo>∏</mo><mrow><mi>n</mi><mo>&lt;</mo><mi>p</mi><mo>≤</mo><mn>2</mn><mi>n</mi></mrow></munder><mi>p</mi><mo>≤</mo><mo>(</mo><mfrac linethickness="0"><mrow><mn>2</mn><mi>n</mi></mrow><mi>n</mi></mfrac><mo>)</mo><mo>≤</mo><msup><mn>4</mn><mi>n</mi></msup><mo>.</mo></mrow></math>
+  <p>How well did we do? Between half a million and a million our integral predicts 37,021 primes, to the nearest integer. Taking logarithms in the inequality above gives at most 52,821. So we’ve allowed ourselves almost 16,000 extra primes. In fact there are 36,960.</p>
+  <details class="prime-bound">
+    <summary>What bound does this give for π(<i>x</i>) − <i>L</i>(<i>x</i>)?</summary>
+    <p>Write <i>E</i>(<i>x</i>) = π(<i>x</i>) − <i>L</i>(<i>x</i>). Subtracting the integral from our estimate gives</p>
+    <math display="block"><mrow><mi>E</mi><mo stretchy="false">(</mo><mn>2</mn><mi>n</mi><mo stretchy="false">)</mo><mo>−</mo><mi>E</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>≤</mo><mfrac><mrow><mi>n</mi><mo form="prefix" lspace="0.14em" rspace="0.14em">log</mo><mn>4</mn></mrow><mrow><mo form="prefix" lspace="0.14em" rspace="0.14em">log</mo><mi>n</mi></mrow></mfrac><mo>−</mo><msubsup><mo>∫</mo><mi>n</mi><mrow><mn>2</mn><mi>n</mi></mrow></msubsup><mfrac><mrow><mi>d</mi><mi>t</mi></mrow><mrow><mo form="prefix" lspace="0.14em" rspace="0.14em">log</mo><mi>t</mi></mrow></mfrac><mo>.</mo></mrow></math>
+    <p>Let’s see what happens if we keep halving the interval. Fix a number <i>A</i> &gt; log 4. For sufficiently large <i>x</i> we have</p>
+    <math display="block"><mrow><mi>π</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>−</mo><mi>π</mi><mo stretchy="false">(</mo><mi>x</mi><mo>/</mo><mn>2</mn><mo stretchy="false">)</mo><mo>≤</mo><mi>A</mi><msubsup><mo>∫</mo><mrow><mi>x</mi><mo>/</mo><mn>2</mn></mrow><mi>x</mi></msubsup><mfrac><mrow><mi>d</mi><mi>t</mi></mrow><mrow><mo form="prefix" lspace="0.14em" rspace="0.14em">log</mo><mi>t</mi></mrow></mfrac><mo>.</mo></mrow></math>
+    <p>Indeed, take <i>n</i> = ⌊<i>x</i>/2⌋. We miss at most one prime on the right, and the integral is asymptotic to <i>n</i>/log <i>n</i>. Now apply this inequality to <i>x</i>, <i>x</i>/2, <i>x</i>/4, … until we get below the threshold. Both sums telescope, giving</p>
+    <math display="block"><mrow><mi>E</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>≤</mo><mo stretchy="false">(</mo><mi>A</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><mi>L</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>+</mo><msub><mi>O</mi><mi>A</mi></msub><mo stretchy="false">(</mo><mn>1</mn><mo stretchy="false">)</mo><mo>.</mo></mrow></math>
+    <p>Of course the prime number theorem already tells us that <i>E</i>(<i>x</i>)/<i>L</i>(<i>x</i>) tends to zero! We haven’t used the prime number theorem to get this bound, and we’ve only bounded the error in one direction.</p>
+  </details>
+  <p>Can we get each prime to divide our determinant a large number of times? Of course we can. Just take a large power of the determinant! Why doesn’t this help?</p>
+  <p>We’ve multiplied both sides of our logarithmic inequality by exactly the same number. What we’d like to do is increase the divisibility without paying for it all over again in the size of the determinant.</p>
+  <p>What did we actually use about our matrix? Over the rationals it has full rank. Modulo each of a whole bunch of primes its rank drops. Moreover, a drop in rank of <i>r</i> modulo <i>p</i> gives us at least <i>r</i> factors of <i>p</i> in the determinant. (Can you see why?)</p>
+  <p>What would it mean to do the same thing for a tensor? Suppose, for instance, that we number the rows and columns of a 100 × 100 matrix from 0 to 99. Write the column number as 10<i>a</i> + <i>b</i>, where <i>a</i> and <i>b</i> are its two digits. We now have a 100 × 10 × 10 tensor. Have we done anything whatsoever?</p>
+  <p>Well, if we’re allowed to do arbitrary column operations, we can interchange columns 0 and 1. If we interchange 0 and 1 in the units digit we’ve also interchanged 10 and 11, 20 and 21, and so on! Which operations we allow depends on which indices we group together.</p>
+  <p>Can we find a quantity for these higher order tensors which, like the rank of our matrix, is large over the rationals and small modulo a whole bunch of primes? In the proposed argument, indices placed at the same point in the plane may be grouped together. Indices at distinct points have to be treated separately. How on earth does the perimeter of a convex hull enter into an estimate for the number of primes?</p>
+  <p>This is what I’d like to spend the winter quarter figuring out.</p>
   <p>We’ll start with <a href="https://github.com/openai/math/blob/main/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf">Arithmetic tensor geometry</a> and see how far we get towards <a href="https://github.com/openai/math/blob/main/preprints/The-extended-Riemann-hypothesis-for-Dedekind-zeta-functions-December-11-2026/paper.pdf">The extended Riemann hypothesis for Dedekind zeta functions</a>. (If we get derailed trying to understand a particularly nice example, I’m pretty happy with that.)</p>
   <p>You’re very welcome to join us even if you didn’t come in the fall. If you’re interested, please let me know when you’re free below. Also, if there’s something you’d like to give a talk about, let me know!</p>
   <p>Nic</p>
+</section>
+<section class="wrap explorer" id="zeta-explorer" aria-labelledby="explorer-title">
+  <div class="explorer-heading">
+    <h2 id="explorer-title">The Riemann zeta function</h2>
+    <a href="../GeometryofLinearGroups/Arithmetic/Tools/Riemann/" target="_blank" rel="noopener">Open in a new tab ↗</a>
+  </div>
+  <p>Here the color of a point <i>s</i> is determined by the argument of ζ(<i>s</i>). Go once counterclockwise around a zero and keep track of the order in which you encounter the colors. What happens if you do the same thing around the pole at 1?</p>
+  <div class="zeta-plot">
+    <iframe id="zeta-frame" title="Riemann Zeta Explorer" src="../GeometryofLinearGroups/Arithmetic/Tools/Riemann/?c=0.5,17&amp;w=26&amp;pin=0.5,14.134725141734693" loading="lazy" tabindex="-1" inert></iframe>
+    <button type="button" id="zeta-start" aria-controls="zeta-frame" disabled><span>Loading ζ(<i>s</i>)…</span></button>
+  </div>
+  <div class="zeta-tools" hidden>
+    <div role="group" aria-label="Go to a point in the zeta explorer">
+      <button type="button" data-view="0">Critical strip</button>
+      <button type="button" data-view="1">First zero</button>
+      <button type="button" data-view="2">Pole at 1</button>
+    </div>
+    <button type="button" id="zeta-done" hidden>Done</button>
+  </div>
+  <p class="zeta-help" id="zeta-help" aria-live="polite"></p>
 </section>
 <section class="survey-band" id="survey" aria-labelledby="survey-title"><div class="wrap survey-layout">
 <div class="survey-panel"><form id="availability-form"><div class="form-heading"><h2 id="survey-title">When can you meet?</h2><span class="season">Winter 2027</span></div><label for="name">Your name</label><input type="text" id="name" name="name" autocomplete="name" maxlength="80" required placeholder="First and last name"><div class="grid-heading"><div><p class="field-label" id="grid-label">A typical week</p><p class="small">Pacific time</p></div><button class="text-button" id="clear" type="button">Clear</button></div><p class="instructions" id="grid-help">Click or drag over the times that generally work for you. Each little rectangle is half an hour.</p><div class="calendar-scroll"><div class="calendar" id="calendar" role="group" aria-labelledby="grid-label" aria-describedby="grid-help"></div></div><div class="grid-footer"><span><i class="swatch"></i> Available</span><span id="selection-count" aria-live="polite">No times selected</span></div><label class="check-label"><input id="flexible" type="checkbox"> I’m interested, but can’t give regular availability yet.</label>

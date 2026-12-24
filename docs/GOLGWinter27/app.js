@@ -94,3 +94,57 @@ $('copy').onclick = async () => {
     box.select();
   }
 };
+
+// Keep the seminar page scrollable until someone chooses to interact with the plot.
+const frame = $('zeta-frame');
+const start = $('zeta-start');
+const done = $('zeta-done');
+const help = $('zeta-help');
+const tools = document.querySelector('.zeta-tools');
+function explore(active) {
+  frame.inert = !active;
+  frame.tabIndex = active ? 0 : -1;
+  start.hidden = active;
+  done.hidden = !active;
+  help.textContent = active
+    ? 'Drag to pan. Scroll or pinch to zoom. You can also use the arrow keys and + or −. Press Esc or Done to return to the page.'
+    : '';
+  if (active) frame.contentWindow.focus();
+  else start.focus({preventScroll:true});
+}
+function leavePlot(event) {
+  if (event.key === 'Escape' && !done.hidden) explore(false);
+}
+function setupExplorer() {
+  const doc = frame.contentDocument;
+  if (!doc || doc.URL === 'about:blank') return;
+  // The full viewer lives on this site. Use its own controls for the three views.
+  const panel = doc.getElementById('control-panel');
+  const views = Array.from(tools.querySelectorAll('[data-view]'));
+  if (!panel || views.some(b => !doc.getElementById('lm-' + b.dataset.view))) {
+    start.hidden = true;
+    tools.hidden = true;
+    help.textContent = 'The interactive plot requires WebGL 2. You can also open the explorer in a new tab.';
+    return;
+  }
+  const foldPanel = () => {
+    if (!panel.classList.contains('collapsed')) doc.getElementById('collapse-btn').click();
+  };
+  foldPanel();
+  frame.contentWindow.addEventListener('keydown', leavePlot);
+  start.querySelector('span').innerHTML = 'Explore ζ(<i>s</i>)';
+  start.disabled = false;
+  tools.hidden = false;
+  for (const button of views) {
+    button.onclick = () => {
+      foldPanel();
+      doc.getElementById('lm-' + button.dataset.view).click();
+      explore(true);
+    };
+  }
+}
+frame.addEventListener('load', setupExplorer);
+if (frame.contentDocument?.readyState === 'complete') setupExplorer();
+start.onclick = () => explore(true);
+done.onclick = () => explore(false);
+window.addEventListener('keydown', leavePlot);

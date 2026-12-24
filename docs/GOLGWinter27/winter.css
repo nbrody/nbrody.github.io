@@ -11,3 +11,36 @@
 textarea {width:100%;min-height:12em}
 #status {font-size:16px;margin:10px 0 0}
 @media(max-width:650px){.hero h1{font-size:7.7vw}.math-gallery{padding-bottom:18px}.form-heading h2{font-size:27px}}
+
+.explorer {max-width:920px;border-top:1px solid var(--line);padding-block:36px 40px}
+.explorer-heading,.zeta-tools {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.explorer-heading h2 {font-size:clamp(32px,4vw,44px);margin:0}
+.explorer-heading a,.zeta-tools button {font:14px/1.3 var(--sans);color:var(--blue)}
+.explorer p {max-width:730px;margin:15px 0 20px}
+.zeta-plot {position:relative;height:clamp(360px,59svh,560px);background:var(--line);border-radius:5px;overflow:hidden}
+#zeta-frame {display:block;width:100%;height:100%;border:0}
+#zeta-frame[inert] {pointer-events:none}
+#zeta-start {position:absolute;inset:0;width:100%;border:0;background:none;display:flex;align-items:end;justify-content:center;padding:20px;touch-action:pan-y pinch-zoom}
+#zeta-start[hidden] {display:none}
+#zeta-start span {padding:9px 22px;border:1px solid #ffffff80;border-radius:30px;color:white;background:#203851ed;box-shadow:0 2px 12px #142e4c40;font:19px/1.3 var(--body)}
+#zeta-start:focus-visible {outline-offset:-4px}
+#zeta-start:hover span {background:#152b43}
+.zeta-tools {margin-top:14px}
+.zeta-tools [role=group] {display:flex;flex-wrap:wrap;gap:6px}
+.zeta-tools button {background:transparent;border:1px solid var(--line);border-radius:4px;padding:10px 14px;min-height:42px}
+.zeta-tools button:hover {background:#e8f1f4}
+#zeta-done {background:var(--blue);color:white;border-color:var(--blue)}
+.explorer .zeta-help {font-size:16px;color:var(--muted);margin:10px 0 0}
+@media(max-width:560px){
+  .explorer {padding-block:28px}
+  .zeta-plot {height:clamp(320px,52svh,440px)}
+  .zeta-tools,.zeta-tools [role=group] {gap:4px}
+  .zeta-tools button {font-size:12px;padding:8px 7px;min-height:44px}
+  .explorer-heading {gap:8px}
+}
+
+.letter math[display=block] {margin:1em auto;font-size:1.02em;overflow-x:auto;overflow-y:hidden;padding-block:.3em}
+.letter .prime-bound {border-block:1px solid var(--line);margin:1.2em 0;font-size:.93em}
+.prime-bound summary {margin:0;padding:14px 0;font-size:1em;color:var(--blue)}
+@media(max-width:480px){.letter math[display=block]{font-size:min(4.7vw,19px)}}
+@media(max-width:410px){.masthead nav{font-size:11px;gap:8px}}
