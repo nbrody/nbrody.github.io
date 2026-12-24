@@ -51,8 +51,7 @@ textarea {width:100%;min-height:12em}
 .prime-comparison {margin:1.05em auto 1.4em;font-size:clamp(18px,4.2cqi,30px);text-align:center}
 .prime-quantity {display:flex;align-items:baseline;justify-content:center;gap:.28em}
 .prime-quantity .result {color:#264f70}
-.prime-quantity .million {position:relative;isolation:isolate;color:#573b15}
-.prime-quantity .million::before {content:"";position:absolute;z-index:-1;inset:-.07em -.11em -.04em;border-radius:.12em;background:#ffe4a5;transform:rotate(-1deg)}
+.prime-quantity .million {color:#a34720}
 .prime-quantity:last-child .million {font-size:1.1em}
 .prime-comparison .and {display:block;font:italic 22px/1.2 var(--body);color:var(--muted);margin:.75em 0}
 .formula {margin:1.05em auto 1.12em;font-size:29px;color:#233c53;overflow-x:auto;padding:.14em 0}
@@ -68,3 +67,12 @@ textarea {width:100%;min-height:12em}
   .prime-comparison .and {font-size:19px;margin:.85em 0}
  
 }
+
+.formula.divisibility {font-size:min(6.2cqi,29px)}
+.formula.expected {font-size:min(7cqi,29px)}
+.discrepancy .identity {font-size:min(5.5cqi,28px)}
+.discrepancy .unit {font-size:min(5.7cqi,27px)}
+.discrepancy .parts {font-size:min(5.05cqi,27px)}
+.discrepancy .numeric {font-size:min(6.1cqi,27px)}
+
+.formula.volume {font-size:min(5.7cqi,28px)}
