@@ -4,8 +4,10 @@
  *   index.js         the CityWorld configuration (materials, landmarks, places), loaded on first visit
  * A destination may name `city` when it stands in a different data set than its folder.
  */
+import eastBay from './eastBay/destinations.js';
 import santaCruz from './santaCruz/destinations.js';
 import santaBarbara from './santaBarbara/destinations.js';
+import hopeRanch from './hopeRanch/destinations.js';
 import goleta from './goleta/destinations.js';
 import montecito from './montecito/destinations.js';
 import islaVista from './islaVista/destinations.js';
@@ -13,11 +15,13 @@ import felton from './felton/destinations.js';
 import montreal from './montreal/destinations.js';
 import { CityLocation } from '../city/CityLocation.js';
 
-const LABELS = { santaCruz: 'Santa Cruz', santaBarbara: 'Santa Barbara', goleta: 'Goleta', montecito: 'Montecito', islaVista: 'Santa Barbara', felton: 'Santa Cruz', montreal: 'Montréal' };
+const LABELS = { eastBay: 'Oakland & Berkeley', santaCruz: 'Santa Cruz', santaBarbara: 'Santa Barbara', hopeRanch: 'Goleta Valley', goleta: 'Goleta', montecito: 'Montecito', islaVista: 'Santa Barbara', felton: 'Santa Cruz', montreal: 'Montréal' };
 /** Atlas node whose children are the city's arrival points. */
-export const CITY_NODES = { santaCruz: 'santaCruz', santaBarbara: 'santaBarbara', goleta: 'santaBarbara', montecito: 'santaBarbara', islaVista: 'santaBarbara', felton: 'santaCruz', montreal: 'montreal' };
-const TABLES = { santaCruz, santaBarbara, goleta, montecito, islaVista, felton, montreal };
+export const CITY_NODES = { eastBay: 'eastBay', santaCruz: 'santaCruz', santaBarbara: 'santaBarbara', hopeRanch: 'santaBarbara', goleta: 'santaBarbara', montecito: 'santaBarbara', islaVista: 'santaBarbara', felton: 'santaCruz', montreal: 'montreal' };
+const TABLES = { eastBay, santaCruz, santaBarbara, goleta, hopeRanch, montecito, islaVista, felton, montreal };
 const LOADERS = {
+    eastBay: () => import('./eastBay/index.js'),
+    hopeRanch: () => import('./hopeRanch/index.js'),
     goleta: () => import('./goleta/index.js'), montecito: () => import('./montecito/index.js'),
     santaCruz: () => import('./santaCruz/index.js'), santaBarbara: () => import('./santaBarbara/index.js'),
     islaVista: () => import('./islaVista/index.js'), felton: () => import('./felton/index.js'), montreal: () => import('./montreal/index.js')
@@ -53,6 +57,10 @@ export async function retry(job, tries = 3, wait = 600) {
 export async function createCity(region, scene, renderer, lite) {
     const id = cityOf(region), load = LOADERS[id];
     if (!load) throw new Error(`Unknown city: ${region}`);
+    if (CITY_NODES[id] === 'santaBarbara') {
+        const { CoastWorld } = await retry(() => import('./santaBarbara/CoastWorld.js'));
+        return new CoastWorld(scene, { renderer, lowQuality: lite || undefined }, LOADERS);
+    }
     const [{ default: config }, { CityWorld }] = await retry(() => Promise.all([load(), import('../city/CityWorld.js')]));
     return new CityWorld(scene, config, { renderer, lowQuality: lite || undefined });
 }

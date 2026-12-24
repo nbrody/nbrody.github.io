@@ -148,7 +148,7 @@ export const REGIONAL_LOCATIONS = {
     // === CITIES / DESTINATIONS (leaves, except where noted) ===
     // Bay Area
     berkeley: {
-        name: 'Berkeley',
+        name: 'Berkeley · campus walk',
         description: 'Begin at Dwight & Telegraph — walk up Telegraph Ave to Sproul Plaza, Sather Gate, and the Campanile',
         lat: 37.8719, lon: -122.2578,
         type: 'city',
@@ -165,11 +165,12 @@ export const REGIONAL_LOCATIONS = {
         lat: 36.618293, lon: -121.9013432,
         type: 'city', hasContent: true, scaleLevel: 'city'
     },
-    oakland: {
-        name: 'Oakland', description: 'Coming soon',
-        lat: 37.8044, lon: -122.2712,
-        type: 'city', hasContent: false, scaleLevel: 'city'
+    eastBay: {
+        name: 'Oakland & Berkeley', description: 'Walk from Lake Merritt along Telegraph to UC Berkeley',
+        lat: 37.839, lon: -122.26,
+        type: 'cityCluster', hasContent: false, scaleLevel: 'cityCluster'
     },
+    ...cityLocations('eastBay'),
     paloAlto: {
         name: 'Palo Alto', description: 'Coming soon',
         lat: 37.4419, lon: -122.1430,
@@ -179,6 +180,7 @@ export const REGIONAL_LOCATIONS = {
     // Santa Barbara area
     ...cityLocations('santaBarbara'),
     ...cityLocations('goleta'),
+    ...cityLocations('hopeRanch'),
     ...cityLocations('montecito'),
     ...cityLocations('islaVista'),
 

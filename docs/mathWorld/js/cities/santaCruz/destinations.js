@@ -1,3 +1,4 @@
+import { stops } from './addresses.js';
 /** Arrival points in Santa Cruz. `heading` is the compass bearing faced on arrival. */
 export default {
     mchenryLibrary: { name: 'McHenry Library', description: 'The main library of UC Santa Cruz, with Dead Central inside and Mathematics on the fourth floor', lat: 36.996294, lon: -122.058992, heading: 225, type: 'campus' },
@@ -18,5 +19,6 @@ export default {
     corcoranLagoon: { name: 'Live Oak & Corcoran Lagoon', description: 'A lagoon behind the beach, with radio masts standing in the water', lat: 36.961205, lon: -121.983350, heading: 58, type: 'nature' },
     pleasurePoint: { name: 'Pleasure Point', description: 'East Cliff Drive above the surf breaks of Live Oak', lat: 36.956538, lon: -121.971053, heading: 60, type: 'nature' },
     capitola: { name: 'Capitola Village & Beach', description: 'The Venetian Court, the lagoon and the trestle at the mouth of Soquel Creek', lat: 36.971541, lon: -121.952612, heading: 312, type: 'landmark' },
-    capitolaWharf: { name: 'Capitola Wharf', description: 'Out over the bay, looking back at the village', lat: 36.969793, lon: -121.953393, heading: 10, type: 'landmark' }
+    capitolaWharf: { name: 'Capitola Wharf', description: 'Out over the bay, looking back at the village', lat: 36.969793, lon: -121.953393, heading: 10, type: 'landmark' },
+    ...stops
 };

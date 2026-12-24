@@ -217,7 +217,7 @@ class MathWorld {
 
         // Prepare the destination before releasing the old scene, so failed travel
         // can leave the player in a usable location.
-        const changedRegion = this.currentRegion !== targetRegion || !this.terrain;
+        const changedRegion = !this.terrain || (this.currentRegion !== targetRegion && !this.terrain.covers?.(targetRegion));
         const terrain = changedRegion ? await this.createRegion(targetRegion) : this.terrain;
         const group = new THREE.Group();
         let content = null;
@@ -225,6 +225,8 @@ class MathWorld {
             if (changedRegion) await terrain.generate(message => this.onTravelProgress?.(message), locData);
             const coords = this.regions.REGION_COORDS[targetRegion] || terrain;
             const local = coords.gpsToLocal(locData.lat, locData.lon);
+            // A jump within a streamed coast needs the destination grid before sampling elevation.
+            if (!changedRegion) await terrain.ensure?.(local.x, local.z);
             const elevation = datumElevation ?? coords.getElevation(locData.lat, locData.lon);
             group.position.set(local.x, elevation, local.z);
             this.scene.add(group);

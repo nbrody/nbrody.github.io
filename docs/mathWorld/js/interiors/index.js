@@ -13,7 +13,12 @@ import { GratefulDeadArchiveInterior } from './gratefulDeadArchive.js';
 import { FacultyOffice412Interior } from './facultyOffice412.js';
 import { IMSAuditoriumInterior } from './imsAuditorium.js';
 
+import { roomFor } from './addressRooms.js';
+import { addresses } from '../cities/santaCruz/addresses.js';
+import { eastBay, islaVista, santaBarbara } from '../cities/addresses.js';
+
 export const INTERIORS = {
+    ...Object.fromEntries([...addresses,...eastBay,...islaVista,...santaBarbara].map(a => [a.id,roomFor(a)])),
     gratefulDeadArchive: GratefulDeadArchiveInterior,
     facultyOffice412: FacultyOffice412Interior,
     imsAuditorium: IMSAuditoriumInterior

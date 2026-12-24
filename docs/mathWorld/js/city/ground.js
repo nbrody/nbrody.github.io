@@ -29,7 +29,7 @@ export class Ground {
             return new THREE.BufferAttribute(new Uint16Array(idx), 1); });
     }
     startWorker(url, message) {
-        const n = this.world.lowQuality ? 1 : Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) >> 2)); this.workers = Array.from({ length: n }, () => new Worker(url, { type: 'module' }));
+        const n = this.world.lowQuality || this.world.config.section || this.world.config.id === 'eastBay' ? 1 : Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) >> 2)); this.workers = Array.from({ length: n }, () => new Worker(url, { type: 'module' }));
         return Promise.all(this.workers.map(w => new Promise((resolve, reject) => {
             w.busy = 0; w.onerror = e => reject(new Error(e.message || 'Ground painter failed to start'));
             w.onmessage = ({ data }) => { if (data.type === 'ready') resolve(); else if (data.type === 'error') reject(new Error(data.message)); else { w.busy--; this.onTile(data); } };
@@ -88,7 +88,18 @@ export class Ground {
                   float a=texture2D(uDetail,vW.xz*.42).r-.5, b=texture2D(uDetail,vW.xz*.071+.3).r-.5, f=texture2D(uDetail,vW.xz*1.7).r-.5;
                   float k=mix(.18,1.05,max(veg,dry*.75)); diffuseColor.rgb*=1.0+near*k*(a*.9+f*.8)+b*.35*k; }`);
         };
-        m.customProgramCacheKey = () => 'city-ground'; return plainMaterial(m);
+        // The source rasters overlap. Only draw this section's part of each tile.
+        const section = this.world.config.section;
+        if (section) {
+            const compile = m.onBeforeCompile;
+            const inside = section.boxes.map(([a,b,c,d]) =>
+                `(vW.x>=${a}.0 && vW.z>=${b}.0 && vW.x<${c}.0 && vW.z<${d}.0)`).join(' || ');
+            m.onBeforeCompile = shader => {
+                compile(shader);
+                shader.fragmentShader = shader.fragmentShader.replace('void main() {', `void main() { if (!(${inside})) discard;`);
+            };
+        }
+        m.customProgramCacheKey = () => 'city-ground' + (section?.id || ''); return plainMaterial(m);
     }
     update(cam) {
         this.frame = (this.frame || 0) + 1; const f = this.field, show = new Set(), split = this.world.lowQuality ? 1.25 : 1.9;
@@ -117,13 +128,21 @@ export class Ground {
     addBackdrop(h, n, R, map, sea) {
         const g = new THREE.PlaneGeometry(2 * R, 2 * R, n - 1, n - 1); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, sea && h[i] < .8 ? -12 : h[i]); g.computeVertexNormals();
         map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const m = new THREE.MeshStandardMaterial({ map, roughness: 1, envMapIntensity: .3 }), f = this.field;
+        // One distant landscape surrounds all currently visible coastal grids.
+        const cuts = this.world.config.cuts || [new THREE.Vector4(f.x0 + 4, f.z0 + 4, f.x1 - 4, f.z1 - 4)];
         m.onBeforeCompile = s => {
-            s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position.xz;');
-            s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('void main() {', `void main() { if(vW.x>${(f.x0 + 4).toFixed(1)}&&vW.x<${(f.x1 - 4).toFixed(1)}&&vW.y>${(f.z0 + 4).toFixed(1)}&&vW.y<${(f.z1 - 4).toFixed(1)}) discard;`)
+            s.uniforms.uCuts = { value: cuts };
+            s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xz;');
+            s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+                varying vec2 vW; uniform vec4 uCuts[${cuts.length}];`).replace('void main() {', `void main() {
+                for(int i=0;i<${cuts.length};i++) {
+                    vec4 b=uCuts[i];
+                    if (vW.x>=b.x && vW.y>=b.y && vW.x<b.z && vW.y<b.w) discard;
+                }`)
                 .replace('#include <map_fragment>', `#include <map_fragment>
                 { vec3 q=pow(diffuseColor.rgb,vec3(.4545)); float wet=${sea ? '0.' : 'smoothstep(.012,.05,q.b-q.g)*smoothstep(.5,.4,q.g)'}; q=mix(vec3(dot(q,vec3(.3,.59,.11))),q,.92); q=pow(q,vec3(.78))*1.08; diffuseColor.rgb=mix(pow(q,vec3(2.2)),vec3(.3,.42,.47),wet*.85); }`);
         };
-        m.customProgramCacheKey = () => 'city-far' + this.world.id; const mesh = new THREE.Mesh(g, m); mesh.userData.noCollision = true; mesh.frustumCulled = false; mesh.name = 'backdrop'; this.group.add(mesh); this.backdrop = mesh;
+        m.customProgramCacheKey = () => 'city-far' + this.world.id + cuts.length; const mesh = new THREE.Mesh(g, m); mesh.userData.noCollision = true; mesh.frustumCulled = false; mesh.name = 'backdrop'; this.group.add(mesh); this.backdrop = mesh;
     }
     dispose() { this.disposed = true; this.workers?.forEach(w => w.terminate()); for (const t of this.tiles.values()) this.free(t); this.tiles.clear(); this.detail.dispose(); if (this.backdrop) { this.backdrop.geometry.dispose(); this.backdrop.material.map.dispose(); this.backdrop.material.dispose(); } }
 }

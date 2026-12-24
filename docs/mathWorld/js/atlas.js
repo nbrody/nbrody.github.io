@@ -113,7 +113,7 @@ const LOCATION_TREE = {
 
     // City clusters
     bayArea: {
-        children: ['berkeley', 'sanFrancisco', 'oakland', 'paloAlto', 'stanford'],
+        children: ['berkeley', 'sanFrancisco', 'eastBay', 'paloAlto', 'stanford'],
         focusLat: 37.75, focusLon: -122.40, focusHeight: 80000
     },
     santaCruz: {
@@ -140,7 +140,7 @@ const LOCATION_TREE = {
     monterey:     { children: [], focusLat: 36.618293, focusLon: -121.9013432, focusHeight: 8000 },
     russianRiver: { children: [], focusLat: 38.50000, focusLon: -122.99417, focusHeight: 8000 },
     sanFrancisco: { children: [], focusLat: 37.7955487, focusLon: -122.3934746, focusHeight: 10000 },
-    oakland:      { children: [], focusLat: 37.8044, focusLon: -122.2712, focusHeight: 8000 },
+    eastBay:      { children: cityChildren('eastBay'), focusLat: 37.839, focusLon: -122.26, focusHeight: 18000 },
     paloAlto:     { children: [], focusLat: 37.4419, focusLon: -122.1430, focusHeight: 8000 },
     stanford:     { children: [], focusLat: 37.42692, focusLon: -122.17052, focusHeight: 6000 },
     yosemite:     { children: [], focusLat: 37.8651, focusLon: -119.5383, focusHeight: 60000 },

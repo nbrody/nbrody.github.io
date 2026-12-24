@@ -1,5 +1,7 @@
 /** Arrival points in Santa Barbara. `heading` is the compass bearing faced on arrival. */
+import { arrivals, santaBarbara } from '../addresses.js';
 export default {
+    ...arrivals(santaBarbara,34.4208,-119.6982,110930.0188,91926.8314),
     downtownSB: { name: 'Downtown Santa Barbara · State Street', description: 'Brick sidewalks, red tile and the Arlington Theatre', lat: 34.424794, lon: -119.706304, heading: 224, type: 'city' },
     courthouseSB: { name: 'County Courthouse', description: 'The great arch and the clock tower El Mirador', lat: 34.424064, lon: -119.702715, heading: 38, type: 'landmark' },
     missionSB: { name: 'Old Mission Santa Barbara', description: 'The twin bell towers above the lawn', lat: 34.43805, lon: -119.71262, heading: 309, type: 'landmark' },

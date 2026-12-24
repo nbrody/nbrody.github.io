@@ -54,3 +54,46 @@ region or marked citywide.
 Goleta and Montecito use USGS Imagery Only for ground tiles. Their elevation,
 buildings, roads and canopy use the same sources as downtown Santa Barbara.
 The species mix is estimated from canopy height and mapped trees.
+
+## Continuous maps
+
+East Bay covers Oakland and Berkeley in a single coordinate system with 14
+regions. Its terrain and building index are shared on first visit. Trees,
+landmarks, building detail and street paint load by proximity. East Bay and
+the Goleta Valley map (`hopeRanch`) use USGS imagery and estimated tree species.
+
+The Santa Barbara coast joins five maps. Run `node coastEdges.mjs` from this
+directory after rebuilding a height grid or changing `sectors.js`. Include
+`assets/cities/santaBarbara/coastEdges.bin` with the regenerated maps. Test
+edge samples and Atlas placement with `tests/coast.test.mjs`.
+
+## Address references
+
+The models use local footprint IDs and door coordinates. Recheck these against
+new building extracts after updating the source data. Window spacing, colors,
+roof details and obscured elevations are estimates. The rooms are fictional.
+Google Maps was used for visual reference only.
+
+Santa Cruz street views, cross-checked against [county mapping](https://sccgis.santacruzcountyca.gov/server/rest/services/data/MapServer/0)
+and the building data above
+
+- [129 Prospect Ct](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.992116,-121.994067&heading=314)
+- [1751 30th Ave](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.9749725,-121.9729784&heading=278)
+- [150 Clay St](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.9723592,-122.0191305&heading=71)
+- [217 First Ave](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.9655009,-122.0070559&heading=267)
+- [120 Phelan Ct](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.9552368,-122.0289298&heading=264)
+- [751 Prospect Heights](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.9915037,-121.9949854&heading=4)
+- [230 Poplar Ave](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.9824329,-122.0083449&heading=85)
+- [727 Almar Ave](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.9593097,-122.0433472&heading=263)
+- [375 Coral St](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.981118,-122.0332048&heading=103)
+
+The [111 Errett Circle project](https://www.santacruzca.gov/Government/City-Departments/Community-Development/Current-Planning/Significant-Projects-Planning/Projects/Errett-Circle-111)
+uses Alternative 2, including the shared garden, ten detached lots and two
+rows of three condos. Landscape sheet L1 informed the layout. The detached
+houses are illustrative.
+
+The [Garden Street](https://www.google.com/maps/search/?api=1&query=1114+Garden+St+Santa+Barbara+CA)
+stop belongs to the downtown grid. Berkeley's
+[Dwight Way](https://www.google.com/maps/search/?api=1&query=2506+Dwight+Way+Berkeley+CA)
+stop and Evans Hall are on the continuous East Bay grid. The older Berkeley
+campus walk remains a separate Atlas destination.

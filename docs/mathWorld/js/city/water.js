@@ -7,7 +7,7 @@ export const DEFAULT_WATER = { deep: '#1f4a5c', shallow: '#4f8f8f', foam: 1, sur
 function waterMaterial(world, sea, o) {
     const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .13, metalness: 0, transparent: true, envMapIntensity: 1.15 }), f = world.field; m.userData.t = world.time;
     m.onBeforeCompile = s => {
-        Object.assign(s.uniforms, { uT: world.time, uBed: { value: world.bedTexture }, uBox: { value: new THREE.Vector4(f.x0, f.z0, f.x1 - f.x0, f.z1 - f.z0) }, uDeep: { value: new THREE.Color(sea ? o.deep : o.lake) }, uShal: { value: new THREE.Color(sea ? o.shallow : o.lake).multiplyScalar(sea ? 1 : 1.25) }, uP: { value: new THREE.Vector4(sea ? o.wave : o.lakeWave, sea ? o.surf : 0, o.foam, 0) } });
+        Object.assign(s.uniforms, { uT: world.time, uBed: { value: world.bedTexture }, uBox: { value: new THREE.Vector4(f.x0 + world.root.position.x, f.z0 + world.root.position.z, f.x1 - f.x0, f.z1 - f.z0) }, uDeep: { value: new THREE.Color(sea ? o.deep : o.lake) }, uShal: { value: new THREE.Color(sea ? o.shallow : o.lake).multiplyScalar(sea ? 1 : 1.25) }, uP: { value: new THREE.Vector4(sea ? o.wave : o.lakeWave, sea ? o.surf : 0, o.foam, 0) } });
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
             varying vec3 vW;uniform float uT;uniform sampler2D uBed;uniform vec4 uBox,uP;uniform vec3 uDeep,uShal;float gFoam;
