@@ -128,12 +128,9 @@ aside details{padding:8px 0}.weekrow,.actions,.week h2,.toc{display:flex;align-i
 @media(max-width:630px){.week h2{font-size:1.28rem;padding:11px}.meeting{padding-inline:0;grid-template-columns:27px minmax(0,1fr);gap:9px}.meeting h3{font-size:1.26rem}.index{font-size:1.21rem}.weekrow{gap:5px}.weekrow a{padding:6px 8px}.secname{font-size:1.52rem}.toc a{font-size:.92rem}.meeting p{font-size:1.05rem}}
 
 
-.lectools{margin:8px 0 17px}.recap{margin-bottom:16px;font:500 1rem/1.45 var(--ui)}
-.recap summary{display:inline-flex;gap:9px;align-items:center;color:var(--teal)}
-.recap summary:before{content:"+";font-size:1.22rem;line-height:1}
-.recap[open] summary:before{content:"−"}.recap a,.inputs a{display:block;padding:6px 10px;font-size:1rem;text-decoration:none}
-.recap a:hover,.inputs a:hover,.recap summary:hover{text-decoration:underline}
-.recap a{margin-left:6px;border-left:2px solid var(--line)}.recap a:first-of-type{margin-top:8px}
+.lectools{margin:8px 0 17px}
+.inputs a{display:block;padding:6px 10px;font-size:1rem;text-decoration:none}
+.inputs a:hover{text-decoration:underline}
 .inputs{margin:26px 0;padding:18px;background:#eff6f5}.inputs h2{margin:0 8px 10px;font-size:1.37rem}
 
 
@@ -143,42 +140,19 @@ aside details{padding:8px 0}.weekrow,.actions,.week h2,.toc{display:flex;align-i
 .actions{flex-wrap:wrap}
 
 
-.startgoal{font:1.13rem/1.5 var(--book);margin:16px 0}
-.hour{border:1px solid #bfd6d3;border-radius:8px;overflow:hidden;margin:15px 0 24px;background:white}
-.hour summary{display:flex;gap:8px;align-items:center;padding:12px 16px;font:1rem/1.4 var(--ui);color:var(--teal);background:#eef7f4}
-.hour summary::-webkit-details-marker{display:none}
-.hour summary b{font-weight:650}
-.hour summary span{margin-left:auto;text-align:right;color:var(--muted)}
-.hour summary:after{content:"+";font-size:1.28rem;line-height:1;margin-left:6px}
-.hour[open] summary:after{content:"−"}
-.hour .toc{margin:0;display:block}
-.hour .toc a{display:grid;grid-template-columns:4rem 1fr;gap:5px;border-top:1px solid var(--line);border-radius:0;background:white;padding:11px 16px;font:1rem/1.4 var(--ui);color:var(--ink)}
-.hour .toc a:hover,.hour .toc a[aria-current]{background:#f4faf9;text-decoration:none;color:var(--teal)}
-.hour .toc a[aria-current]{box-shadow:inset 4px 0 var(--teal)}
-.hour .toc small{display:block;font-size:.96rem;color:var(--muted);font-weight:400}
-.hour .minutes{font-weight:600;font-variant-numeric:tabular-nums;color:var(--teal)}
 .lab[data-lab=copies] .val{overflow-wrap:anywhere;min-width:0;text-align:right}
-@media(max-width:480px){.hour summary{padding:10px 12px;font-size:.95rem}.hour .toc a{padding:10px;grid-template-columns:3.4rem 1fr}.hour .toc small{font-size:.935rem}}
 
 
-.hour .startgoal{margin:0;padding:14px 16px;font-size:1.04rem}.block.rem strong{font-weight:520;font-style:italic}
+.block.rem strong{font-weight:520;font-style:italic}
 
-#teach{display:flex;align-items:center;gap:9px;color:var(--muted);font:550 .98rem/1.2 var(--ui);white-space:nowrap;min-height:42px}
-#teach i{display:block;width:32px;height:19px;border-radius:14px;background:#83949c;padding:3px;flex-shrink:0}
-#teach i:before{display:block;content:"";width:13px;height:13px;background:white;border-radius:50%}
-#teach[aria-checked=true]{color:var(--teal)}
-#teach[aria-checked=true] i{background:var(--teal)}
-#teach[aria-checked=true] i:before{margin-left:auto}
 .mast{gap:clamp(16px,2.3vw,33px)}
 .brand{min-width:0}
 .bookContents{margin:28px 0 24px;font:1.23rem/1.43 var(--book)}
 .bookContents h2{padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:6px}
-.bookContents h3{font:600 1.05rem/1.4 var(--ui);margin:26px 0 4px;color:var(--teal)}
 .bookContents .meeting{grid-template-columns:2em minmax(0,1fr) auto;align-items:baseline;gap:10px;padding:8px 0;border:0}
 .bookContents .index{font:inherit;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
 .bookContents a{color:var(--ink);text-decoration:none}
 .bookContents a:hover,.num:hover,.marginal summary:hover{text-decoration:underline;color:var(--teal)}
-.bookContents .meeting a+a{font:500 1rem/1.4 var(--ui);color:var(--teal)}
 .backmatter{border-top:1px solid var(--line);margin-top:17px;padding-top:12px;display:grid;gap:10px}
 .chapterPart{margin:0 0 38px}
 .chapterPart .secname{font:600 1.65rem/1.2 var(--book);margin:0 0 .55em;letter-spacing:-.018em}
@@ -193,9 +167,9 @@ aside details{padding:8px 0}.weekrow,.actions,.week h2,.toc{display:flex;align-i
 .bookProblem h2{font-size:1.32rem;margin-bottom:.4em}.bookProblem h2 a{text-decoration:none}
 .bookProblem .actions{margin-top:12px}
 @media(max-width:1100px){.mast{gap:16px}.brand{font-size:1.1rem}#primary{gap:13px}#primary a{font-size:.98rem}}
-@media(max-width:615px){.mast{gap:10px}.brand{font-size:1rem}.chapterPart .secname{font-size:1.45rem}.bookContents{font-size:1.13rem}.bookContents .meeting{grid-template-columns:1.55em minmax(0,1fr);gap:4px 9px}.bookContents .meeting a+a{grid-column:2}#teach{flex-direction:column;justify-content:center;gap:3px;font-size:.83rem}#teach i{height:17px;width:29px;padding:2px}#pdf svg{display:none}}
+@media(max-width:615px){.mast{gap:10px}.brand{font-size:1rem}.chapterPart .secname{font-size:1.45rem}.bookContents{font-size:1.13rem}.bookContents .meeting{grid-template-columns:1.55em minmax(0,1fr);gap:4px 9px}#pdf svg{display:none}}
 @media(max-width:370px){.mast{padding-inline:9px;gap:7px}.brand{font-size:.94rem}#pdf{padding:6px}}
-@media print{#lessonPlan,.marginal,.links,.actions{display:none!important}.chapterPart h2{break-after:avoid}}
+@media print{.marginal,.links,.actions{display:none!important}.chapterPart h2{break-after:avoid}}
 #zero-experiment{padding:0;border:0;border-radius:9px;width:min(1180px,97vw);max-width:97vw;height:94vh;height:94dvh;background:#fbfaf6;overflow:hidden}
 #zero-experiment::backdrop{background:#0b2337aa}
 #zero-experiment form{height:44px;display:flex;justify-content:flex-end;padding:4px 10px}
@@ -269,7 +243,6 @@ body:has(#zero-experiment[open]){overflow:hidden}
   </g>
 </svg>Arithmetic Tensor Geometry</a>
 <nav id="primary" aria-label="Course navigation"></nav>
-<button id="teach" type="button" role="switch" aria-label="Teacher mode" aria-checked="false"><span>Teacher mode</span><i></i></button>
 <a id="pdf" download="Arithmetic-Tensor-Geometry.pdf" href="#" aria-label="Download PDF"><svg viewBox="0 0 24 24" width="19" height="19" stroke="currentColor" stroke-width="1.7" fill="none"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>PDF</a></div></header>
 <div class="layout"><aside id="rail" aria-label="Course contents"></aside><button id="shade" aria-label="Close contents"></button>
 <main id="content" tabindex="-1"></main></div>
@@ -1019,7 +992,6 @@ indexed.forEach(([sec,title,items],i)=>{
 })
 const lecture=n=>Object.keys(pages).filter(k=>k.startsWith(n+'.'))
 const problems=n=>questions.flatMap(([l],i)=>l==n?['exercise-'+(i+1)]:[])
-const optional=k=>{let [n,j]=k.split('.').map(Number);return j>plans[n].length}
 const order=numbers.flatMap(lecture).concat(['notation','appendix-a','appendix-b','references'])
 const labs={"0.1": "Two estimates for the number of primes", "1.1": "Change of basis", "1.5": "Three flattenings of a tensor", "2.3": "Copies of a matrix power", "3.1": "Entropy and the cardinalities of fibers", "3.6": "Three shares modulo four", "4.3": "Mean width and projections", "4.4": "Two ways to enlarge a segment", "5.7": "Sites, partitions and wire lengths", "6.2": "Functions with prescribed fibers", "6.3": "Counting words of a given type", "6.7": "Equal flattening ranks", "7.2": "Prime divisors of the determinant", "8.1": "Two absolute values", "8.7": "A lower bound for the rank", "9.1": "Mutual information and common functions", "10.2": "A circuit with three products", "11.2": "Maximizing the score", "12.2": "The contribution of two zeros", "13.2": "An arc of supporting directions", "13.3": "The integral on and off the arc", "14.2": "Length and pressure", "18.1": "The orbit of a word", "18.3": "Unfolding the two half-planes", "19.1": "Filtering products by slope"}
 const savedKey='atg-course-2'
@@ -1045,21 +1017,13 @@ function mathText(text){return text.replace(/\$([^$]+)\$([.,?!]?)/g,(_,s,mark)=>
 function closeMenu(){document.body.classList.remove('menu');$('#browse').setAttribute('aria-expanded','false')}
 $('#browse').onclick=()=>{$('#browse').setAttribute('aria-expanded',document.body.classList.toggle('menu'))};$('#shade').onclick=closeMenu
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('menu')){closeMenu();$('#browse').focus()}})
-const weeks=["Tensors and spectra", "Information and geometry", "Geometric tensor theory", "Number fields and tensors", "Copies and circuits", "Generating functions and primes", "Geometry and pressure", "The arithmetic bound", "Digits and reflection", "Circuits and the two bounds"]
 const url=r=>/^\d/.test(r)?'lecture-'+r:r.replace('exercise-','problem-')
 function link(r,txt){return '<a href="#'+url(r)+'"'+(r===route?' aria-current="page"':'')+'>'+txt+'</a>'}
-const weekOf=n=>Math.ceil(n/2)
 function nav(n){
  const section=exNo||['solutions','guided'].includes(route)?'exercises':route==='examples'?'examples':route==='exercises'?'exercises':route==='schedule'?'schedule':'notes'
  $('#primary').innerHTML=[['schedule','Contents'],['notes','Notes'],['examples','Figures'],['exercises','Exercises']].map(([k,s])=>'<a href="#'+(k==='notes'?url(lastPage):k)+'" '+(section===k?'aria-current="page"':'')+'>'+s+'</a>').join('')
- $('#rail').innerHTML='<div class="over">Lecture notes</div>'+link('schedule','Contents')+'<div class="pair">'+link('0.1','<span>0</span>'+titles[0])+(n===0?lecture(0).map(sec=>'<div class="subrail">'+link(sec,sec+'  '+pages[sec][0])+'</div>').join(''):'')+'</div>'+weeks.map((w,i)=>'<details '+(weekOf(n)===i+1?'open':'')+'><summary><small>Week '+(i+1)+'</small>'+w+'</summary>'+[2*i+1,2*i+2].map(k=>'<div class="pair">'+link(k+'.1','<span>'+k+'</span>'+titles[k])+(k===n?lecture(k).map(sec=>'<div class="subrail">'+link(sec,sec+'  '+pages[sec][0])+'</div>').join(''):'')+'</div>').join('')+'</details>').join('')+'<div class="aux">'+link('examples','Visualizations')+link('exercises','Exercises')+link('solutions','Solutions')+link('guided','Guided exercises')+link('notation','Terminology and notation')+link('appendix-a','Interpolation and readable indices')+link('appendix-b','Results we use without proof')+link('references','References')+'</div>'
- if(!teacher)$('#rail').innerHTML='<div class="over">Lecture notes</div>'+link('schedule','Contents')+numbers.map(k=>'<div class="pair">'+link(k+'.1','<span>'+k+'</span>'+titles[k])+(k===n?lecture(k).map(sec=>'<div class="subrail">'+link(sec,sec+'  '+pages[sec][0])+'</div>').join(''):'')+'</div>').join('')+'<div class="aux">'+link('examples','Figures')+link('guided','Guided exercises')+backmatter.map(([k,t])=>link(k,t)).join('')+'</div>'
- $('#rail').querySelectorAll('details').forEach(d=>d.ontoggle=()=>{if(d.open)$('#rail').querySelectorAll('details').forEach(o=>{if(o!==d)o.open=false})})
- const cur=$('aside .subrail a[aria-current]')||$('aside details[open]')||$('aside a[aria-current]');$('#rail').scrollTop=cur?Math.max(0,cur.offsetTop-$('#rail').clientHeight+160):0
-}
-const reviews=[[], [], ["1.3", "1.4", "1.5"], [], [], ["1.5", "2.2", "3.3", "4.3", "4.5"], ["2.3", "3.2", "5.2", "5.7"], ["1.5"], ["5.6", "6.4", "7.4", "7.6"], ["3.4", "3.6", "4.4", "6.5", "8.3"], ["1.3", "9.4"], ["3.1", "6.2", "6.3", "10.3"], ["7.1", "7.3", "9.6"], ["4.4", "9.4", "9.6", "12.6"], ["11.2", "11.5", "9.5"], ["10.4", "12.6", "13.4", "14.3"], ["8.2", "12.6", "14.2", "15.5"], ["3.6", "13.2", "13.3", "9.6"], ["6.3", "13.3", "4.5", "4.6", "17.4"], ["10.5", "15.5", "17.4", "18.4"], ["8.3", "12.6", "16.4", "19.4"]]
-function review(n){
- return reviews[n].length?'<details class="recap"><summary>Earlier results</summary>'+reviews[n].map(k=>link(k,'§'+k+'  '+pages[k][0])).join('')+'</details>':''
+ $('#rail').innerHTML='<div class="over">Lecture notes</div>'+link('schedule','Contents')+numbers.map(k=>'<div class="pair">'+link(k+'.1','<span>'+k+'</span>'+titles[k])+(k===n?lecture(k).map(sec=>'<div class="subrail">'+link(sec,sec+'  '+pages[sec][0])+'</div>').join(''):'')+'</div>').join('')+'<div class="aux">'+link('examples','Figures')+link('guided','Guided exercises')+backmatter.map(([k,t])=>link(k,t)).join('')+'</div>'
+ const cur=$('aside .subrail a[aria-current]')||$('aside a[aria-current]');$('#rail').scrollTop=cur?Math.max(0,cur.offsetTop-$('#rail').clientHeight+160):0
 }
 function label(r){return pages[r]?(/^\d/.test(r)?r+'  ':'')+pages[r][0]:'Exercise '+r.split('-')[1]}
 function atSection(k){return indexed.flatMap(([r],i)=>r===k?[i+1]:[])}
@@ -1091,28 +1055,6 @@ function setupFilters(){
  filter()
 }
 
-const plans=[[[0, 12, "Estimate the number of primes below a million before displaying the table.", "Compare the two errors."], [12, 24, "Remove the even terms from the series.", "Reflect a hypothetical zero across the critical line."], [24, 36, "Compute the weighted sum up to 10.", "Explain why one conjugate pair of zeros does not settle the question."], [36, 49, "Check the determinant inequality.", "Compute both ranks in the decimal example."], [49, 60, "Apply the universal estimate to the constructed family.", "Ask what would go wrong if we changed the tensor at each prime."]], [[0, 7, "Change the basis for a map and a form.", "Find the second diagonal entry before multiplying the matrices."], [7, 20, "Construct the tensor product and its basis.", "Use a pair of coordinate functions to recover a single coefficient."], [20, 31, "Compare matrix rank and tensor rank.", "Contract one factor and check the direction of the restriction."], [31, 43, "Bound rank and subrank by a cut.", "Draw the two restrictions with the tensor in the middle."], [43, 55, "Compute the three ranks in Example 1.6.", "First predict the matrix sizes. Then find maps giving the smaller diagonal."], [55, 60, "Omit one summand. Try Exercise 87.", "Take three minutes to find the maps and two to compare them."]], [[0, 10, "Compare direct sums with tensor products.", "Compute both operations on diagonals of sizes two and three."], [10, 20, "Verify that each flattening gives a spectral point.", "Determine the rank and subrank of every power of the tensor from Lecture 1."], [20, 30, "Count the copies for matrices of ranks three and two.", "Predict the first four answers before varying the exponent."], [30, 42, "State Strassen's theorem and prove one implication.", "Take roots of the spectral inequality. Identify precisely which implication we assume."], [42, 55, "Prove the formula for asymptotic rank.", "First fix the block length. Explain why we round only after taking a power."], [55, 60, "Compare two tensors. Try Exercise 89.", "Find a different cut for each direction. Allow three minutes to think and two to discuss."]], [[0, 12, "Draw six points. Compare a constant map and an injection, then use fibers of sizes 3, 2 and 1. Run the construction backwards.", ""], [12, 21, "Count the fibers of a pair of functions. Clear denominators for the joint distribution.", ""], [21, 29, "Derive the equality criterion for independence.", ""], [29, 37, "Condition on each value of the third variable. Prove the inequality for a function of an observation.", ""], [37, 42, "Write out the four rows of Exercise 92 before computing any entropies.", ""], [42, 54, "Choose one summand uniformly. Which parts of the calculation require the sum to be uniform?", ""], [54, 60, "In Exercise 95 subtract the two equations. Compare with two independent choices of the summand.", ""]], [[0, 8, "Project a triangle onto a line. Check what happens to the maximum upon taking the convex hull.", ""], [8, 18, "Fix the normalization by computing the width of a unit segment.", ""], [18, 29, "Count the two preimages of an interior point of a projected polygon.", ""], [29, 41, "Adjoin a point to a segment and compare the two possible moves in the figure.", ""], [41, 53, "Expand the square in the Euclidean midpoint formula. Use the inequality as the definition of CAT(0).", ""], [53, 60, "Do Exercise 103. Where did we use the fact that the two distances add up to the third?", ""]], [[0, 11, "Regroup the four factors in Example 1.6 in three ways. Which maps are allowed at the middle site?", ""], [11, 18, "Write down the table of indices and take a cut through it.", ""], [18, 24, "Put one index on each side of a triangle. Recover matrix multiplication.", ""], [24, 34, "Prove the triangle inequality by restricting the product of two diagonals.", ""], [34, 43, "Compare the values obtained on two nested finite sets. Explain the compatibility requirement.", ""], [43, 52, "Calculate the value on three points and compare with half the perimeter. State the existence result separately.", ""], [52, 60, "Check the formula for a product on the matrix multiplication example.", ""]], [[0, 7, "Read the common index from two columns of the table. Exhibit the corresponding direct sums.", ""], [7, 16, "Count the 60 functions twice. Double the common denominator and compare the two coefficients.", ""], [16, 25, "Group words with the same multiplicities and estimate the logarithm of the count.", ""], [25, 34, "Distinguish a sum from a direct sum. Apply the estimate for moving a factor.", ""], [34, 46, "Expand the tensor power, keep one type and divide by its degree. Indicate where the error tends to zero.", ""], [46, 52, "Compute the ranks on the three cuts.", ""], [52, 60, "Compare the two tensors in the figure. Find the first dimension for which the new bound improves the old one.", ""]], [[0, 10, "Factor 12/5. Recover its ordinary absolute value from the prime contributions.", ""], [10, 18, "Reduce a matrix at two primes and compare with its determinant.", ""], [18, 23, "Formulate the analogous question for a tensor.", ""], [23, 39, "Diagonalize multiplication by a quadratic irrational. Compare the factorizations over the 3-adic and 7-adic fields.", ""], [39, 49, "List the places of the quadratic field over 3, over 7 and at infinity. Check the weights.", ""], [49, 60, "Apply the rational product formula to the norm. Do the calculation for 3 plus the square root of 2.", ""]], [[0, 12, "Split the error into a multiple of a power of 2 and a small real number. Vary both exponents.", ""], [12, 40, "Distinguish a map at a site from integrality at a place. Derive the scalar rule on the two diagonal entries, state the comparison theorem, then evaluate the bound.", ""], [40, 60, "Compare the two reductions. In the last five minutes reduce a basis vector and then reduce its label. Which operation identifies the two outputs?", ""]], [[0, 9, "Can two correlated bits have a nonconstant common function? Use the support of the joint distribution.", ""], [9, 18, "Compare conditioning on an extra variable with enlarging a convex set.", ""], [18, 25, "Compute the two functions for the coordinate segments.", ""], [25, 37, "Compare the two matrices with six rows. Then compare an integer output with its residue.", ""], [37, 48, "Set the signal equal to zero first. Compute the contribution of the two shares.", ""], [48, 60, "Insert the intermediate tensor and determine the signs of the two correction terms.", ""]], [[0, 10, "Count the squarings needed to produce x\u00b9\u2076.", ""], [10, 22, "Multiply the two linear polynomials using three products.", ""], [22, 35, "Interpolate at d distinct points and identify the inverse to evaluation.", ""], [35, 48, "Reduce the coefficients first. Then compare the resulting functions on the residue field.", ""], [48, 60, "Mark the points at which both inputs are available.", ""]], [[0, 12, "Start with the 60 words of Lecture 6. What happens to them in the symmetric algebra? Compare with the exterior algebra.", ""], [12, 23, "Count the monomials of a given degree.", ""], [23, 34, "Sum first over the exponent of one variable.", ""], [34, 47, "Identify the maximizing distribution by subtracting the relative entropy.", ""], [47, 60, "Recover the prescribed degree by choosing the parameter.", ""]], [[0, 11, "Differentiate the logarithm of the Euler product where the series converges.", ""], [11, 22, "Pair a nonreal zero with its conjugate in the smoothed sum.", ""], [22, 28, "Verify invariance under dilation.", ""], [28, 36, "Write down the quantifiers in the order in which we use them.", ""], [36, 44, "Take logarithms and translate the set of primes.", ""], [44, 60, "State the prime excess estimate and record which parameters may vary.", ""]], [[0, 7, "Put all the digits at the origin. Compute the subtraction per output at distance 1/m.", ""], [7, 19, "Determine the directions in which the maximum is attained at the origin.", ""], [19, 33, "Integrate on the arc, then bound the two remaining intervals. Keep track of the length scale.", ""], [33, 49, "State the hypotheses with the digit example on the board. Verify the two exponent inequalities.", ""], [49, 60, "Choose the intervals for each digit and evaluate the integral. Replace 1/m by its square in the lower endpoints. What changes?", ""]], [[0, 17, "Write down a basis vector for each exponent vector.", ""], [17, 38, "Compute the pressure of one wire and vary its length.", ""], [38, 60, "Split one linear form and track which variables are available at each site.", ""]], [[0, 7, "Expand in the auxiliary variable before differentiating in positive characteristic.", ""], [7, 14, "Bound the valuation of a coefficient of a product.", ""], [14, 22, "Test the condition at frequency one.", ""], [22, 32, "Compare two sequences whose coordinates tend to infinity.", ""], [32, 42, "Specify the prime, linear form and point in the admissibility test.", ""], [42, 52, "Compute the weight of a prime using the formal series.", ""], [52, 60, "Extract a finite subcover and check the order of the choices.", ""]], [[0, 10, "Make the sector choice common to the estimates.", ""], [10, 26, "Bound the slope of a nearly maximizing affine function by two difference quotients.", ""], [26, 34, "Choose a modulus which distinguishes the integer outputs.", ""], [34, 60, "Follow the saving in one exponent through the upper bound. Mark the input from Appendix B.", ""]], [[0, 13, "Decompose a uniform integer into independent digits.", ""], [13, 30, "Add two short words and reveal the carries in both orders.", ""], [30, 39, "Compute the loss on adjoining one copy.", ""], [39, 60, "Return to the triangle of Lecture 13 and bound the contribution off the arc.", ""]], [[0, 13, "Count the distinct permutations of a word and compute the matrix rank.", ""], [13, 24, "Reflect the support function and change variables in the integral.", ""], [24, 45, "Identify the midpoint in the two copies and apply the CAT(0) inequality.", ""], [45, 60, "Compare the two contributions after reflection.", ""]], [[0, 12, "Write the output slope as a weighted average.", ""], [12, 29, "Permute the coordinates before taking the product.", ""], [29, 43, "Fix a digit position and list the required outputs of the circuit.", ""], [43, 60, "State the construction estimate with its error terms. Mark the second bound in Appendix B.", ""]], [[0, 11, "Work out the ordered factorization through degree two.", ""], [11, 21, "Use the relation satisfied by a variable with values zero and one.", ""], [21, 36, "Sum the errors over the blocks of digit positions.", ""], [36, 52, "Put the two bounds on the same quantity and compare their strict inequalities.", ""], [52, 60, "Remove one hypothesis at a time and locate the step where it was used.", ""]]]
-let teacher=false
-try{teacher=localStorage.getItem('atg-teacher')==='yes'}catch{}
-function mode(on){
- teacher=on
- try{localStorage.setItem('atg-teacher',on?'yes':'no')}catch{}
-}
-function modeButton(){
- $('#teach').setAttribute('aria-checked',String(teacher))
- document.body.classList.toggle('teaching',teacher)
-}
-$('#teach').onclick=()=>{
- mode(!teacher)
- if(!teacher&&location.hash.endsWith('/plan'))history.replaceState(null,'',location.hash.slice(0,-5))
- modeButton()
- if(/^\d/.test(route)){
-  const n=parseInt(route),k=visibleKey()||route
-  nav(n)
-  $('#lessonPlan').innerHTML=teacher?timedContents(n,k,'plan'):''
-  if(teacher)$('#plan').scrollIntoView();else document.getElementById('part-'+k)?.scrollIntoView()
- }else render()
-}
 const backmatter=[['exercises','Exercises'],['solutions','Solutions'],['notation',pages.notation[0]],['appendix-a','Appendix A. '+pages['appendix-a'][0]],['appendix-b','Appendix B. '+pages['appendix-b'][0]],['references','References']]
 // The navigation and the larger, traceable title use the same cube.
 function courseHeading(){
@@ -1151,16 +1093,9 @@ function setupHeading(){
 }
 function schedule(){
  const head=courseHeading()+'<div class="prose preface">'+preface+'</div>'
- const row=n=>'<div class="meeting"><span class="index">'+n+'.</span>'+link(n+'.1',titles[n])+(teacher?link(n+'.1/plan','Plan for the hour'):'')+'</div>'
- let contents=(teacher?'<h3>Introduction</h3>':'')+row(0)
- for(let i=0;i<10;i++)contents+='<div id="week'+(i+1)+'">'+(teacher?'<h3>Week '+(i+1)+' · '+weeks[i]+'</h3>':'')+row(2*i+1)+row(2*i+2)+'</div>'
- return head+'<nav class="bookContents" aria-label="Contents"><h2>'+(teacher?'Teaching schedule':'Contents')+'</h2>'+contents+'<div class="backmatter">'+backmatter.map(([k,t])=>link(k,t)).join('')+'</div></nav>'
-}
-function timedContents(n,key,anchor){
- const rows=plans[n],j=Number(key.split('.')[1]),current=rows[j-1]
- const item=(r,i)=>link(n+'.'+(i+1),'<span class="minutes">'+r[0]+'–'+r[1]+'</span><span><b>'+pages[n+'.'+(i+1)][0]+'</b><small>'+[r[2],r[3]].filter(Boolean).join(' ')+'</small></span>')
- const extra=lecture(n).filter(optional).map(k=>link(k,'<span class="minutes">Extra</span><span>'+pages[k][0]+'</span>')).join('')
- return '<details class="hour" id="plan" '+(anchor==='plan'||key===n+'.1'?'open':'')+'><summary><b>Plan for the hour</b><span>'+(current?'Minutes '+current[0]+'–'+current[1]+' of 60':'Supplement')+'</span></summary>'+(n===0?'<p class="startgoal">This introductory lecture precedes the twenty scheduled meetings. For a short opening to Lecture 1, use the table in §0.1 and the comparison in §0.5.</p>':'')+'<nav class="toc" aria-label="Lecture sections">'+rows.map(item).join('')+extra+'</nav></details>'+review(n)
+ const row=n=>'<div class="meeting"><span class="index">'+n+'.</span>'+link(n+'.1',titles[n])+'</div>'
+ const contents=numbers.map(row).join('')
+ return head+'<nav class="bookContents" aria-label="Contents"><h2>Contents</h2>'+contents+'<div class="backmatter">'+backmatter.map(([k,t])=>link(k,t)).join('')+'</div></nav>'
 }
 const prose=s=>s.replace(/href="#(\d+\.\d+)/g,'href="#lecture-$1')
 const zeroButton='<button class="btn" type="button" data-zeros>A weighted sum over the primes ↗</button>'
@@ -1171,7 +1106,7 @@ document.addEventListener('click',e=>{
  dialog.showModal()
 })
 function readLecture(n,key,anchor){
- let html='<div class="meta">Lecture '+n+'</div><h1>'+titles[n]+'</h1><div id="lessonPlan">'+(teacher?timedContents(n,key,anchor):'')+'</div>'
+ let html='<div class="meta">Lecture '+n+'</div><h1>'+titles[n]+'</h1>'
  for(const k of lecture(n)){
   const [t,body]=pages[k]
   const nums=atSection(k)
@@ -1197,7 +1132,7 @@ window.addEventListener('scroll',()=>{
   if(!k)return
   lastPage=k
   const selector='a[href="#lecture-'+k+'"]'
-  for(const parent of $$('.subrail,.hour nav')){
+  for(const parent of $$('.subrail')){
    const a=parent.querySelector(selector)
    parent.querySelectorAll('a[aria-current]').forEach(e=>{if(e!==a)e.removeAttribute('aria-current')})
    if(a&&!a.hasAttribute('aria-current')){
@@ -1207,10 +1142,6 @@ window.addEventListener('scroll',()=>{
      if(r.top<rail.getBoundingClientRect().top||r.bottom>innerHeight)rail.scrollTop+=r.top-innerHeight/2
     }
    }
-  }
-  if($('#plan')){
-   const row=plans[parseInt(k)][Number(k.split('.')[1])-1]
-   $('#plan summary span').textContent=row?'Minutes '+row[0]+'–'+row[1]+' of 60':'Supplement'
   }
  })
 },{passive:true})
@@ -1234,8 +1165,6 @@ function render(){
  if(anchor==='width')key='4.3'
  if(anchor==='type')key='6.3'
  if(![...order,'exercises','solutions','guided','examples','schedule',...numbers.flatMap(problems)].includes(key))key='schedule'
- if(anchor==='plan'&&/^\d/.test(key))mode(true)
- modeButton()
  route=key;exNo=key.startsWith('exercise-')?Number(key.split('-')[1]):0
  const n=exNo?questions[exNo-1][0]:parseInt(key)
  if(Number.isInteger(n)&&!exNo)lastPage=key
