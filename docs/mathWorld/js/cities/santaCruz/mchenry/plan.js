@@ -23,7 +23,11 @@ export const EAST = [[40.7, 0], [40.7, -6.5], [47.3, -6.5], [47.3, 0], [97.2, 0]
 
 /** Rooms one can walk into: [u0, v0, u1, v1]. */
 export const MAIN = [.3, .35, 40.3, 19.2], DEAD = [.3, .35, 13, 11.5], LIFTS = [24.6, .35, 31.2, 8.7], STAIR = [31.3, .5, 36.2, 8.6], SHAFT = [27, .5, 29.6, 3.1];
-export const HALL = [.4, 6.2, 31.2, 8.8], WING = [4.9, 8.8, 7.3, 41.3], R4111 = [.4, 9, 4.7, 14], R4130 = [7.6, 9, 19.2, 21.1], R4161 = [14, .4, 21.6, 6], R4167 = [4.6, .4, 8.6, 6];
+export const HALL = [.4, 6.2, 31.2, 8.8], WING = [4.9, 8.8, 7.3, 41.3], R4111 = [.4, 9, 4.7, 14], R4130 = [7.6, 9, 19.2, 21.1], R4161 = [14, .4, 21.6, 6], R4167 = [7.4, 30.75, 13.2, 34.95];
+// East-facing bay at the south end of the atrium. Local +v points back into the hall.
+const [officeX, officeZ] = site.at(13.5, 26.25);
+export const monitor = { u: 7.05, h: 1.08, v: .586 };
+export const officeSite = new Site(officeX, officeZ, site.rot - Math.PI / 2, site.y);
 
 export const ring = pts => new Float32Array(pts.flatMap(([u, v]) => site.at(u, v)));
 export const rect = ([u0, v0, u1, v1]) => ring([[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);

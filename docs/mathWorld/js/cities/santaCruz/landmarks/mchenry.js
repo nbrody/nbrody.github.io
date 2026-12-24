@@ -24,7 +24,7 @@ export function press() { const p = globalThis.mathWorld?.player, g = globalThis
 
 const NONE = { segment() { return {}; }, box() {}, ring() {}, cylinder() {} };
 /** Windows behind which there is a real room: [u0, v0, u1, v1] around the glass. */
-const OPEN = [[4.5, -1, 8.7, 1], [13.9, -1, 21.7, 1], [-1, 6, 1, 14.1], [4.8, 41, 7.4, 43], [13.6, 20.5, 19.3, 22.5]];
+const OPEN = [[13.9, -1, 21.7, 1], [-1, 6, 1, 14.1], [4.8, 41, 7.4, 43], [13.6, 20.5, 19.3, 22.5]];
 
 export function buildMcHenry(kit, M, signs) {
     const clearGlass = kit.world.scGlass ||= plainMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: .2, roughness: .08, metalness: .1, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false }));
