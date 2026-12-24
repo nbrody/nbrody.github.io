@@ -1,5 +1,5 @@
 /**
- * Downtown: Town Clock, Palomar tower, Del Mar Theatre front, The Catalyst, the Octagon, Cooper House turrets,
+ * Downtown: Town Clock, Palomar tower, Del Mar Theatre front, the Octagon, Cooper House turrets,
  * Civic Auditorium and City Hall. All stand on mapped footprints.
  */
 import { Batch, Facades, along, lerp } from '../kit.js';
@@ -48,7 +48,6 @@ function delMar(b, f, kit, signs) {
     const letters = 'DEL MAR'; [...letters].forEach((k, i) => { if (k === ' ') return; const g = T(0, 13.2 - i * .98, .98); signs.board(k, ...g, .9, .92, rot, { bg: '#b5443c', fg: '#ffe9ac', px: 56, lit: true }); });
 }
 
-function catalyst(b, kit, signs) { const a = [472.7, 323.2], e = [466.9, 297.4], L = 26.4, n = [.976, -.22], rot = Math.atan2(n[0], n[1]), c = [lerp(a[0], e[0], .5), lerp(a[1], e[1], .5)]; b.at(c[0], 3.6, c[1], rot, q => { q.box(0, 3.5, 1.2, 12, 1.5, 2.6, '#2a2c2f'); for (const s of [-10, -7.5, 7.5, 10]) q.box(s, .6, .1, 1.6, 2.4, .1, '#e6dcc0'); }); const P = d => [c[0] + n[0] * d, c[1] + n[1] * d]; signs.board('THE CATALYST', P(2.55)[0], 7.9, P(2.55)[1], 11.4, 1.3, rot, { bg: '#1c1d20', fg: '#f05a3c', px: 70, lit: true, font: 'italic bold {}px Georgia, serif' }); }
 
 function octagon(b, f, kit) { const r = kit.footprint('w34853296'), cx = 458.9, cz = -98.2, R = 7.3, ring = []; for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * 6.28319 + .3; ring.push(cx + Math.cos(a) * R, cz + Math.sin(a) * R); } const y = r?.y ?? 6.3; f.ring(ring, y - .3, y + 5.6, { style: 'brickArch', color: '#9e6f60', floor: 5.4, bay: 2.7, roof: false }); kit.solids.ring(ring, y - 1, y + 6); b.lathe([[R + .1, y + 5.2], [R + .55, y + 5.6], [R + .55, y + 5.95], [0, y + 7.6]], cx, 0, cz, 8, ['#e6dcc6', '#efe7d4', '#e6dcc6', '#8a6557'], .3 + .3927, .3 + .3927 + 6.28319); b.lathe([[.9, 7.2], [.9, 8.1], [0, 8.9]], cx, y, cz, 8, '#efe7d4'); }
 
@@ -66,7 +65,7 @@ function cityHall(b, f, kit, signs) {
 }
 
 export function buildDowntown(kit, M, signs) {
-    const b = new Batch(), f = new Facades(kit.world); townClock(b, f, kit, signs); palomar(b, f, kit, signs); delMar(b, f, kit, signs); catalyst(b, kit, signs); octagon(b, f, kit); civic(b, f, kit, signs); cityHall(b, f, kit, signs);
+    const b = new Batch(), f = new Facades(kit.world); townClock(b, f, kit, signs); palomar(b, f, kit, signs); delMar(b, f, kit, signs); octagon(b, f, kit); civic(b, f, kit, signs); cityHall(b, f, kit, signs);
     // Tile-capped turrets on the Cooper House corners.
     for (const [x, z, r] of [[410.5, -86, 6.6], [409.5, -64.5, 4.2], [428, -89, 3.4]]) { b.lathe([[r, 10.8], [r, 14.4]], x, 0, z, 8, '#efe3ca'); b.lathe([[r + .7, 14.2], [r + .7, 14.6], [.3, 17.8]], x, 0, z, 8, ['#f7efdc', '#bd7350', '#b06a49']); }
     // Soldiers and Sailors monument near the Veterans Hall.

@@ -382,6 +382,7 @@ export class MobileControls {
         this.look.active = true;
         this.look.startX = touch.clientX;
         this.look.startY = touch.clientY;
+        this.look.tap = { x: touch.clientX, y: touch.clientY, at: performance.now() };
     }
 
     onLookMove(e) {
@@ -411,6 +412,9 @@ export class MobileControls {
             if (touch.identifier === this.lookTouchId) {
                 this.look.active = false;
                 this.lookTouchId = null;
+                // A short touch without turning is a tap; three of them in the air start a boost.
+                const tap = this.look.tap;
+                if (e.type === 'touchend' && tap && performance.now() - tap.at < 260 && Math.hypot(touch.clientX - tap.x, touch.clientY - tap.y) < 14) this.mathWorld?.boost?.click(tap.x, tap.y, false);
                 break;
             }
         }

@@ -1,6 +1,8 @@
-# McHenry in VR
+# The campus in VR
 
-The first VR experience covers the exterior of McHenry Library and the surrounding courtyard. Open MathWorld in a WebXR-compatible headset browser using HTTPS (or `localhost` on the headset), and choose **Enter VR** on the welcome screen. From desktop play, pause at McHenry and choose **Enter VR at McHenry**. A headset browser must support the WebXR `immersive-vr` session and `local-floor` reference space.
+The headset level is `ucscCampus`, "UC Santa Cruz (VR)" in the Atlas: the first, lighter campus scene, with its older model of McHenry Library. When a headset is available MathWorld starts there. The detailed library with Dead Central and the Mathematics floor is `mchenryLibrary` in the real-data city, which has no VR mode yet.
+
+The first VR experience covers the exterior of McHenry Library and the surrounding courtyard. Open MathWorld in a WebXR-compatible headset browser using HTTPS (or `localhost` on the headset), and choose **Enter VR** on the welcome screen. From desktop play, travel to UC Santa Cruz (VR), pause and choose **Enter VR**. A headset browser must support the WebXR `immersive-vr` session and `local-floor` reference space.
 
 - Move with the left stick; turn in increments with the right stick.
 - Point a controller at the ground and press the trigger to teleport, or point at a nearby landmark and press the trigger to read about it. Press a trigger to dismiss a card.

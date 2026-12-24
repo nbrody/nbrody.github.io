@@ -36,7 +36,7 @@ export class CityWorld {
         this.bedTexture = this.bed(); this.water = new Water(this, doc.water, doc.sea); this.root.add(this.water.group);
         progress('Raising the buildings'); this.indexStreets(doc.roads); this.buildings = new Buildings(this, doc.buildings); this.root.add(this.buildings.group); for (const p of doc.points) if (isShop(p)) { const b = this.buildings.at(p.x / 10, p.z / 10); if (b) b.shops = (b.shops || 0) + 1; } this.walls();
         this.structures = new Structures(this, doc); this.root.add(this.structures.group); this.furniture = new Furniture(this, doc); this.root.add(this.furniture.group); this.people = new People(this, doc.roads); this.root.add(this.people.group);
-        progress('Planting trees'); this.vegetation = new Vegetation(this, decodeTrees(tb, meta)); this.root.add(this.vegetation.group);
+        progress('Planting trees'); const trees = decodeTrees(tb, meta); this.vegetation = new Vegetation(this, this.config.plant?.(trees, this) || trees); this.root.add(this.vegetation.group);
         this.signs = new Signs(this, doc.points); this.root.add(this.signs.group); this.landmarks = new THREE.Group(); this.landmarks.name = 'landmarks'; this.root.add(this.landmarks);
         for (const m of marks) try { await this.addLandmark(m); } catch (e) { console.error(`Landmark "${m.name}" failed`, e); }
         for (const p of this.config.places || []) this.addPlace(p); this.config.ready?.(this);
@@ -76,7 +76,7 @@ export class CityWorld {
     }
     /** An information point: shown when the player is within `radius` meters and roughly facing it. */
     addPlace(p) { const q = p.x === undefined ? { ...p, ...this.frame.toLocal(...(p.at || [p.lat, p.lon])) } : { ...p }; q.y ??= this.field.at(q.x, q.z); q.radius ??= 14; const proxy = p.object || new THREE.Object3D(); proxy.userData = { ...proxy.userData, isInteractable: true, name: p.name, description: p.description, type: p.type || 'landmark', interactionType: p.verb || 'Read about', interiorId: p.interiorId, onInteract: p.onInteract }; q.proxy = proxy; this.places.push(q); return q; }
-    findPlace(x, y, z, yaw) { let best = null, bs = 1e9; const fx = -Math.sin(yaw), fz = -Math.cos(yaw); for (const p of this.places) { const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d > p.radius || Math.abs(y - p.y) > 60) continue; const c = d < 2 ? 1 : (dx * fx + dz * fz) / d; if (c < .5) continue; const s = d / p.radius - c * .4; if (s < bs) { bs = s; best = p.proxy; } } return best; }
+    findPlace(x, y, z, yaw) { let best = null, bs = 1e9; const fx = -Math.sin(yaw), fz = -Math.cos(yaw); for (const p of this.places) { const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d > p.radius || Math.abs(y - p.y) > (p.tall ?? 60)) continue; const c = d < 2 ? 1 : (dx * fx + dz * fz) / d; if (c < .5) continue; const s = d / p.radius - c * .4; if (s < bs) { bs = s; best = p.proxy; } } return best; }
     getElevationAtLocal(x, z) { return this.field.at(x, z); }
     /** Highest surface at or below maxY: terrain, decks, roofs, landmark platforms. */
     surfaceAt(x, z, maxY = Infinity) { let y = this.field.at(x, z); y = Math.max(y, this.decks.at(x, z, maxY), this.buildings.surface(x, z, maxY)); for (const t of this.solids.tops.cellAt(x, z)) if (t.y <= maxY && t.y > y && inside({ p: t.p, h: [] }, x, z)) y = t.y; return y; }
@@ -94,7 +94,7 @@ export class CityWorld {
     gpsToLocal(lat, lon) { return this.frame.toLocal(lat, lon); }
     getElevation(lat, lon) { const p = this.frame.toLocal(lat, lon); return this.field.at(p.x, p.z); }
     /** Keep the camera's clip range right for its height above the city. */
-    fitCamera(camera, eye) { cityCamera(camera, Math.max(0, eye.y - this.field.at(eye.x, eye.z))); }
+    fitCamera(camera, eye) { cityCamera(camera, Math.max(0, eye.y - this.surfaceAt(eye.x, eye.z, eye.y))); }
     setVisible(v) { this.root.visible = v; if (v) this.scene.environment = this.env; else if (this.scene.environment === this.env) this.scene.environment = null; }
     dispose() {
         this.disposed = true; this.setVisible(false); this.scene.remove(this.root); for (const k of ['ground', 'buildings', 'vegetation', 'water', 'structures', 'furniture', 'signs', 'people', 'sky']) this[k]?.dispose(); this.bedTexture?.dispose(); this.config.dispose?.(this);

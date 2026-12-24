@@ -36,8 +36,9 @@ export const STYLES = {
 export const ROOFS = { shingle: 0, tile: 1, metal: 2, gravel: 3, membrane: 4, slate: 5, wood: 6, copper: 7 };
 const STYLE_NAMES = Object.keys(STYLES), MAXS = 32;
 
+/** `extra` adds a city's own styles; there is room for 32 in all, and naming a built-in style null frees its place. */
 export function buildingMaterial(extra = {}) {
-    const all = { ...STYLES, ...extra }; const names = Object.keys(all); if (names.length > MAXS) throw new Error('Too many facade styles');
+    const all = Object.fromEntries(Object.entries({ ...STYLES, ...extra }).filter(([, s]) => s)), names = Object.keys(all); if (names.length > MAXS) throw new Error('Too many facade styles');
     const v4 = k => { const a = Array.from({ length: MAXS }, () => new THREE.Vector4()); names.forEach((n, i) => a[i].fromArray(k(all[n]))); return a; };
     const trim = Array.from({ length: MAXS }, () => new THREE.Color()); names.forEach((n, i) => trim[i].set(all[n].trim || '#ddd'));
     const awn = Array.from({ length: MAXS }, (_, i) => { const a = all[names[i]]?.awning, c = new THREE.Color(typeof a === 'string' ? a : '#000'); return new THREE.Vector4(c.r, c.g, c.b, a === 0 ? 0 : typeof a === 'string' ? 2 : 1); });

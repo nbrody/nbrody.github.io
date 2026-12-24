@@ -13,7 +13,7 @@ for (const k of ['logdepthbuf_fragment', 'logdepthbuf_pars_fragment', 'logdepthb
 export function plainMaterial(m) { if (m && m.defines?.PLAIN_DEPTH === undefined) { m.defines = { ...m.defines, PLAIN_DEPTH: '' }; m.needsUpdate = true; } return m; }
 export function plainDepth(root) { root.traverse(o => { for (const m of [].concat(o.material || [])) plainMaterial(m); }); return root; }
 
-/** Fit the clip range to how high the camera is above the ground. */
+/** Fit the clip range to how high the camera is above what is under it: ground, bridge, roof or the floor of a room. */
 export function cityCamera(camera, height) {
     const near = Math.min(400, Math.max(.15, height * .03)), far = Math.max(130000, height * 60);
     if (Math.abs(camera.near / near - 1) > .2 || Math.abs(camera.far / far - 1) > .2) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }

@@ -5,7 +5,29 @@ and the color of the aerial photograph decide which of the locally common trees 
 import math
 import numpy as np
 from scipy import ndimage as ndi
+import shapely
 from shapely.geometry import LineString, Point, Polygon
+
+
+# ---------------------------------------------------------------- water
+def water(c, water):
+    """Corcoran Lagoon is mapped as marsh; the 2024 photograph shows open water, with an outlet pooled on the beach."""
+    from build import osm, polys
+    for e in osm(c, 'areas'):
+        if e['type'] == 'way' and e['id'] == 37095295: water += [{'g': p.buffer(-4), 'n': 'Corcoran Lagoon', 'k': 'lagoon', 'id': 'w37095295'} for p in polys(c, e)]
+    water.append({'g': Polygon([(4132, 1492), (4142, 1493), (4150, 1512), (4166, 1530), (4186, 1548), (4212, 1586), (4228, 1604), (4222, 1622), (4200, 1636), (4196, 1622), (4180, 1602), (4150, 1592), (4122, 1572), (4102, 1546), (4118, 1540), (4132, 1524)]), 'n': None, 'k': 'lagoon', 'id': 'corcoranOutlet', 'level': 1.9})
+    for w in water:
+        if w['g'].contains(Point(6858, 110)): w['level'] = 1.17; c.creek = w['g']
+    return water
+
+
+def soquel_creek(c, h):
+    """Banks that follow the mapped shoreline smoothly between grid points, and solid ground under both ends of the Stockton Avenue bridge."""
+    x0, z0, x1, z1 = c.creek.bounds; i0, i1, j0, j1 = int((x0 - c.x0) // 3) - 4, int((x1 - c.x0) // 3) + 6, int((z0 - c.z0) // 3) - 4, int((z1 - c.z0) // 3) + 6; sub = h[j0:j1, i0:i1]
+    gx, gz = np.meshgrid(c.x0 + np.arange(i0, i1) * 3., c.z0 + np.arange(j0, j1) * 3.); P = shapely.points(gx, gz); shapely.prepare(c.creek); inside = shapely.contains(c.creek, P); d = shapely.distance(c.creek.boundary, P); d = np.where(inside, -d, d)
+    near = np.abs(d) < 9; sub[near] = np.where(d < 0, np.minimum(1.05 + np.maximum(d, -3) * .6, np.where(inside, sub, 9)), np.minimum(sub, 1.2 + 2.2 * np.maximum(d, 0)))[near]
+    a, b = np.array([6908.8, 194.8]), np.array([6943.9, 172.7]); L = np.hypot(*(b - a)); u = (b - a) / L; t = (gx - a[0]) * u[0] + (gz - a[1]) * u[1]; o = np.abs((gx - a[0]) * -u[1] + (gz - a[1]) * u[0])
+    for lo, hi, y in ((-10, 3.2, 6.7), (L - 3.2, L + 8, 5.4)): m = (o < 9) & (t > lo) & (t < hi); sub[m] = np.maximum(sub[m], y)
 
 
 # ---------------------------------------------------------------- terrain
@@ -18,6 +40,7 @@ def terrain(c, h):
     i0, i1, j0, j1 = int((x0 - c.x0) // 3), int((x1 - c.x0) // 3) + 1, int((z0 - c.z0) // 3), int((z1 - c.z0) // 3) + 1
     sub = h[j0:j1, i0:i1]; gx = c.x0 + np.arange(i0, i1) * 3
     sub[:] = np.where(gx[None, :] > -2371, np.minimum(sub, .6), np.minimum(sub, -1.1))
+    soquel_creek(c, h)
     return h
 
 
@@ -25,8 +48,18 @@ def terrain(c, h):
 DROP = {'w50680102'}                                   # Summer Bandstand: a stage that stands on the beach for part of the year
 
 
+# Machine-traced footprints the game refers to. Their numbers follow the order of the download, so they are found by place.
+TRACED = {'m672': (343, -341.4), 'm1140': (1427.2, 1063.8), 'm1141': (1407.6, 1062.5), 'm1142': (1454.7, 1016.2), 'm1143': (1533.6, 1027.1)}
+
+
 def buildings_raw(c, raw):
-    return [b for b in raw if b['i'] not in DROP]
+    raw = [b for b in raw if b['i'] not in DROP]; ml = [b for b in raw if b['i'][0] == 'm']
+    for b in ml: b['i'] = 'm9' + b['i'][1:].zfill(5)                                   # clear the names below
+    for i, (x, z) in TRACED.items():
+        b = min(ml, key=lambda b: math.hypot(np.mean(b['g'].exterior.xy[0]) - x, np.mean(b['g'].exterior.xy[1]) - z)); d = b['g'].distance(Point(x, z))
+        if d < 3: b['i'] = i
+        else: print(f'  traced footprint {i} not found ({d:.0f} m away)')
+    return raw
 
 
 def buildings(c, out):
@@ -57,6 +90,13 @@ STANDS = {
     'w690574946': dict(tall={'eucalyptus': .6, 'oak': .4}, low={'oak': .6, 'willow': .25, 'shrub': .15}),               # Arana Gulch
     'w42747738':  dict(tall={'eucalyptus': .55, 'oak': .45}, low={'oak': .6, 'willow': .4}),
     'w690574948': dict(tall={'eucalyptus': .6, 'oak': .4}, low={'oak': .6, 'willow': .4}),
+    'w678143854': dict(tall={'eucalyptus': .94, 'cypress': .06}, low={'eucalyptus': .5, 'willow': .3, 'shrub': .2}),    # Moran Lake grove
+    'w686493774': dict(tall={'eucalyptus': .85, 'cypress': .15}, low={'shrub': .5, 'eucalyptus': .3, 'oak': .2}),       # Escalona Gulch
+    'w687450445': dict(tall={'eucalyptus': .5, 'oak': .3, 'willow': .2}, low={'willow': .5, 'oak': .35, 'shrub': .15}), # Rodeo Creek Gulch
+    'w42747759':  dict(tall={'eucalyptus': .45, 'oak': .35, 'redwood': .1, 'willow': .1}, low={'oak': .5, 'willow': .35, 'shrub': .15}),
+    'w686512124': dict(tall={'eucalyptus': .4, 'redwood': .3, 'oak': .3}, low={'oak': .6, 'willow': .4}),               # Noble Gulch
+    'w686512936': dict(tall={'eucalyptus': .4, 'redwood': .3, 'oak': .3}, low={'oak': .6, 'willow': .4}),
+    'w479803967': dict(tall={'eucalyptus': .55, 'redwood': .25, 'oak': .2}, low={'oak': .6, 'shrub': .2, 'willow': .2}), # Peery Park, Rispin grounds
     'w458603980': dict(tall={'eucalyptus': .6, 'cypress': .4}, low={'shrub': 1}),
 }
 FIELD = ['r7058020', 'r660489']                        # Lighthouse Field
@@ -136,6 +176,13 @@ def trees(c, T, ft):
     # Along the San Lorenzo: willow and cottonwood on the banks, planted sycamore on the levee.
     river = LineString([(-60, -1800), (0, -1500), (250, -1230), (420, -900), (560, -470), (660, -80), (720, 250), (760, 480), (1060, 660), (1400, 760), (1580, 900)])
     near = at2(rasterize(c, [river.buffer(75)], 2)); assign(near & (h >= 9), {'sycamore': .34, 'willow': .3, 'eucalyptus': .14, 'redwood': .1, 'broadleaf': .12}); assign(near & (h < 9), {'willow': .6, 'broadleaf': .22, 'shrub': .18})
+
+    # East of the harbor: willow and sycamore along Soquel Creek and around the lagoons, pine and cypress on the Capitola bluffs.
+    from build import line, osm
+    creek = [LineString(line(c, e['geometry'])) for e in osm(c, 'ways') if e.get('tags', {}).get('name') == 'Soquel Creek']; lagoons = [_poly(w) for w in ft['water'] if w.get('n') in ('Schwan Lagoon', 'Corcoran Lagoon', 'Moran Lake', 'Bonita Lagoon')]
+    m = at2(rasterize(c, [g.buffer(42) for g in creek] + [g.buffer(30) for g in lagoons if not g.is_empty] or [Polygon()], 2)) & (x > 2950)
+    assign(m & (h >= 9), {'sycamore': .24, 'willow': .22, 'eucalyptus': .2, 'redwood': .16, 'oak': .18}); assign(m & (h < 9), {'willow': .55, 'broadleaf': .2, 'oak': .15, 'shrub': .1}); near = near | m
+    m = (dc < 380) & (x > 7450); assign(m & (h >= 7), {'pine': .4, 'cypress': .34, 'eucalyptus': .2, 'oak': .06}); assign(m & (h < 7), {'shrub': .4, 'cypress': .25, 'oak': .2, 'broadleaf': .15})
 
     # Upland: UCSC, Pogonip, the Pasatiempo and DeLaveaga hills. Redwood fills the canyons and north slopes, Douglas fir and
     # tanoak mix in, live oak and bay hold the drier slopes and the meadow edges.

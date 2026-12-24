@@ -50,11 +50,17 @@ def dem_us(c):
     out = c.cache / 'dtm.npy'
     if out.exists(): return 'dtm: cached'
     import rasterio
-    # ArcGIS grows the box until pixels are square in degrees, so ask for a size that already is, then resample.
-    n, w = c.ll(c.x0 - c.cell / 2, c.z0 - c.cell / 2); s, e = c.ll(c.x1 + c.cell / 2, c.z1 + c.cell / 2)
-    p = get('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage', c.cache / 'dtm_sq.tif',
-            params=dict(bbox=f'{w},{s},{e},{n}', bboxSR=4326, imageSR=4326, size=f'{round(c.cols * c.mlat / c.mlon)},{c.rows}', format='tiff', pixelType='F32', interpolation='RSP_BilinearInterpolation', f='image'),
-            check=lambda r: r.content[:2] in (b'II', b'MM'))
+    from rasterio.merge import merge
+    # ArcGIS grows the box until pixels are square in degrees, so ask for sizes that already are, then resample.
+    # Vertical strips, a few pixels of overlap, fetched side by side: one wide request often times out.
+    k = max(1, round((c.x1 - c.x0) / 3500)); W = (c.x1 - c.x0 + c.cell) / k
+    def strip(i):
+        xa, xb = c.x0 - c.cell / 2 + i * W - 12 * (i > 0), c.x0 - c.cell / 2 + (i + 1) * W + 12 * (i < k - 1); n, w = c.ll(xa, c.z0 - c.cell / 2); s, e = c.ll(xb, c.z1 + c.cell / 2)
+        return get('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage', c.cache / f'dtm_{i}of{k}.tif',
+                   params=dict(bbox=f'{w},{s},{e},{n}', bboxSR=4326, imageSR=4326, size=f'{round((xb - xa) / c.cell * c.mlat / c.mlon)},{c.rows}', format='tiff', pixelType='F32', interpolation='RSP_BilinearInterpolation', f='image'),
+                   check=lambda r: r.content[:2] in (b'II', b'MM'))
+    with ThreadPoolExecutor(4) as ex: files = [str(q) for q in ex.map(strip, range(k))]
+    p = c.cache / 'dtm_sq.tif'; merge(files, dst_path=str(p))
     r = warp(str(p), out, c, c.cell); a = np.load(out)
     return f'dtm: {a.shape} {np.nanmin(a):.1f}..{np.nanmax(a):.1f} m'
 

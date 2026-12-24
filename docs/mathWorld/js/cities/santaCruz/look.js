@@ -7,9 +7,11 @@ import { decodeLine, pointInRing } from '../../city/data.js';
 
 /** Facade styles added to the engine's own (see STYLES in js/city/buildings.js for the numbers). */
 export const styles = {
+    victorian: null,                       // not used here; its place goes to bigBox
     lady:      { win: [.34, .6, .22, 0],   mull: [1, 2, .13, 0], wall: [2, .12, .8, .2],  bay: 2.3, floor: 3.4, trim: '#fbf6e8' },
     ladyDark:  { win: [.34, .6, .22, .12], mull: [1, 2, .13, 0], wall: [2, .12, .8, .2],  bay: 2.3, floor: 3.4, trim: '#6d2f32' },
     bungalow:  { win: [.5, .42, .36, 0],   mull: [3, 1, .1, 0],  wall: [2, .14, .88, .2], bay: 3.3, floor: 2.8, trim: '#f3efe2' },
+    bigBox:    { win: [0, 0, .5, 0],       mull: [1, 1, .01, 0], wall: [0, 1, .95, .3],   bay: 9, floor: 8, trim: '#d5d0c3' },
     craftsman: { win: [.5, .42, .36, 0],   mull: [3, 1, .12, 0], wall: [6, .2, .95, .2],  bay: 3.3, floor: 2.8, trim: '#e6dcc2' },
     cottage:   { win: [.42, .44, .36, 0],  mull: [2, 2, .09, 0], wall: [7, .28, .88, .2], bay: 3,   floor: 2.7, trim: '#ffffff' },
     ranch:     { win: [.54, .4, .38, 0],   mull: [2, 1, .07, 0], wall: [0, 1, .95, .25],  bay: 4,   floor: 2.7, trim: '#efece2' },
@@ -42,16 +44,23 @@ const PAINT = {
 
 /** Map id of each district outline. Order matters: the first match wins. */
 const DISTRICTS = [
-    ['mobile', ['r660487', 'r9631713', 'w107771386']], ['beachHill', ['r6935139']], ['flats', ['r6908142']], ['downtown', ['w220185835']], ['oldTown', ['w220380672', 'w220381758']], ['beach', ['r6908143']],
+    ['mobile', ['r660487', 'r9631713', 'w107771386', ...'w281225035 w373936961 w687451444 w40833425 w41171929 w373936623 w373936620 w373936625 w373995628 w36838634 w373937127 w681004081 w373939045 w373937386 w373937388 w684896309 w373938679 w684896282'.split(' ')]], ['beachHill', ['r6935139']], ['flats', ['r6908142']], ['downtown', ['w220185835']], ['oldTown', ['w220380672', 'w220381758']], ['beach', ['r6908143']],
     ['seabright', ['r9640309']], ['westCliff', ['r7071337', 'w219988725']], ['bungalows', ['w220389892', 'w358305040', 'r9628941', 'w220289526', 'r2913931', 'w220346974', 'r3573990']],
     ['hills', ['w220383826', 'w220381759', 'w220343042', 'w220344508', 'w220343234', 'w907248387', 'w219966798', 'w220383149']], ['campus', ['w670613089', 'r812467', 'r812468']], ['industry', ['w219966799', 'r9350739', 'w220005402', 'w34904707', 'w302308407']]
 ];
 /** Streets of the Victorian inventory outside the old town. */
 const VICTORIAN = /^(Ocean View Avenue|Walnut Avenue|Lincoln Street|Chestnut Street|Church Street|Center Street|Locust Street|Union Street|California Street|Laurel Street|Green Street|School Street|Mission Street|High Street|Third Street|3rd Street|2nd Street|1st Street|Main Street|Cliff Street|Broadway|Cayuga Street|East Cliff Drive|King Street|Escalona Drive|Storey Street|Uhden Street|Kaye Street|Branciforte Avenue|North Branciforte Avenue|Soquel Avenue|Cedar Street|Myrtle Street|Washington Street|Rigg Street|Elm Street|Maple Street|New Street|Jackson Street|Blackburn Street|Younglove Avenue|Sylvar Street|Potrero Street|Harbor Street|Barson Street)$/;
 
+/** East of the harbor no outlines are mapped, so the beach neighborhoods are told apart by position. */
+function eastSide(x, z) {
+    if (x > 6800 && x < 7180 && z > -60) return 'village'; if (x >= 7180 && x < 7750 && z > -160 && z < 260) return 'seabright';          // Capitola Village, Depot Hill
+    if (x > 6370 && z > 60 && z < 420) return 'bungalows'; if (x > 5930 && z > 420) return 'westCliff';                                   // Jewel Box, Opal Cliffs
+    if (x > 4950 && z > 1230 || x < 4200 && z > 1000) return 'beach'; return 'other';                                                     // Pleasure Point; Twin Lakes to Santa Maria's
+}
+
 export class Districts {
     constructor(doc) { this.list = []; const by = new Map(); for (const a of doc.areas) { let v = by.get(a.i); if (!v) by.set(a.i, v = []); v.push(a); } for (const [name, ids] of DISTRICTS) for (const id of ids) for (const a of by.get(id) || []) { const p = decodeLine(a.p); let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); } this.list.push({ name, p, x0, x1, z0, z1 }); } }
-    at(x, z) { for (const d of this.list) if (x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1 && pointInRing(d.p, x, z)) return d.name; return z < -1000 && x < -1700 ? 'campus' : 'other'; }
+    at(x, z) { for (const d of this.list) if (x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1 && pointInRing(d.p, x, z)) return d.name; return z < -1000 && x < -1700 ? 'campus' : x > 2950 ? eastSide(x, z) : 'other'; }
 }
 
 const pick = (list, r) => list[Math.min(list.length - 1, r() * list.length | 0)];
@@ -62,7 +71,10 @@ const channels = h => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16),
 export function middle(b) { if (b.mid) return b.mid; let x = 0, z = 0; const n = b.p.length / 2; for (let i = 0; i < b.p.length; i += 2) { x += b.p[i]; z += b.p[i + 1]; } return b.mid = [x / n, z / n]; }
 
 /** Named buildings whose appearance is known. */
+/** Capitola Mall and the large stores around it: blank walls, flat pale roofs. */
+const BIG_BOX = Object.fromEntries(['w30110748', 'w30974569', 'w30974578', 'w30995964', 'w57746107', 'w40474777', 'w727894152', 'r10073339', 'w239725293', 'w34401879'].map((id, i) => [id, { style: 'bigBox', color: ['#e4d9c4', '#d9d2c2', '#cfc4ae', '#e0dacb'][i % 4], roof: 'flat', roofCover: 'membrane', roofColor: '#eeeeea', shop: false }]));
 const KNOWN = {
+    ...BIG_BOX, 'w663058360': { style: 'concrete', color: '#b7b1a5', roof: 'flat', roofCover: 'gravel' },
     'w34321480': { style: 'pacificStucco', shop: false, color: '#ead9b6', roof: 'hip', roofCover: 'tile', roofColor: '#a8593c' },     // Louden Nelson Center (Laurel School)
     'w35473951': { style: 'pacificStucco', shop: false, color: '#efe3c6', roof: 'hip', roofCover: 'tile', roofColor: '#a65a3e' },     // Branciforte School
     'w34254019': { style: 'stoneArch', color: '#dcd3bd', roof: 'flat', roofCover: 'membrane' },                                      // Post Office, 1911
@@ -98,6 +110,7 @@ export function makeBuilding() {
             const near = x > 250 && x < 660 && z > -330 && z < 660; if (b.a > 2600 && h > 12) return { style: 'flats', color: pick(PAINT.flats, r), roof: 'flat', roofCover: 'membrane', shop: near };
             if (near || commerce) return r() < .42 ? { style: 'pacific', color: pick(PAINT.brick, r), roof: 'flat', roofCover: 'membrane', parapet: 1, shop: true } : { style: 'pacificStucco', color: pick(PAINT.shop, r), roof: 'flat', roofCover: red ? 'tile' : 'membrane', parapet: 1, shop: true };
         }
+        if (d === 'village' && (commerce || b.a > 330)) return { style: r() < .5 ? 'pacificStucco' : 'cottage', color: pick(r() < .5 ? PAINT.beach : PAINT.shop, r), roof: b.a < 260 && b.R ? 'gable' : 'flat', slope: .4, roofCover: red ? 'tile' : b.a < 260 ? 'shingle' : 'membrane', parapet: .8, shop: true, chimney: false };
         if (/industrial|warehouse|hangar/.test(k) || d === 'industry' && b.a > 260) return { style: 'warehouse', color: pick(PAINT.industry, r), roof: b.R && b.a < 1400 ? 'gable' : 'flat', slope: .2, roofCover: pale ? 'membrane' : 'metal', chimney: false };
         if (commerce || b.a > 900 && !/apartments/.test(k)) return { style: r() < .3 ? 'pacific' : 'retail', color: pick(r() < .3 ? PAINT.brick : PAINT.shop, r), roof: b.a < 420 && b.R && red ? 'hip' : 'flat', roofCover: red ? 'tile' : 'membrane', shop: !!commerce };
         if (/apartments/.test(k) || b.a > 420) return { style: h > 11 ? 'flats' : r() < .5 ? 'motel' : 'flats', color: pick(PAINT.flats, r), roof: b.R && !pale && b.a < 1300 ? (r() < .5 ? 'hip' : 'gable') : 'flat', slope: .35, roofCover: red ? 'tile' : 'shingle', chimney: false };
@@ -113,10 +126,10 @@ export function makeBuilding() {
 /** Single houses: a mix of eras weighted by neighborhood. */
 function house(b, r, d, h, red, pale, street) {
     const q = r(), tall = h > 6.4, tile = red && r() < .55; if (tile) { b.kind = 'spanish'; return { style: 'spanish', color: pick(['#f0e6d0', '#ece1c8', '#f4eee0', '#e5d3b2'], r), roof: pale ? 'flat' : r() < .5 ? 'hip' : 'gable', slope: .36, roofCover: 'tile', overhang: .3 }; }
-    const lady = d === 'beachHill' ? .6 : d === 'oldTown' ? .46 : VICTORIAN.test(street) && d !== 'hills' ? .3 : d === 'bungalows' || d === 'seabright' ? .07 : 0;
+    const lady = d === 'beachHill' ? .6 : d === 'oldTown' ? .46 : d === 'village' ? .16 : VICTORIAN.test(street) && d !== 'hills' ? .3 : d === 'bungalows' || d === 'seabright' ? .07 : 0;
     if (q < lady && (tall || q < lady * .55)) { b.kind = 'lady'; return { style: r() < .22 ? 'ladyDark' : 'lady', color: pick(PAINT.lady, r), roof: r() < .72 ? 'gable' : 'hip', slope: .85, overhang: .4, chimney: r() < .5, chimneyColor: '#8b5040' }; }
     const flat = !b.R || pale && r() < .3; const w = r();
-    const mix = { beachHill: [.2, .3, .2, .1, .2], oldTown: [.5, .14, .14, .12, .1], flats: [.34, .46, .02, .16, .02], beach: [.2, .5, .1, .14, .06], seabright: [.36, .3, .1, .1, .14], westCliff: [.22, .24, .1, .22, .22], bungalows: [.46, .18, .1, .2, .06], hills: [.06, .04, .1, .68, .12], other: [.32, .16, .1, .34, .08], downtown: [.5, .2, .1, .1, .1], industry: [.3, .2, .1, .3, .1] }[d] || [.3, .2, .1, .3, .1];
+    const mix = { beachHill: [.2, .3, .2, .1, .2], oldTown: [.5, .14, .14, .12, .1], flats: [.34, .46, .02, .16, .02], beach: [.2, .5, .1, .14, .06], village: [.24, .56, .08, .04, .08], seabright: [.36, .3, .1, .1, .14], westCliff: [.22, .24, .1, .22, .22], bungalows: [.46, .18, .1, .2, .06], hills: [.06, .04, .1, .68, .12], other: [.32, .16, .1, .34, .08], downtown: [.5, .2, .1, .1, .1], industry: [.3, .2, .1, .3, .1] }[d] || [.3, .2, .1, .3, .1];
     let i = 0, s = w; while (i < 4 && (s -= mix[i]) > 0) i++;
     b.kind = ['bungalow', 'cottage', 'craftsman', 'ranch', 'modern'][i];
     return [
