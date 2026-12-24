@@ -1,4 +1,5 @@
 /** Montréal: one continuous city between Westmount, the Plateau, the river and Île Sainte-Hélène, on a clear early-autumn afternoon. */
+import { montreal as regions } from '../districts.js';
 import styles from './styles.js';
 import trees from './trees.js';
 import { Fronts } from './fronts.js';
@@ -14,6 +15,7 @@ const oldTown = road => /^(old|port)$/.test(zoneOf(road.p[0], road.p[1]));
 
 let look = null, plexes = null, fences = [];
 export default {
+    regions,
     id: 'montreal',
     sky: { azimuth: 240, elevation: 33, sun: '#ffe6bd', sunPower: 3.5, zenith: '#2c66b0', horizon: '#bcd3e4', haze: '#d3dde2', skyLight: '#bccfe2', ground: '#84796a', ambient: 1.7, clouds: .3, fog: [2200, 30000] },
     water: { deep: '#2f4a4c', shallow: '#55706a', surf: 0, foam: 0, wave: .5 },

@@ -30,4 +30,4 @@ function steeples(m) {
         m.bar([0, top - 2, 0], [0, top + 1, 0], .06, '#b3913f', 'metal'); m.block3(0, top + .1, 0, .9, .1, .1, '#b3913f', 'metal');
     }));
 }
-export default [landmark('Clochers', gps(0, 0), 0, [], steeples, { y: 0 })];
+export default [{ citywide: true, ...landmark('Clochers', gps(0, 0), 0, [], steeples, { y: 0 }) }];

@@ -122,7 +122,7 @@ const LOCATION_TREE = {
     },
     santaBarbara: {
         children: cityChildren('santaBarbara'),
-        focusLat: 34.42, focusLon: -119.70, focusHeight: 20000
+        focusLat: 34.426, focusLon: -119.749, focusHeight: 28000
     },
     la: {
         children: ['topanga', 'venice', 'santaMonica', 'malibu', 'ucla', 'laguna'],

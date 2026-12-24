@@ -89,7 +89,9 @@ function laneLine(g, r, off, dash, gap, width, color, only = 0) {
 async function paint(x0, z0, size, px) {
     const c = new OffscreenCanvas(px, px), g = c.getContext('2d', { alpha: false }), k = px / size, mpp = size / px, x1 = x0 + size, z1 = z0 + size, B = F.meta.bounds;
     g.fillStyle = S.ground || '#7d7a66'; g.fillRect(0, 0, px, px); g.imageSmoothingQuality = 'high'; g.setTransform(k, 0, 0, k, -x0 * k, -z0 * k);
-    if (size > 1800) {
+    // Keep full-resolution aerial tiles local. The overview covers distant terrain,
+    // while roads and buildings retain their own levels of detail.
+    if (size > 192) {
         overview ||= fetch(base + 'overview.webp').then(r => r.blob()).then(createImageBitmap); const o = await overview; g.drawImage(o, B.x0, B.z0, B.x1 - B.x0, B.z1 - B.z0);
     } else {
         const jobs = []; for (let i = Math.floor((x0 - B.x0) / 1024); i <= Math.floor((x1 - B.x0 - .01) / 1024); i++) for (let j = Math.floor((z0 - B.z0) / 1024); j <= Math.floor((z1 - B.z0 - .01) / 1024); j++) jobs.push(image(i, j).then(b => [i, j, b]));

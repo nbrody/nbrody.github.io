@@ -6,16 +6,19 @@
  */
 import santaCruz from './santaCruz/destinations.js';
 import santaBarbara from './santaBarbara/destinations.js';
+import goleta from './goleta/destinations.js';
+import montecito from './montecito/destinations.js';
 import islaVista from './islaVista/destinations.js';
 import felton from './felton/destinations.js';
 import montreal from './montreal/destinations.js';
 import { CityLocation } from '../city/CityLocation.js';
 
-const LABELS = { santaCruz: 'Santa Cruz', santaBarbara: 'Santa Barbara', islaVista: 'Santa Barbara', felton: 'Santa Cruz', montreal: 'Montréal' };
+const LABELS = { santaCruz: 'Santa Cruz', santaBarbara: 'Santa Barbara', goleta: 'Goleta', montecito: 'Montecito', islaVista: 'Santa Barbara', felton: 'Santa Cruz', montreal: 'Montréal' };
 /** Atlas node whose children are the city's arrival points. */
-export const CITY_NODES = { santaCruz: 'santaCruz', santaBarbara: 'santaBarbara', islaVista: 'santaBarbara', felton: 'santaCruz', montreal: 'montreal' };
-const TABLES = { santaCruz, santaBarbara, islaVista, felton, montreal };
+export const CITY_NODES = { santaCruz: 'santaCruz', santaBarbara: 'santaBarbara', goleta: 'santaBarbara', montecito: 'santaBarbara', islaVista: 'santaBarbara', felton: 'santaCruz', montreal: 'montreal' };
+const TABLES = { santaCruz, santaBarbara, goleta, montecito, islaVista, felton, montreal };
 const LOADERS = {
+    goleta: () => import('./goleta/index.js'), montecito: () => import('./montecito/index.js'),
     santaCruz: () => import('./santaCruz/index.js'), santaBarbara: () => import('./santaBarbara/index.js'),
     islaVista: () => import('./islaVista/index.js'), felton: () => import('./felton/index.js'), montreal: () => import('./montreal/index.js')
 };

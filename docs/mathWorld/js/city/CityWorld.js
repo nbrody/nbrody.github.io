@@ -34,7 +34,14 @@ export class CityWorld {
         const initial = regions && regionAt(regions, start.x, start.z);
         const [hb, features, tb, fb, farImg] = await Promise.all([fetchGz(this.base + 'height.bin'), fetchGz(this.base + 'features.json'), this.treeData(initial), fetchGz(this.base + 'far.bin'), loader.loadAsync(this.base + 'far.webp')]);
         const doc = this.doc = JSON.parse(new TextDecoder().decode(features)); const H = meta.height; this.field = new HeightField(decodeHeights(hb, H.cols, H.rows, H.scale, H.offset), H.cols, H.rows, H.cell, x0, z0); if (doc.sea) this.openEdges();
-        const marks = (this.config.landmarks || []); this.replaced = new Set(marks.flatMap(m => m.replaces || [])); this.decks = new Decks(); this.solids = new Solids(); this.config.prepare?.(this, doc);
+        // GPS-anchored models follow the same boundaries as their trees. City-wide
+        // builders without an anchor (such as the river) stay shared.
+        const marks = this.marks = (this.config.landmarks || []).map(mark => {
+            if (!regions || mark.region || mark.citywide || !mark.at) return mark;
+            const { x, z } = this.frame.toLocal(...mark.at);
+            return { ...mark, region: regionAt(regions, x, z).id };
+        });
+        this.replaced = new Set(marks.flatMap(m => m.replaces || [])); this.decks = new Decks(); this.solids = new Solids(); this.config.prepare?.(this, doc);
         this.sky = new Sky(this); this.root.add(this.sky.group); this.env = this.sky.environment(this.renderer); const { fog, haze } = this.sky.o; this.atmosphere = { color: haze, near: fog[0], far: fog[1] };
         this.ground = new Ground(this); this.root.add(this.ground.group); const tex = new THREE.Texture(farImg); tex.flipY = false; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true; const f = meta.far; this.ground.addBackdrop(decodeHeights(fb, f.n, f.n, f.scale, f.offset), f.n, f.radius, tex, doc.sea); flipV(this.ground.backdrop.geometry);
         this.bedTexture = this.bed(); this.water = new Water(this, doc.water, doc.sea); this.root.add(this.water.group);
@@ -73,7 +80,7 @@ export class CityWorld {
         if (this.disposed) return;
         const trees = this.prepareTrees(data, region);
         this.buildings.activate(region.id);
-        await this.buildMarks(this.config.landmarks.filter(m => m.region === region.id), true);
+        await this.buildMarks(this.marks.filter(m => m.region === region.id), true);
         // Bound main-thread work while the player is moving across a boundary.
         for (let i = 0; i < trees.n; i += 8192) {
             if (this.disposed) return;
