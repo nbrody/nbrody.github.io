@@ -24,62 +24,153 @@ function interactive(svg, update, key) {
     key(Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft'),Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp'));
   };
 }
-const clamp = n => Math.max(18, Math.min(302,n));
-const hull = document.querySelector('#hull');
-const points = [[211,36],[103,44],[35,151],[87,260],[195,290],[284,186],[268,98],[180,115],[116,177],[199,211]];
-let active = 0;
-function drawHull() {
-  hull.replaceChildren();
-  const sorted = [...points].sort(([x,y],[u,v])=>x-u||y-v);
-  function chain(list) {
-    const line = [];
-    for (const [x,y] of list) {
-      while (line.length>1) {
-        const [a,b]=line.at(-2), [c,d]=line.at(-1);
-        if ((c-a)*(y-b)>(d-b)*(x-a)) break;
-        line.pop();
-      }
-      line.push([x,y]);
-    }
-    return line.slice(0,-1);
+const readout = document.querySelector('#figure-value');
+function slider(svg, min, max, render) {
+  svg.setAttribute('aria-valuemin',min);
+  svg.setAttribute('aria-valuemax',max);
+  let value, active = false;
+  function set(v) {
+    value = Math.max(min, Math.min(max, Math.round(v)));
+    const description = render(value);
+    svg.setAttribute('aria-valuenow',value);
+    svg.setAttribute('aria-valuetext',description);
+    if (active) readout.textContent = description;
   }
-  const boundary = [...chain(sorted), ...chain(sorted.reverse())];
-  trace(hull,[...boundary,boundary[0]],blue,2,'#dfebf1');
-  points.forEach((p,i)=>{
-    for (const q of points.slice(i+1)) trace(hull,[p,q],'#7193ac',.65);
+  function show() {
+    active = true;
+    readout.textContent = svg.getAttribute('aria-valuetext');
+  }
+  function hide() {
+    if (active && readout.textContent === svg.getAttribute('aria-valuetext')) readout.textContent = '';
+    active = false;
+  }
+  svg.onpointerenter = svg.onfocus = show;
+  svg.onpointerleave = svg.onblur = hide;
+  svg.addEventListener('pointerdown',show);
+  interactive(svg, x=>set(min + (max-min)*(x-18)/284), (dx,dy)=>{
+    show();
+    set(value+dx-dy);
   });
-  points.forEach((p,i)=>dot(hull,p,i===active?7:4.6,i===active?gold:blue));
+  svg.addEventListener('keydown',e=>{
+    if (e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    show();
+    set(e.key === 'Home' ? min : max);
+  });
+  return set;
 }
-interactive(hull,(x,y,start)=>{
-  if(start) {
-    const distances=points.map(([u,v])=>Math.hypot(x-u,y-v));
-    active=distances.indexOf(Math.min(...distances));
-  }
-  points[active]=[clamp(x),clamp(y)];
-  drawHull();
-},(dx,dy)=>{const [x,y]=points[active];points[active]=[clamp(x+dx*6),clamp(y+dy*6)];drawHull();});
-drawHull();
 
-// The path to a leaf specifies successive binary digits, least significant first.
-const tree = document.querySelector('#adic');
-let leaf = 49;
-function drawTree() {
-  tree.replaceChildren();
-  function branch(parent,level,k) {
-    const angle = 2*Math.PI*(k+.5)/2**level - Math.PI/2;
-    const r = [0,37,75,106,127,140,149][level];
-    const child=[160+r*Math.cos(angle),160+r*Math.sin(angle)];
-    const selected = leaf >> (6-level) === k;
-    const color=selected?gold:level<4?blue:'#7096ad';
-    if(level) trace(tree,[parent,child],color,selected?3:2.6-level*.25);
-    if(level<6) for(const bit of [0,1]) branch(child,level+1,2*k+bit);
-    dot(tree,child,selected?5:5-level*.45,color);
+// A prime enters at x = log(p/3) and leaves at log(p).
+function primeWindow() {
+  const svg = document.querySelector('#prime-window');
+  const start = 3, end = 10, ratio = 3;
+  const limit = Math.floor(ratio*Math.exp(end));
+  const composite = new Uint8Array(limit+1);
+  const events = [];
+  let sum = 0;
+  for (let p=2; p<=limit; p++) {
+    if (composite[p]) continue;
+    for (let k=p*p; k<=limit; k+=p) composite[k] = 1;
+    const exit = Math.log(p);
+    if (exit <= start) continue;
+    const enter = Math.log(p/ratio), weight = (p-1)*exit/(p*p);
+    if (enter <= start) sum += weight;
+    else events.push([enter,weight]);
+    if (exit <= end) events.push([exit,-weight]);
   }
-  branch(null,0,0);
+  events.sort(([a],[b])=>a-b);
+  const samples = [[start,sum]];
+  for (const [x,change] of events) samples.push([x,sum+=change]);
+  samples.push([end,sum]);
+  const X = x=>18+284*(x-start)/(end-start);
+  const Y = s=>45+230*(1.13-s)/.30;
+  // Keep the vertical jumps, even when several primes cross in one pixel.
+  let d = '';
+  for (const [x,s] of samples) {
+    const u = X(x).toFixed(2), v = Y(s).toFixed(2);
+    d += d ? 'H'+u+'V'+v : 'M'+u+' '+v;
+  }
+  add(svg,'path',{d,stroke:blue,'stroke-width':1.65,'stroke-linejoin':'round',fill:'none'});
+  const level = Y(Math.log(ratio));
+  add(svg,'line',{x1:12,x2:308,y1:level,y2:level,stroke:gold,'stroke-width':1.6,'stroke-dasharray':'6 5'});
+  const point = dot(svg,[0,0],6,gold);
+  point.setAttribute('stroke','var(--paper)');
+  point.setAttribute('stroke-width',1.5);
+  const select = slider(svg,100*start,100*end,value=>{
+    const x = value/100;
+    let lo = 0, hi = samples.length;
+    while (lo+1<hi) {
+      const mid = (lo+hi)>>1;
+      if (samples[mid][0] <= x) lo=mid;
+      else hi=mid;
+    }
+    const s = samples[lo][1];
+    point.setAttribute('cx',X(x));
+    point.setAttribute('cy',Y(s));
+    return 'x = '+x.toFixed(2)+'  ·  Weighted sum '+s.toFixed(4)+'  ·  log 3 ≈ 1.0986';
+  });
+  select(450);
 }
-interactive(tree,(x,y)=>{leaf=Math.floor(64*(Math.atan2(y-160,x-160)/(2*Math.PI)+1.25))%64;drawTree();},
-  (dx,dy)=>{leaf=(leaf+dx+dy*8+64)%64;drawTree();});
-drawTree();
+primeWindow();
+
+// Rows of a nonsingular integer matrix with determinant 420.
+const matrix = [
+  '----+--+++', '+-+0+----+', '----0+0-0-', '+--000-+++', '0+0+++--+-',
+  '-+-+00+---', '+--++---++', '+--+0-++0+', '+--+-+-+-0', '+0++------'
+].map(row=>Array.from(row,c=>c==='-' ? -1 : Number(c==='+')));
+
+function dependentRows(p) {
+  const basis = [], lost = [];
+  matrix.forEach((row,i)=>{
+    const a = row.map(v=>(v+p)%p);
+    for (let j=0;j<a.length;j++) {
+      if (!a[j]) continue;
+      if (!basis[j]) {
+        let inverse=1;
+        while ((a[j]*inverse)%p!==1) inverse++;
+        basis[j]=a.map(v=>v*inverse%p);
+        return;
+      }
+      const multiplier=a[j];
+      for (let k=j;k<a.length;k++) a[k]=(a[k]-multiplier*basis[j][k]%p+p)%p;
+    }
+    lost.push(i);
+  });
+  return lost;
+}
+
+function rankDrops() {
+  const svg = document.querySelector('#rank-drops');
+  const primes = [2,3,5,7,11,13,17];
+  const coord = i=>160+25*(i-4.5);
+  const select = slider(svg,0,primes.length-1,index=>{
+    const p=primes[index], lost=dependentRows(p);
+    svg.replaceChildren();
+    for (const i of lost) {
+      add(svg,'rect',{x:30,y:coord(i)-11,width:260,height:22,fill:'#f1e4d2'});
+      dot(svg,[311,coord(i)],4.3,gold);
+    }
+    for (const side of [-1,1]) {
+      const x=160+side*140;
+      trace(svg,[[x-side*10,31],[x,31],[x,289],[x-side*10,289]],blue,2.2);
+    }
+    matrix.forEach((row,i)=>{
+      const color = lost.includes(i) ? gold : blue;
+      row.forEach((n,j)=>{
+        const at = [coord(j),coord(i)];
+        if (!n) dot(svg,at,1.8,pale);
+        else {
+          const entry = dot(svg,at,6,n>0 ? color : 'var(--paper)');
+          entry.setAttribute('stroke',color);
+          entry.setAttribute('stroke-width',2);
+        }
+      });
+    });
+    return 'det M = 420  ·  Rank '+(10-lost.length)+' modulo '+p;
+  });
+  select(0);
+}
+rankDrops();
 
 // Euler–Maclaurin through B2 for zeta(1/2 + it), 0 <= t <= 36.
 function zeta(t) {

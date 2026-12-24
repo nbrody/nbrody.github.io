@@ -1,7 +1,9 @@
 .hero {display:block;text-align:center;padding:clamp(32px,5vw,66px) 0 10px}
 .hero h1 {font-size:clamp(30px,6.1vw,76px);margin-bottom:10px;letter-spacing:-.04em}
 .hero .eyebrow {text-wrap:balance}
-.math-gallery {max-width:1000px;padding-bottom:30px}
+.math-gallery {position:relative;max-width:1000px;padding-bottom:30px}
+.math-gallery svg[role=slider] {touch-action:pan-y;cursor:ew-resize}
+#figure-value {position:absolute;bottom:4px;left:0;width:100%;text-align:center;color:var(--blue);font:clamp(12px,2.9vw,17px)/1.1 var(--body);font-variant-numeric:tabular-nums;white-space:pre;pointer-events:none}
 .math-gallery svg {width:100%;touch-action:none;cursor:grab;overflow:visible}
 .math-gallery svg:active {cursor:grabbing}
 .math-gallery svg:focus-visible {outline:2px solid var(--blue)}
@@ -10,7 +12,7 @@
 .letter a,.privacy a {color:var(--blue);text-decoration-thickness:1px}
 textarea {width:100%;min-height:12em}
 #status {font-size:16px;margin:10px 0 0}
-@media(max-width:650px){.hero h1{font-size:7.7vw}.math-gallery{padding-bottom:18px}.form-heading h2{font-size:27px}}
+@media(max-width:650px){.hero h1{font-size:7.7vw}.math-gallery{padding-bottom:22px}.form-heading h2{font-size:27px}}
 
 .explorer {max-width:920px;border-top:1px solid var(--line);padding-block:36px 40px}
 .explorer-heading,.zeta-tools {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
