@@ -36,6 +36,12 @@
 }
 .hand hw-run.bold svg { stroke-width: 21; }
 
+/* The matrix editor: brackets that span both rows, and generator names large enough to read */
+.hand body .matrix-bracket { font-family: 'Nic TeX Size3', 'Nic Hand' !important; font-size: 23px; }
+.hand .matrix-label { font-size: 16px; color: var(--ink); }
+.hand .isometry-btn > * { position: relative; top: -.14em; }
+.hand .isometry-btn sub { top: .14em; margin-left: .1em; font-size: .6em !important; line-height: 0; vertical-align: baseline; }
+
 /* MathJax keeps its layout; only the glyphs change. MJXZERO (zero metrics) must stay first: it sets the baseline.
    MathJax's own faces remain as the fallback. */
 .hand mjx-c::before { font-family: MJXZERO, 'Nic TeX Main', MJXTEX !important; }

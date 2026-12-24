@@ -12,7 +12,7 @@
     const UNIT = 0.48, BEARING = 11, CACHE = 4000;      // em per x-height; hundredths of one
     const INK = /[A-Za-z0-9éÉ’‘“”"'!(),+\-.\/:;=?]+/g;
     const SKIP = 'script,style,noscript,template,textarea,select,svg,math,hw-run,mjx-container,' +
-        '.mq-math-mode,.mq-editable-field,[contenteditable="true"]';
+        '.matrix-bracket,.mq-math-mode,.mq-editable-field,[contenteditable="true"]';
     const TEX = /\\[([\])]|\$/;     // not typeset yet; MathJax will replace it and we will see that
     const NS = 'http://www.w3.org/2000/svg';
 
@@ -37,6 +37,8 @@
         for (const m of text.matchAll(INK)) {
             if (m.index > at) parts.push({ text: text.slice(at, m.index) });
             const word = caps ? m[0].toUpperCase() : m[0];
+            // Generator names (g1, g2, or a g before a <sub>) stay in the baked face, whose g cannot be taken for a q.
+            if (/^g\d*\W*$/.test(m[0])) { parts.push({ text: m[0] }); at = m.index + m[0].length; continue; }
             // The same words in the same place keep their shape when the app rewrites them.
             const v = n++ % VARIANTS;
             parts.push({ text: m[0], word, v, key: v + word });

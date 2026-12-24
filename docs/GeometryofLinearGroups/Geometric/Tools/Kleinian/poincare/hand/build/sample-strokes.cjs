@@ -34,6 +34,29 @@ const turn = (g, deg) => {
     return home(map(centered(g), (x, y) => [c * x - s * y, s * x + c * y - 0.62]));
 };
 
+// One of the handwritten samples stored in the letter model, with its lowest point at `bottom`.
+function written(c, i, bottom) {
+    const g = letters.glyphs[c][i][0], { l, b } = bounds(g);
+    return map(g, (x, y) => [(x - l) / 1000, (y - b) / 1000 + bottom]);
+}
+// A stroke as a parabola x(y): keeps the slant and depth of a parenthesis, and drops the
+// ticks and corners at its ends, which look like mistakes at the size of a matrix.
+function arc(g) {
+    const { t, b } = bounds(g), S = [], A = [0, 1, 2].map(() => [0, 0, 0, 0]);
+    for (const s of g) for (let i = 1; i < s.length; i++) for (let j = 0; j < 8; j++)
+        S.push([0, 1].map(k => s[i - 1][k] + (s[i][k] - s[i - 1][k]) * j / 8));
+    for (const [x, y] of S) {
+        const u = 2 * (y - t) / (b - t) - 1, r = [1, u, u * u, x];
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) A[i][j] += r[i] * r[j];
+    }
+    for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) if (k !== i) {
+        const f = A[k][i] / A[i][i];
+        for (let j = 0; j < 4; j++) A[k][j] -= f * A[i][j];
+    }
+    const [p, q, r] = A.map((row, i) => row[3] / row[i]);
+    return home([Array.from({ length: 31 }, (_, i) => { const u = i / 15 - 1; return [p + q * u + r * u * u, t + (b - t) * i / 30]; })]);
+}
+
 const MATH = {
     'α': 'alpha', 'β': 'beta', 'γ': 'gamma', 'δ': 'delta', 'ε': 'varepsilon', 'ϵ': 'varepsilon', 'θ': 'theta',
     'μ': 'mu', 'π': 'pi', 'ρ': 'rho', 'σ': 'sigma', 'τ': 'tau', 'φ': 'varphi', 'ϕ': 'varphi', 'ψ': 'psi',
@@ -58,6 +81,11 @@ function sample(v) {
     // In running text there is no bar to meet, and a bare radical reads as a check mark: keep a flag of it.
     const [px, py] = G['√'][0].at(-1);
     G['\uE000'] = map([[...G['√'][0], [px + 0.25, py - 0.03], [px + 0.6, py - 0.04]]], (x, y) => [x, 1.25 * y]);
+
+    // The model's g has a small bowl and a faint hook, and at 13px "g₁" reads as "q₁".
+    // These samples have a round bowl and a tail that curls back.
+    G['g'] = written('g', [5, 4, 3][v], 1.13);
+    G['('] = arc(written('(', [2, 4, 0][v], 0.32)); G[')'] = arc(written(')', [2, 3, 0][v], 0.32));
 
     // Characters the models were not trained on, assembled from ones they were.
     const dot = G['.'], dash = G['-'], o = G['o'];

@@ -17,5 +17,8 @@ node build/sample-strokes.cjs ../../../../../../handwriting > /tmp/strokes.json
 /tmp/hand/bin/python build/build_fonts.py /tmp/strokes.json ../../vendor/mathjax/output/chtml/fonts/woff-v2 .
 ```
 
+`g` and the parentheses in the faces come from the handwritten samples stored in the V3 model, not its
+decoder: at 13px the decoded `g` reads as `q`, and the decoded `(` has corners that show at matrix size.
+
 Characters neither model was trained on are assembled in `build/sample-strokes.cjs`. Most are built
 from trained strokes (é, %, …, ½, ↗); λ, ζ, Γ, ✓, ∠ and | are drawn by hand there. `&` is written `+`.
