@@ -30,3 +30,16 @@ export const montecito = rows(
     [370, ['foothills', -680], ['upperVillage']],
     [Infinity, ['lowerVillage', -620], ['miramar']]
 );
+export const hopeRanch = rows(
+    [-150, ['valley', 1000], ['upperState']],
+    [Infinity, ['goletaBeach', -1350], ['hopeRanch', 1350], ['mesa']]
+);
+
+// The denser Berkeley and downtown Oakland bands use narrower central sections.
+export const eastBay = rows(
+    [-4500, ['northBerkeley', -790], ['northHills']],
+    [-2270, ['westBerkeley', -910], ['cal', 1250], ['claremont']],
+    [180, ['southBerkeley', -560], ['rockridge']],
+    [2570, ['emeryville', -860], ['temescal', 1040], ['piedmont']],
+    [Infinity, ['westOakland', -1900], ['uptown', 110], ['lakeshore', 1880], ['eastOakland']]
+);

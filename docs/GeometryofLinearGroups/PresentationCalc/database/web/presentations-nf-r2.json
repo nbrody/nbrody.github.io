@@ -1,1 +1,1 @@
-[]
+[{"key":"r2:0 0;1 0;-1 -1;-1 -1|1 0;0 -1/2;0 -1/2;-1 0","kind":"numberRing","file":"nf-00.json.gz","pres":{"index":2688,"nGenerators":16128,"nRelators":145151,"route":"table","tableFrom":"coset enumeration","kernelIndex":1}},{"key":"r2:0 0;1 0;-1 -1;-1 0|0 0;1 0;0 1/2;0 0","kind":"numberRing","file":"nf-04.json.gz","pres":{"index":14112,"nGenerators":84672,"nRelators":381023,"route":"table","tableFrom":"coset enumeration","kernelIndex":1}}]

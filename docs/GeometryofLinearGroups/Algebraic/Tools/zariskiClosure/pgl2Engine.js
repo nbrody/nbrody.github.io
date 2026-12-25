@@ -5,7 +5,7 @@
  *     entries K by a compositum computation (Trager-style, via the tensor algebra), choosing the
  *     factor that matches its principal complex value, so relations like √-2 = i√2 hold.
  *  2. Over Q̄ the closure is classified exactly: the K-span of Γ decides reducibility (Burnside);
- *     orders of elements come from Kronecker's theorem on tr²/det - 2; imprimitive groups are
+ *     orders use an exact trace recurrence and the cyclotomic degree bound; imprimitive groups are
  *     detected through a regular semisimple element; primitive finite groups (A4, S4, A5) by
  *     enumeration.
  *  3. For Zariski-dense Γ: the invariant trace field k = Q(tr Ad Γ) is read off the Q-span of
@@ -555,30 +555,25 @@ function signAtRoot(A, g, lo, hi) {
 
 // ─────────────────────── element orders ───────────────────────
 
-/** Finite order forces tr²/det = 2 + ζ + ζ⁻¹ ∈ [0, 4] in every embedding; this screens the rest out. */
-const maybeFiniteNum = (tau) => Math.abs(tau.im) < 1e-7 * Math.max(1, Math.abs(tau.re)) && tau.re > -1e-7 && tau.re < 4 + 1e-7;
-
-/** Order of g in PGL_2 (Infinity if infinite). */
+// If an eigenvalue ratio is a primitive m-th root, phi(m) <= 2d and
+// phi(m)^2 >= m/2. The trace recurrence avoids choosing an embedding.
 function elementOrder(F, M, g) {
     const K = F.alg;
     if (M.isScalar(g)) return 1;
-    const tau = K.mul(K.mul(M.tr(g), M.tr(g)), K.inv(M.det(g)));
-    const t = K.sub(tau, K.fromRat(Rint(2)));
-    if (K.isZero(K.sub(tau, K.fromRat(Rint(4))))) return Infinity; // parabolic
-    if (!maybeFiniteNum(F.numeric(tau))) return Infinity;
+    const two = K.fromRat(Rint(2));
+    const t = K.sub(K.mul(K.mul(M.tr(g), M.tr(g)), K.inv(M.det(g))), two);
+    if (K.isZero(K.sub(t, two))) return Infinity; // nonscalar unipotent
+    if (t.slice(1).every(x => x.isZero())) {
+        if (!t[0].isInt()) return Infinity;
+        return ({ '-2': 2, '-1': 3, '0': 4, '1': 6 })[String(t[0].n)] ?? Infinity;
+    }
     const mp = K.minpoly(t);
-    if (!mp.every((c) => c.isInt())) return Infinity;
-    // Kronecker: t = ζ + ζ⁻¹ for a root of unity ζ iff every conjugate is real and in [−2, 2]
-    const deg = mp.length - 1;
-    const inside = rootsIn(mp, Rint(-2), Rint(2)) + (qpEvalRat(mp, Rint(-2)).isZero() ? 1 : 0);
-    if (inside !== deg) return Infinity;
-    // find n numerically, then confirm g^n is scalar
-    const tn = F.numeric(t).re, ang = Math.acos(Math.max(-1, Math.min(1, tn / 2))) / (2 * Math.PI);
-    for (let n = 2; n <= 2000; n++) {
-        const j = Math.round(ang * n);
-        if (Math.abs(ang * n - j) > 1e-7) continue;
-        let P = g; for (let e = 1; e < n; e++) P = M.mul(P, g);
-        if (M.isScalar(P)) return n;
+    if (!mp.every(c => c.isInt())) return Infinity;
+    const degree = mp.length - 1;
+    let a = two, b = t;
+    for (let j = 2; j <= 8 * degree * degree; ++j) {
+        [a, b] = [b, K.sub(K.mul(t, b), a)];
+        if (K.isZero(K.sub(b, two))) return j;
     }
     return Infinity;
 }
@@ -625,8 +620,8 @@ function analyzeAsts(asts, first = [], opts = {}) {
     };
     const live = mats.filter((g) => !M.isScalar(g));
     const out = { ok: true, field, gens };
-    out.closure = classify(F, M, live);
-    if (out.closure.kind === 'dense') out.arith = arithmetic(F, M, live, opts);
+    out.closure = classify(F, M, live, gens.filter(g => g.type !== 'identity').map(g => g.order ?? Infinity));
+    if (out.closure.kind === 'dense' && !opts.geometryOnly) out.arith = arithmetic(F, M, live, opts);
     return out;
 }
 const sub = (k) => String(k).split('').map((ch) => '₀₁₂₃₄₅₆₇₈₉'[+ch]).join('');
@@ -646,80 +641,85 @@ function spanDim(K, M, gens) {
     return basis.length;
 }
 
-function classify(F, M, gens) {
+// Exact geometric closure, in the original coordinates. Ordinary commutation
+// with a nonscalar semisimple matrix cuts out the torus, even for an involution.
+function classify(F, M, gens, orders = gens.map(g => elementOrder(F, M, g))) {
     const K = F.alg;
-    if (!gens.length) return { kind: 'trivial', tex: '\\{1\\}', dim: 0, summary: 'Every generator is scalar, so the group is trivial in PGL₂.' };
-    const orders = gens.map((g) => elementOrder(F, M, g));
-    const commute = (a, b) => M.projEq(M.mul(a, b), M.mul(b, a));
-    const tauOf = (g) => K.mul(K.mul(M.tr(g), M.tr(g)), K.inv(M.det(g)));
-    const isParabolic = (g) => K.isZero(K.sub(tauOf(g), K.fromRat(Rint(4))));
-    const isInvolution = (g) => K.isZero(M.tr(g));
-    const lcm = (a, b) => { const g = (x, y) => (y ? g(y, x % y) : x); return a / g(a, b) * b; };
+    const matrix = g => '\\begin{pmatrix}' + g.map(x => F.tex(x)).reduce((s,x,i) => s + (i === 2 ? '\\\\' : '&') + x) + '\\end{pmatrix}';
+    const pair = g => M.scale(g, K.inv(g.find(x => !K.isZero(x))));
+    const finite = points => {
+        const n = points.length;
+        const name = n === 1 ? {tex:'\\{1\\}', words:'the trivial group'} : finiteName(F,M,points,gens);
+        return {kind:n === 1 ? 'trivial' : 'finite', dim:0, order:n, tex:name.tex,
+            summary:'The group is ' + name.words + ' of order ' + n + '.',
+            pointsTex:points.map(g => matrix(pair(g)))};
+    };
+    if (!gens.length) return finite([M.id()]);
+    const parabolic = g => K.isZero(K.sub(K.mul(M.tr(g),M.tr(g)),K.scale(M.det(g),Rint(4))));
+    const infinity = {kind:'dense', tex:'\\mathrm{PGL}_2', dim:3,
+        summary:'The group is infinite and preserves neither a point nor an unordered pair, so its Zariski closure is PGL₂.'};
+    // The span has dimension < 4 exactly when there is a common geometric
+    // eigenline (Burnside). In the triangular case a nonzero additive
+    // commutator has that line as its image.
+    if (spanDim(K, M, gens) < 4) {
+        const g = gens[0];
+        let N;
+        for (const h of gens) {
+            const hg = M.mul(h,g);
+            const D = M.mul(g,h).map((x,i) => K.sub(x,hg[i]));
+            if (D.some(x => !K.isZero(x))) { N = D; break; }
+        }
+        if (!N && !parabolic(g)) {
+            if (orders.every(Number.isFinite)) return finite(enumerate(M,gens,8*F.n*F.n+1));
+            return {kind:'torus',tex:'\\mathbb{G}_m',dim:1,summary:'The group is infinite and fixes both eigenlines.',
+                equationsTex:'XT=TX,\\quad T='+matrix(pair(g))};
+        }
+        if (!N) {
+            const tr2 = K.mul(M.tr(g), K.inv(K.fromRat(Rint(2))));
+            N = g.map((x,i) => i%3 ? x : K.sub(x,tr2));
+        }
+        // With columns (v,u), v spans the fixed line. Write the equations
+        // homogeneously, so the choice of representative of X does not matter.
+        const [a,b] = K.isZero(N[0]) && K.isZero(N[2]) ? [N[1],N[3]] : [N[0],N[2]];
+        const z = K.fromRat(R0), e = K.isZero(a);
+        const T = [a,e ? K.one() : z,b,e ? z : K.one()];
+        const gcd = (a,b) => b ? gcd(b,a%b) : a;
+        let m = 1;
+        for (let i=0;i<gens.length;i++) {
+            if (parabolic(gens[i])) continue;
+            if (!Number.isFinite(orders[i])) { m = 0; break; }
+            m = m / gcd(m, orders[i]) * orders[i];
+        }
+        const equationsTex = 'Y=T^{-1}XT,\\quad T='+matrix(pair(T))+',\\quad y_{21}=0'+
+            (m ? ',\\quad y_{11}^{'+m+'}=y_{22}^{'+m+'}' : '');
+        if (!m) return {kind:'borel',tex:'B = \\mathbb{G}_a \\rtimes \\mathbb{G}_m',dim:2,equationsTex,
+            summary:'The group fixes one point and its slopes form an infinite group.'};
+        if (m===1) return {kind:'unipotent',tex:'\\mathbb{G}_a',dim:1,equationsTex,
+            summary:'In these coordinates the group acts by translations.'};
+        return {kind:'unipotent-ext',tex:'\\mathbb{G}_a \\rtimes \\mu_{'+m+'}',dim:1,equationsTex,
+            summary:'The group fixes one point and its slopes generate the roots of unity of order dividing '+m+'.'};
+    }
 
-    if (spanDim(K, M, gens) < 4) { // reducible: a common fixed point in P¹(Q̄)
-        const abelian = gens.every((a) => gens.every((b) => commute(a, b)));
-        if (abelian && gens.every(isParabolic)) return { kind: 'unipotent', tex: '\\mathbb{G}_a', dim: 1, summary: 'The generators are parabolic with a common fixed point, so ⟨S⟩ is unipotent: its Zariski closure is a one-parameter unipotent group 𝔾ₐ (conjugate to upper unitriangular matrices).' };
-        if (abelian) {
-            if (orders.every((o) => o !== Infinity)) {
-                const m = orders.reduce(lcm, 1);
-                return { kind: 'finite', tex: `C_{${m}}`, dim: 0, order: m, summary: `The generators are commuting elliptic elements of finite order, so ⟨S⟩ is the finite cyclic group of order ${m}.` };
-            }
-            return { kind: 'torus', tex: '\\mathbb{G}_m', dim: 1, summary: 'The generators commute and are simultaneously diagonalizable, with an element of infinite order: the Zariski closure is a maximal torus 𝔾ₘ.' };
-        }
-        const finiteChars = gens.every((g, i) => isParabolic(g) || orders[i] !== Infinity);
-        if (finiteChars) {
-            const m = gens.map((g, i) => (isParabolic(g) ? 1 : orders[i])).reduce(lcm, 1);
-            return { kind: 'unipotent-ext', tex: m > 1 ? `\\mathbb{G}_a \\rtimes \\mu_{${m}}` : '\\mathbb{G}_a', dim: 1, summary: `⟨S⟩ fixes a point of P¹ and is non-abelian, but every generator acts on the fixed line by a root of unity: the closure is 𝔾ₐ extended by a cyclic group of order ${m}.` };
-        }
-        return { kind: 'borel', tex: 'B = \\mathbb{G}_a \\rtimes \\mathbb{G}_m', dim: 2, summary: '⟨S⟩ fixes a point of P¹ and is not virtually abelian, so its Zariski closure is a Borel subgroup (conjugate to the upper-triangular matrices).' };
+    // A finite subgroup is cyclic, dihedral, A4, S4 or A5. An element
+    // of order > 2 in a pair stabilizer must fix both points individually.
+    if (gens.some(parabolic)) return infinity;
+    let g = gens.find(h => !K.isZero(M.tr(h)));
+    if (!g) outer: for (const a of gens) for (const b of gens) {
+        const w = M.mul(a,b);
+        if (!M.isScalar(w) && !K.isZero(M.tr(w))) { g=w; break outer; }
     }
-
-    // irreducible: look for a regular semisimple element g (not parabolic, not an involution)
-    if (!gens.some(isParabolic)) {
-        const words = gens.slice();
-        for (const a of gens) for (const b of gens) words.push(M.mul(a, b));
-        for (const a of gens) for (const b of gens) for (const c of gens) words.push(M.mul(M.mul(a, b), c));
-        const g = words.find((w) => !M.isScalar(w) && !isParabolic(w) && !isInvolution(w));
-        if (g) {
-            const gi = M.adj(g);
-            const inNormalizer = gens.every((h) => {
-                const conj = M.mul(M.mul(h, g), M.adj(h));
-                return M.projEq(conj, g) || M.projEq(conj, gi);
-            });
-            if (inNormalizer) {
-                const infinite = words.some((w) => !M.isScalar(w) && !isInvolution(w) && elementOrder(F, M, w) === Infinity);
-                if (infinite) return { kind: 'normalizer', tex: 'N(T) = \\mathbb{G}_m \\rtimes \\mathbb{Z}/2', dim: 1, summary: '⟨S⟩ preserves a pair of points of P¹ and contains an element of infinite order: its Zariski closure is the normalizer of a maximal torus.' };
-                const all = enumerate(M, gens, 20000);
-                if (all) {
-                    const name = finiteName(F, M, all, gens);
-                    return { kind: 'finite', tex: name.tex, dim: 0, order: all.length, summary: `⟨S⟩ is finite: ${name.words} of order ${all.length}, so it is its own Zariski closure.` };
-                }
-            }
-        }
+    if (g && !parabolic(g) && gens.every(h => {
+        const c = M.mul(M.mul(h,g), M.adj(h));
+        return M.projEq(c,g) || M.projEq(c,M.adj(g));
+    })) {
+        const all = orders.includes(Infinity) ? null : enumerate(M,gens,16*F.n*F.n+1);
+        if (all) return finite(all);
+        return {kind:'normalizer',tex:'N(T) = \\mathbb{G}_m \\rtimes \\mathbb{Z}/2',dim:1,
+            summary:'The group is infinite and permutes the two eigenlines.',
+            equationsTex:'XTX^{-1}\\in\\{T,\\operatorname{adj}(T)\\},\\quad T='+matrix(pair(g))};
     }
-    // primitive: finite (A4, S4, A5) or dense. First look numerically for an element of infinite order.
-    if (hasInfiniteOrderWord(F, M, gens)) return { kind: 'dense', tex: '\\mathrm{PGL}_2', dim: 3, summary: '⟨S⟩ is irreducible, not virtually abelian and infinite, so it is Zariski dense in PGL₂.' };
-    const fin = enumerate(M, gens, 61);
-    if (fin) {
-        const n = fin.length;
-        const name = finiteName(F, M, fin, gens);
-        return { kind: 'finite', tex: name.tex, dim: 0, order: n, summary: `⟨S⟩ is finite: ${name.words} of order ${n}, so it is its own Zariski closure.` };
-    }
-    return { kind: 'dense', tex: '\\mathrm{PGL}_2', dim: 3, summary: '⟨S⟩ is irreducible, not virtually abelian and infinite, so it is Zariski dense in PGL₂.' };
-}
-function hasInfiniteOrderWord(F, M, gens) {
-    const num = gens.map((g) => g.map((x) => F.numeric(x)));
-    const mulN = (A, B) => [cadd(cmul(A[0], B[0]), cmul(A[1], B[2])), cadd(cmul(A[0], B[1]), cmul(A[1], B[3])), cadd(cmul(A[2], B[0]), cmul(A[3], B[2])), cadd(cmul(A[2], B[1]), cmul(A[3], B[3]))];
-    const tauN = (A) => { const tr = cadd(A[0], A[3]), det = csub(cmul(A[0], A[3]), cmul(A[1], A[2])); return cdiv(cmul(tr, tr), det); };
-    let layer = num;
-    for (let len = 1; len <= 6; len++) {
-        if (layer.some((A) => !maybeFiniteNum(tauN(A)))) return true;
-        if (len === 6) break;
-        const next = [];
-        for (const A of layer) for (const g of num) { next.push(mulN(A, g)); if (next.length > 3000) break; }
-        layer = next;
-    }
-    return false;
+    const all = orders.includes(Infinity) ? null : enumerate(M,gens,61);
+    return all ? finite(all) : infinity;
 }
 function enumerate(M, gens, limit) {
     const seen = new Map(), queue = [M.id()];
@@ -738,7 +738,7 @@ function enumerate(M, gens, limit) {
 function finiteName(F, M, elems, gens) {
     const n = elems.length;
     const orders = elems.map((g) => elementOrder(F, M, g));
-    const maxOrd = Math.max(...orders);
+    const maxOrd = orders.reduce((a,b) => Math.max(a,b),0);
     if (orders.includes(n)) return { tex: `C_{${n}}`, words: 'a cyclic group' };
     if (n === 4) return { tex: 'V_4', words: 'the Klein four-group' };
     if (maxOrd === n / 2 && orders.filter((o) => o === 2).length >= n / 2) return { tex: `D_{${n / 2}}`, words: `the dihedral group` };
@@ -1111,6 +1111,128 @@ function primesOfRat(r) {
 }
 
 /**
+ * det^-3 Sym^6 descends to PGL2. In characteristic p > 5 the two unipotent
+ * subgroups of PSL2 act absolutely irreducibly (interpolate degrees 0..6).
+ * Point and pair stabilizers preserve a line. A4,S4,A5 have no simple of
+ * degree 7. Subfields and diagonals between isomorphic factors have smaller
+ * prime-field span. Thus, over the product O/p for p unramified, rank 49d
+ * detects the whole product of PSL2's, including independence over p.
+ *
+ * Coordinates are columns of the seven images of X^(6-j)Y^j. Storing the
+ * multiplication operators for one column suffices for all seven columns.
+ */
+function sixthActions({ K, M, gens, d, Ok, toK }) {
+    let denominator = 1n;
+    const zero = K.fromRat(R0);
+    const letters = gens.map(g => {
+        const [a,b,c,e] = g;
+        const twist = K.pow(M.det(g), -3);
+        const T = [];
+        for (let j=0; j<7; j++) {
+            let w = [twist];
+            for (let i=0; i<6; i++) {
+                const [x,y] = i<6-j ? [a,c] : [b,e];
+                w = Array.from({length:w.length+1}, (_,k) =>
+                    K.add(K.mul(w[k] || zero,x), K.mul(w[k-1] || zero,y)));
+            }
+            const coeffs = w.map(v => Ok.toCoords(toK(v)));
+            for (let h=0; h<d; h++) {
+                T.push(coeffs.flatMap(z => Ok.C[h].map((_,k) =>
+                    z.reduce((s,r,i) => s.add(r.mul(new Rat(Ok.C[h][i][k]))),R0))));
+            }
+        }
+        let den = 1n;
+        for (const r of T.flat()) den = X.blcm(den,r.d);
+        denominator = X.blcm(denominator,den);
+        return T.map(row => row.map(r => r.n*(den/r.d)));
+    });
+    const identity = Array.from({length:49},(_,i) => i%8 === 0 ? Ok.one : Array(d).fill(0n)).flat();
+    return {letters,identity,denominator};
+}
+
+// Work modulo a possibly composite block. Until a nonunit pivot appears,
+// every operation specializes to the same elimination at every prime divisor.
+// Queue only independent words: the resulting span is stable under all letters.
+function sixthRank({letters,identity}, m, witness=false) {
+    const width = identity.length, stride = width/7;
+    const basis = [], queue = [];
+    let split = 1n;
+    function insert(v) {
+        const row = v.map(x => X.bmod(x,m));
+        for (let i=0; i<width; i++) {
+            const x = row[i];
+            if (!x) continue;
+            if (!basis[i]) {
+                split = X.bgcd(x,m);
+                if (split > 1n) return;
+                const u = X.modInv(x,m);
+                basis[i] = row.map(t => (t*u)%m);
+                queue.push(witness ? v : basis[i]);
+                return;
+            }
+            const b = basis[i];
+            for (let j=i; j<width; j++) if (b[j]) row[j] = X.bmod(row[j]-x*b[j],m);
+        }
+    }
+    insert(identity);
+    outer: for (const v of queue) for (const T of letters) {
+        const z = Array(width).fill(0n);
+        for (let i=0; i<width; i++) if (v[i]) {
+            const k = i%stride, row = T[k];
+            for (let j=0; j<stride; j++) if (row[j]) z[i-k+j] += v[i]*row[j];
+        }
+        insert(z);
+        if (split > 1n || queue.length === width) break outer;
+    }
+    return {split,rank:queue.length,words:witness ? queue : undefined};
+}
+
+function stripSupport(n,v) {
+    let g;
+    while (n>1n && (g=X.bgcd(n,v))>1n) n/=g;
+    return n;
+}
+
+function sixthSupport(ctx, candidate) {
+    const {d,n,ksub,Splaces} = ctx;
+    // A smaller trace field may require a quaternion form. Leave it to the
+    // order computation instead of testing a representation over the wrong field.
+    if (d!==n || !ksub.certified) return null;
+    const width = 49*d;
+    const base = Splaces.reduce((v,p) => v*BigInt(p.p),30n*X.babs(ksub.disc));
+    let ops;
+    if (candidate === null) {
+        // If the elementary bound is missing, any full word minor suffices.
+        // These small primes are only probes. Failure proves nothing.
+        ops = sixthActions(ctx);
+        for (const p of [101n,103n,107n]) {
+            const r = sixthRank(ops,p,true);
+            if (r.rank === width) { candidate = X.babs(X.detInt(r.words)); break; }
+        }
+    }
+    if (!candidate) return null;
+    let block = stripSupport(X.babs(candidate),base);
+    if (block>1n && !ops) ops = sixthActions(ctx);
+    const extra = ops ? ops.denominator : 1n;
+    block = stripSupport(block,extra);
+    const todo = [block], drops = [];
+    let product = 1n;
+    while (todo.length) {
+        const m = todo.pop();
+        if (m===1n) continue;
+        const {split,rank} = sixthRank(ops,m);
+        if (split>1n) {
+            const a = split < m/split ? split : m/split;
+            todo.push(a,stripSupport(m,a));
+        } else if (rank<width) {
+            product *= m;
+            drops.push({block:String(m),rank});
+        }
+    }
+    return {width,drops,support:String(product),excluded:String(base*extra)};
+}
+
+/**
  * The closure of Γ in ∏_{𝔭∉S} G(k_𝔭), prime by prime. Away from a finite candidate set every local closure
  * contains the image P_𝔭 of SL_1 of a maximal order (Dickson + Serre's lifting lemma); the candidates are
  * checked by computing the image of Γ modulo 𝔭^m at a Γ-fixed vertex.
@@ -1138,12 +1260,18 @@ function congruenceClosure(ctx) {
     const add = (p, why) => { const key = `${p}`; if (!reasons.has(key)) reasons.set(key, new Set()); reasons.get(key).add(why); };
     for (const p of ['2', '3', '5']) add(p, 'small residue field');
     for (const pl of ram.places) if (pl.kind === 'finite' && pl.ramified) add(pl.p, 'A ramified');
-    for (const [p] of X.factorInt(ksub.disc).factors) add(p, 'ramified in k');
+    const addFactors = (v,why) => {
+        const f = X.factorInt(v);
+        if (!f.complete) complete = false;
+        for (const [p] of f.factors) if (X.isProbablePrime(p)) add(p,why);
+    };
+    addFactors(ksub.disc,'ramified in k');
     // the pair with the smallest norm of tr[X,Y] − 2: away from its primes Γ^{(2)} fixes a unique vertex and its image is not Borel/dihedral
     let best = null;
     for (const pp of pairs) { const N = normToQ(kAlg, pp.c, d); if (!best || ratAbsLess(N, best.N)) best = { N, pp }; }
-    if (!best) throw new Error('internal: no irreducible pair');
-    { const f = primesOfRat(best.N); if (!f.complete) complete = false; f.primes.forEach((p) => add(p, 'reducible pair')); }
+    // The first 24 words can all lie in a Borel. The quaternion calculation
+    // already produced an irreducible pair of normalized squares.
+    if (!best) best = {N:normToQ(kAlg,toK(ctx.hilbert.b),d)};
     // a word with tr²/det outside {0, 1, 2, 3, 4, roots of t² − 3t + 1}: away from its primes the image is not A4, S4, A5
     let bestW = null;
     for (const tK of tauVals) {
@@ -1155,10 +1283,39 @@ function congruenceClosure(ctx) {
         const N = normToQ(kAlg, P, d);
         if (!bestW || ratAbsLess(N, bestW)) bestW = N;
     }
-    if (bestW) { const f = primesOfRat(bestW); if (!f.complete) complete = false; f.primes.forEach((p) => add(p, 'exceptional subgroups')); }
+
     // the trace ring: away from primes dividing [O_k : R ∩ O_k] the residues of tr²/det generate the residue field
     const idx = BigInt(ringDesc.R.index);
-    if (idx > 1n) { const f = X.factorInt(idx); if (!f.complete) complete = false; for (const [p] of f.factors) add(p, 'trace ring'); }
+    // Outside these three supports a squared pair rules out point and pair
+    // stabilizers, the word rules out A4/S4/A5, and the trace ring separates
+    // all factors of O/p (including Frobenius-twisted diagonals).
+    const candidate = bestW && ringDesc.R.d===d && ringDesc.R.certified
+        ? best.N.n * bestW.n * idx : null;
+    const sixth = sixthSupport(ctx,candidate);
+    if (sixth) {
+        for (const pl of Splaces) add(pl.p,'above the same rational prime as S');
+        const extra = stripSupport(BigInt(sixth.excluded), [...reasons.keys()].reduce((v,p)=>v*BigInt(p),1n));
+        if (extra>1n) addFactors(extra,'denominator of the symmetric power');
+        // Report the support once, without the often very large multiplicities.
+        let left = BigInt(sixth.excluded);
+        const excluded = [];
+        for (const p of reasons.keys()) if (left%BigInt(p)===0n) {
+            excluded.push(p);
+            left = stripSupport(left,BigInt(p));
+        }
+        if (left>1n) excluded.push(String(left));
+        sixth.excluded = String(excluded.reduce((v,p)=>v*BigInt(p),1n));
+        for (const drop of sixth.drops) addFactors(BigInt(drop.block),'sixth symmetric power');
+    } else {
+        for (const [v,why] of [[best.N,'reducible pair'],[bestW,'exceptional subgroups']]) {
+            if (!v) { complete = false; continue; }
+            const f = primesOfRat(v);
+            if (!f.complete) complete = false;
+            f.primes.forEach(p => add(p,why));
+        }
+        if (idx>1n) addFactors(idx,'trace ring');
+        if (ringDesc.R.d!==d || !ringDesc.R.certified || !ksub.certified) complete = false;
+    }
     // cosmetic primes: the matrices are not integral there although Γ is bounded
     if (ctx.defects) for (const p of ctx.defects) add(p, 'cosmetic');
 
@@ -1190,7 +1347,7 @@ function congruenceClosure(ctx) {
     }
     const bad = checked.filter((c) => c.status !== 'full' && c.status !== 'full-partial');
     const total = bad.every((c) => c.index) ? bad.reduce((acc, c) => acc * BigInt(c.index), 1n) : null;
-    return { checked, candidates: cands.map(String), complete, dets, totalIndex: total === null ? null : `${total}`, allFull: !bad.length };
+    return { checked, sixth, candidates: cands.map(String), complete, dets, totalIndex: total === null ? null : `${total}`, allFull: complete && checked.every(c => c.status === 'full') };
 }
 /** A basis (as squarefree integers) of the subgroup of Q^×/(Q^×)² generated by squarefree integers. */
 function squareClassBasis(vals) {
@@ -1476,8 +1633,12 @@ function stableLattice(mats, kAlg, val, pi) {
 }
 
 /** The finite ring O_k/𝔭^m with the operations the enumeration needs (lookup tables when it is small). */
-const ringCache = new Map();
+// Equal ideal HNFs in different orders need not even give isomorphic
+// residue rings. Keep the coordinate maps with their own order and basis.
+const ringsByOrder = new WeakMap();
 function residueRing(Ok, pr, m) {
+    let ringCache = ringsByOrder.get(Ok);
+    if (!ringCache) { ringCache = new Map(); ringsByOrder.set(Ok,ringCache); }
     const key = `${pr.p}|${pr.H.map((r) => r.join(',')).join(';')}|${m}`;
     if (ringCache.has(key)) return ringCache.get(key);
     const R = smallRing(Ok, pr, m) || cyclicRing(Ok, pr, m) || bigRing(Ok, pr, m);
@@ -2073,7 +2234,7 @@ function localClosure(ctx, pr, ramifiedA) {
     return out;
 }
 
-const api = { analyze, analyzeAsts, fieldGenAtom, parseGenerators, FieldBuilder, _internal: { astKey, astTex, croot, cyclotomic, pickFactor, relResidual, ramification, orderTools, kRing, uniformizer, residueReps, localRing, squarefreePart, elementOrder, classify, M2, isolateRealRoots, signAtRoot, localSpec, level1KernelFull, levelKernelFull, schreierKernel, residueRing, imageMod, algebraOps, debug: {} } };
+const api = { analyze, analyzeAsts, fieldGenAtom, parseGenerators, FieldBuilder, _internal: { astKey, astTex, croot, cyclotomic, pickFactor, relResidual, ramification, orderTools, kRing, uniformizer, residueReps, localRing, squarefreePart, elementOrder, classify, sixthActions, sixthRank, sixthSupport, M2, isolateRealRoots, signAtRoot, localSpec, level1KernelFull, levelKernelFull, schreierKernel, residueRing, imageMod, algebraOps, debug: {} } };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else root.PGL2Engine = api;
 })(typeof self !== 'undefined' ? self : this);

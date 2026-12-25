@@ -1,3 +1,4 @@
+import { finiteDescription } from './finiteDescription.js';
 /**
  * sarithIndex.js — the exact index [PGL₂(ℤ[1/p]) : Γ] by coset enumeration.
  *
@@ -19,7 +20,9 @@
  * [Λ : Γ] is exactly its size; one that hits its limits claims nothing.
  */
 import { coxeterWord, enumerateInvolutions } from './modularIndex.js';
-import { expressGenerators } from './felsch.js';
+import { expressGenerators, enumerateFelsch } from './felsch.js';
+import { congruenceCosetAction } from './congruence.js';
+import { reidemeisterSchreier, tietze } from './presentation.js';
 import { makeShortener } from './shortenWord.js';
 
 const babs = (x) => (x < 0n ? -x : x);
@@ -184,6 +187,43 @@ export function indexInPGL2ZS(mats, S, opts = {}) {
 }
 
 /**
+ * Given a small finite congruence image, take its preimage D in the ambient
+ * group. The coset action proves only Γ ≤ D. Prove the reverse inclusion by
+ * enumerating Γ in a presentation of D, using the original subgroup words.
+ * This also works for partial congruence information.
+ */
+export function insideCongruence(mats, S, congruence, { seconds = 6, maxCosets = 1000000 } = {}) {
+    const { levels, index } = congruence || {};
+    if (!Array.isArray(levels) || !Number.isInteger(index) || index < 2 || index > 128 ||
+        seconds <= 0 || S.length > 6 || levels.some(q => !Number.isSafeInteger(q) || q < 2 || q > 8192)) return null;
+    const deadline = Date.now() + 1000 * seconds;
+    const P = presentationPGL2ZS(S);
+    const words = mats.map(m => wordInPGL2ZS(m, P));
+    const C = congruenceCosetAction(mats, S, levels, P.gens, { maxH: 50000, maxCosets: index });
+    if (C.index !== index || Date.now() >= deadline) return null;
+    // Each letter is an involution. Schreier rewriting checks all relator
+    // cycles and rejects any input word that does not fix the base coset.
+    for (let i = 0; i < index; i++) {
+        if (C.table[i].some((j, x) => C.table[j][x] !== i)) return null;
+    }
+    const rs = reidemeisterSchreier({ nLetters: P.gens.length, inv: x => x, relators: P.relators, table: C.table });
+    const inputs = words.map(w => rs.rewrite(w));
+    const T = tietze(rs.gens.length, rs.relators, {
+        maxLen: 20, growth: 1.4, seconds: Math.min(2, Math.max(0, (deadline - Date.now()) / 1000)),
+    });
+    // Felsch stores cyclic rotations of every relator. Bound that allocation.
+    if (T.keep.length > 24 || T.relators.reduce((n, w) => n + w.length ** 2, 0) > 500000) return null;
+    const encode = w => w.map(x => 2 * (Math.abs(x) - 1) + (x < 0 ? 1 : 0));
+    const sub = inputs.map(w => encode(w.flatMap(x => x > 0 ? T.express(x) : T.express(-x).slice().reverse().map(y => -y))));
+    const left = (deadline - Date.now()) / 1000;
+    if (left <= 0) return null;
+    const inner = enumerateFelsch(T.keep.length, T.relators.map(encode), sub,
+        { maxCosets, seconds: left, rowInterval: 5 });
+    if (inner.index !== 1) return null;
+    return { index: C.index, innerIndex: inner.index, defined: inner.defined, generators: T.keep.length, relators: T.relators.length };
+}
+
+/**
  * The exact step of the Presentation Calculator, over ℚ, for generators given
  * by rational entries (strings) and the primes S where Γ is unbounded.
  *
@@ -199,13 +239,26 @@ export function indexInPGL2ZS(mats, S, opts = {}) {
  * Returns null when this does not apply, else
  *   { index | limit | error, S, kernelIndex, ms }   (index = [PGL₂(ℤ[1/S]) : K]).
  */
-export function exactIndexCheck(rows, Sin, { seconds = 2, maxCosets = 1000000, express = false } = {}) {
+export function exactIndexCheck(rows, Sin, { seconds = 2, maxCosets = 1000000, express = false, congruence = null, innerSeconds = seconds } = {}) {
     if (!Sin.length) return null;
     const R = reduceToLambda(rows, Sin);
     if (!R) return null;
     const t0 = Date.now();
     const r = indexInPGL2ZS(R.kernelGens, R.S, { seconds, maxCosets });
     const out = { index: r.index ?? null, limit: r.limit ?? null, error: r.error ?? null, S: R.S.map(String), kernelIndex: R.reps.size, bad: R.bad.map(String), conjugatedAt: R.conjugatedAt, ms: Date.now() - t0 };
+    if (!out.index && congruence && R.reps.size === 1 && !R.conjugatedAt.length) {
+        try {
+            const proof = insideCongruence(R.mats, R.S.map(Number), congruence, { seconds: innerSeconds, maxCosets });
+            if (proof) Object.assign(out, { index: proof.index, inside: proof, limit: null, error: null });
+        } catch (e) { out.insideError = e.message; }
+        out.ms = Date.now() - t0;
+    }
+    if (out.index && R.conjugatedAt.length) out.frame = R.C.map(String);
+    if (out.index > 1) {
+        const basis = COXETER.concat(R.S.map(p => [BigInt(p), 0n, 0n, 1n]));
+        const description = finiteDescription({ index: out.index, inputs: R.kernelGens, basis, S: R.S });
+        if (description) out.description = description;
+    }
     if (express && out.index === 1) {
         try { out.express = expressLambda(R, r.words, { seconds: Math.max(5, seconds) }); } catch (e) { out.express = { error: e.message }; }
     }

@@ -3,7 +3,12 @@
  * (written by database/export-web.mjs) by default for fast single-field HTTP-cached loading,
  * falling back to raw *.jsonl run logs when ?raw=1 is passed or web/ is absent.
  */
+import { geometricDetails, sixthText, linkText } from '../js/zariskiView.js';
 import { FIELDS, polyText } from '../js/fields.js';
+import { databaseCspIndex } from '../js/indexEvidence.js';
+import { standalone } from './indexedDownload.js';
+import { complete, preferred, gapFile, readArchive } from './archive.js';
+import { indexValue, verifiedPresentation } from './indices.js';
 import { exhaustiveBound } from './exhaustive.js';
 
 const $ = (id) => document.getElementById(id);
@@ -110,6 +115,7 @@ const state = {
     why: initParams.get('why') || '',
     q: initParams.get('q') || '',
     primes: initParams.get('primes') || '',
+    indexKind: initParams.get('indexKind') || 'group',
     index: initParams.get('index') || '',
     cong: initParams.get('cong') || '',
     h1: initParams.get('h1') || '',
@@ -150,6 +156,7 @@ function syncUrlState() {
     setOrDel('why', state.why);
     setOrDel('q', state.q);
     setOrDel('primes', state.primes);
+    setOrDel('indexKind', state.indexKind === 'group' ? '' : state.indexKind);
     setOrDel('index', state.index);
     setOrDel('cong', state.cong);
     setOrDel('h1', state.h1);
@@ -163,7 +170,7 @@ function hasExtraFilters() {
     const pool = all.filter(inSet);
     const maxB = pool.length ? Math.max(...pool.map((r) => r.B)) : state.bound;
     return !!(
-        !eqUndet || state.why || state.q || state.primes || state.index
+        !eqUndet || state.why || state.q || state.primes || state.index || state.indexKind !== 'group'
         || state.cong || state.h1 || state.closure || state.bound < maxB - 1e-6
     );
 }
@@ -431,7 +438,7 @@ async function loadPresentations(webName, rawName, epoch) {
         const recs = await fetchDataset(webName, rawName);
         if (!recs) return;
         m = new Map();
-        for (const p of recs) m.set(p.key, p);
+        for (const p of recs) m.set(p.key, preferred(m.get(p.key), p));
         presCache.set(cacheKey, m);
     }
     if (epoch !== loadEpoch) return;
@@ -487,14 +494,6 @@ function presentationOf(r) {
     return presentations.get(r.key) || (r.via ? presentations.get(r.via) : null) || null;
 }
 
-function indexOf(r) {
-    if (r.sarith && r.sarith.index != null) return r.sarith.index;
-    const p = presentationOf(r);
-    if (p && p.pres && p.pres.index != null) return p.pres.index;
-    if (r.congruenceClosure && r.congruenceClosure.index != null) return r.congruenceClosure.index;
-    return null;
-}
-
 function parseNumComparison(spec) {
     const s = spec.trim();
     if (!s) return null;
@@ -535,7 +534,7 @@ function matchesPrimes(r, spec) {
 function matchesCongruence(r, want) {
     if (!want) return true;
     const p = presentationOf(r);
-    const sh = p && p.cong && p.cong.agrees ? (p.cong.shape || 'other') : null;
+    const sh = verifiedPresentation(r, p) && p.cong?.agrees ? (p.cong.shape || 'other') : null;
     if (!sh) return false;
     if (want === 'full') return sh === 'full';
     if (want === 'Γ₀(N)') return sh === 'Γ₀(N)' || sh === 'Γ⁰(N)';
@@ -548,7 +547,7 @@ function matchesCongruence(r, want) {
 function matchesH1(r, want) {
     if (!want) return true;
     const p = presentationOf(r);
-    let ab = p && p.pres && p.pres.abelian ? p.pres.abelian : null;
+    let ab = verifiedPresentation(r, p) ? p.pres.abelian : null;
     if (!ab && r.thinCert && r.thinCert.presentation && r.thinCert.presentation.abelian) {
         ab = r.thinCert.presentation.abelian;
     }
@@ -581,8 +580,8 @@ function matchesQuery(r, qRaw) {
     ];
     const p = presentationOf(r);
     if (p && p.cong) hay.push(`N=${p.cong.N} ${p.cong.shape || ''}`);
-    if (p && p.pres && !p.pres.error) {
-        const names = p.pres.gens.map((g) => g.name);
+    if (verifiedPresentation(r, p)) {
+        const names = (p.pres.gens || []).map((g) => g.name);
         hay.push(H1text(p.pres.abelian));
         hay.push((p.pres.relators || []).slice(0, 8).map((w) => relText(w, names)).join(' '));
     }
@@ -658,7 +657,7 @@ function wireStaticControls() {
     bindInput('prime-input', 'primes');
     bindInput('index-input', 'index');
 
-    for (const [id, key] of [['cong-select', 'cong'], ['h1-select', 'h1'], ['closure-select', 'closure']]) {
+    for (const [id, key] of [['index-kind', 'indexKind'], ['cong-select', 'cong'], ['h1-select', 'h1'], ['closure-select', 'closure']]) {
         const el = $(id);
         if (!el) continue;
         el.value = state[key];
@@ -685,6 +684,7 @@ function wireStaticControls() {
         state.why = '';
         state.q = '';
         state.primes = '';
+        state.indexKind = $('index-kind').value = 'group';
         state.index = '';
         state.cong = '';
         state.h1 = '';
@@ -750,7 +750,7 @@ function filtered() {
         if (state.why && r.why !== state.why) return false;
         if (state.closure && (!r.closure || r.closure.kind !== state.closure)) return false;
         if (state.primes && !matchesPrimes(r, state.primes)) return false;
-        if (idxPred && !idxPred(indexOf(r))) return false;
+        if (idxPred && !idxPred(indexValue(r, presentationOf(r), state.indexKind))) return false;
         if (state.cong && !matchesCongruence(r, state.cong)) return false;
         if (state.h1 && !matchesH1(r, state.h1)) return false;
         if (state.q && !matchesQuery(r, state.q)) return false;
@@ -799,6 +799,8 @@ function headline(r) {
         }
         case 'sarith': {
             const S = r.sarith;
+            if (S.quaternion && S.index) return { vh: 'S-arithmetic', vd: `index ${S.index} in the projective normalizer of the localized quaternion order` };
+            if (S.localized && S.index) return { vh: 'S-arithmetic', vd: `index ${S.index} in PGL₂(𝒪_K,S) by coset enumeration` };
             if (S.status === 'index' && S.method && S.method.startsWith('coset enumeration in') && S.method.includes('O_k')) {
                 const L = `${S.conjugated ? 'a conjugate of ' : ''}PGL₂(𝒪_K)`;
                 return { vh: 'Arithmetic', vd: S.kernelIndex > 1
@@ -843,6 +845,8 @@ function headline(r) {
             const S = r.sarith;
             if (r.why === 'no-covering' && S) vd = `FlashBeam covered ${S.covered} of ${S.targets} neighbours with ${S.reps} representatives in ${S.seconds} s.`;
             if (r.why === 'stab-not-lattice' && S && S.stab) vd = `${S.auto ? `Vertex orbits = vertex types (${esc(S.auto.word)} fixes o, of infinite order)` : `Trees covered (${S.reps} rep${S.reps === 1 ? '' : 's'})`}; Γₒ from ${S.stab.used ?? Math.max(0, ...(S.stab.rounds || []).map((x) => x.elements || 0))} elements: ${esc(String(S.stab.text || '').replace(/\.$/, ''))}.`;
+            const bound = indexValue(r, null, 'bound');
+            if (bound != null) vd += ' Congruence gives [Λ : Γ] ≥ ' + bound + '.';
             return { vh: `Undetermined · ${esc(r.why)}`, vd };
         }
         default: return { vh: r.verdict === 'timeout' ? 'Timed out' : 'Error', vd: esc(r.error || WHY[r.why] || '') };
@@ -891,17 +895,26 @@ const H1text = (a) => (!a ? '?' : [a.rank ? (a.rank === 1 ? 'ℤ' : `ℤ${sup(a.
 const SHAPE_TEXT = { 'Γ(N)': 'Γ(N)', 'Γ₁(N)': '±Γ₁(N)', 'Γ¹(N)': '±Γ¹(N)', 'Γ₀(N)': 'Γ₀(N)', 'Γ⁰(N)': 'Γ⁰(N)' };
 
 /** the rows on Γ as a congruence subgroup and its presentation */
-function presentationRows(p) {
+function presentationRows(p, r) {
     const rows = [];
     const C = p.cong, P = p.pres;
-    if (C && C.agrees) {
+    if (P && !P.error && !verifiedPresentation(r, p))
+        return [['congruence preimage', 'The saved table describes a congruence preimage. Equality with Γ has not been checked by an independent index calculation.']];
+    if (C?.agrees && verifiedPresentation(r, p)) {
         const sh = C.shape === 'full' ? 'all of PSL₂(ℤ[1/S])' : `the preimage of H₀ ⊂ SL₂(ℤ/${C.N})/±1 of order ${C.image.toLocaleString()} and index ${(C.ambient / C.image).toLocaleString()}${C.shape && SHAPE_TEXT[C.shape] ? ` — that of ${SHAPE_TEXT[C.shape].replace('N', C.N)}` : ''}`;
         const det = C.classes.gamma === C.classes.lambda ? 'every class of determinants' : C.classes.basis.length ? `determinants ⟨${C.classes.basis.join(', ')}⟩ mod squares (${C.classes.gamma} of ${C.classes.lambda} classes)` : `square determinants only (1 of ${C.classes.lambda} classes)`;
         rows.push(['congruence subgroup', `level N = ${C.N}: Γ ∩ PSL₂(ℤ[1/S]) is ${sh}; Γ meets ${det}. Index ${C.classes.lambda / C.classes.gamma} · ${(C.ambient / C.image).toLocaleString()} = ${C.index.toLocaleString()}, as the coset table says.`]);
     }
-    if (P && !P.error) {
+    if (P?.route === 'indexed') {
+        const target = P.kernelIndex > 1 ? 'K' : 'Γ';
+        const suffix = P.kernelIndex > 1 ? ' The parity kernel K has index two in Γ. The presentation includes the lift, its square and its conjugation relations.' : '';
+        rows.push(['coset action', 'Reidemeister–Schreier on ' + P.index.toLocaleString() + ' cosets of ' + target + '.' + suffix]);
+    }
+    if (P && P.nGenerators != null && (!P.gens || P.gens.length < P.nGenerators)) {
+        rows.push(['presentation', `${P.nGenerators} generators and ${P.nRelators} relators${P.abelian ? ' · H₁ = ' + H1text(P.abelian) : ''}.`]);
+    } else if (P && !P.error) {
         const names = P.gens.map((g) => g.name);
-        const extra = P.gens.filter((g) => g.given === null).map((g) => `${nameText(g.name)} = (${g.M[0]} ${g.M[1]}; ${g.M[2]} ${g.M[3]})`);
+        const extra = P.gens.filter((g) => g.given === null && g.M).map((g) => `${nameText(g.name)} = (${g.M[0]} ${g.M[1]}; ${g.M[2]} ${g.M[3]})`);
         const shownRels = P.relators.slice(0, 12).map((w) => relText(w, names));
         const more = P.nRelators - shownRels.length;
         const how = P.route === 'labels'
@@ -909,8 +922,19 @@ function presentationRows(p) {
             : `Reidemeister–Schreier on the ${P.index.toLocaleString()} cosets of ${P.tableFrom === 'congruence' ? 'the congruence description' : 'the coset table'}`;
         const kb = P.pruned && P.pruned.dropped ? `, pruned from ${P.pruned.before} by Knuth–Bendix` : '';
         rows.push(['presentation', `<span class="mono">⟨${names.map(nameText).join(', ')} | ${shownRels.join(', ')}${more > 0 ? `, … ${more} more` : ''}⟩</span>`
-            + `<div class="note">${P.nRelators} relators on ${names.length} generators${extra.length ? `, with ${esc(extra.join(', '))}` : ''}${kb} · H₁ = ${H1text(P.abelian)} · ${how}${P.kernelIndex > 1 ? ` of a subgroup of index ${P.kernelIndex}, extended` : ''}, Tietze moves; every relator checked · ${P.ms} ms</div>`]);
+            + `<div class="note">${P.nRelators} relators on ${names.length} generators${extra.length ? `, with ${esc(extra.join(', '))}` : ''}${kb} · H₁ = ${H1text(P.abelian)} · ${how}${P.kernelIndex > 1 ? ` of a subgroup of index ${P.kernelIndex}, extended` : ''} · ${P.ms} ms</div>`]);
+    } else if (P?.error && P.index && !r.sarith?.index && P.error.includes('above the limit')) {
+        rows.push(['presentation', 'The index bound exceeded the presentation limit.']);
     } else if (P && P.error) rows.push(['presentation', `<span class="note">${esc(P.error)}</span>`]);
+    if (p.file || complete(p) || complete(p.alternate)) {
+        const note = P?.route === 'indexed' ?
+            'The module computes relator(0) through relator(nRelators - 1) in Node. In GAP use pcRelator(1) through pcRelator(pcCount).' +
+            (P.nRelators > 50000 ? ' Call pcBuild() only if you have enough memory for all the relations.' : '') :
+            p.alternate ? 'The download uses a new Schreier presentation of the same group. The generators and relations can differ from the preview.' : '';
+        const button = type => '<button class="quiet" data-format="' + type + '" data-key="' + esc(p.key) + '">Download ' + type + '</button>';
+        rows.push(['full presentation', button('JSON') + (P?.route === 'indexed' ? ' · ' + button('Module') : '') + ' · ' + button('GAP') +
+            '<div class="note" role="status">' + note + '</div>']);
+    } else if (P && !P.error) rows.push(['archive', 'Only a preview was saved for this group.']);
     return rows;
 }
 
@@ -919,9 +943,40 @@ function detail(r) {
     const rows = [];
     if (r.gens) rows.push(['generators', r.gens.map((g, i) => `g${i + 1}: ${esc(g.type)}${g.order ? `, order ${g.order}` : g.type === 'identity' ? '' : ', infinite order'} (tr²/det = ${tex(g.tau)})`).join('<br>')]);
     if (r.closure) rows.push(['closure', `${tex(r.closure.tex)}${r.arith ? ` · ${tex(r.arith.head.replace('\\langle S \\rangle', '\\Gamma'))}` : ''}`]);
+    if (r.closure?.equationsTex || r.closure?.pointsTex)
+        rows.push([r.closure.equationsTex ? 'equations' : 'elements', geometricDetails(r.closure,tex)]);
     if (r.places) rows.push(['places', r.places.map((p) => `<div><span class="st st-${p.status}">${esc(p.status)}</span> ${placeName(p)} — ${esc(p.headline)}${p.detail ? `<div class="note">${esc(p.detail)}</div>` : ''}${p.presentation ? `<div class="mono">${esc(presText(p.presentation, nGens))}</div>` : ''}</div>`).join('')]);
-    if (r.congruence) rows.push(['congruence', `${esc(r.congruence.head)}${r.congruence.detail ? ` — ${esc(r.congruence.detail)}` : ''}`]);
-    if (r.sarith && r.sarith.status === 'index' && r.sarith.method && r.sarith.method.includes('O_k')) {
+    if (r.sixth) rows.push(['residue images',esc(sixthText(r.sixth))]);
+    if (r.congruence) rows.push(['local images', `${esc(r.congruence.head)}${r.congruence.detail ? ` — ${esc(r.congruence.detail)}` : ''}`]);
+    const J = r.congruenceClosure;
+    if (J?.index != null) {
+        const bound = J.status === 'exact' ? '=' : '\\ge';
+        rows.push([J.status === 'exact' ? 'exact closure index' : 'closure lower bound',tex('[\\Lambda : \\Delta] ' + bound + ' ' + J.index) +
+            (J.levels?.length ? ' at ' + tex('N=' + J.levels.join('\\cdot ')) : '') +
+            (indexValue(r, presentationOf(r)) == null && !(r.sarith?.kernelIndex > 1)
+                ? '. Hence ' + tex('[\\Lambda : \\Gamma] \\ge ' + J.index) + '.' : '')]);
+    }
+    const csp = databaseCspIndex(r);
+    if (csp) rows.push(['proved subgroup index', tex('[\\Lambda : \\Gamma] = ' + csp) +
+        '. The ' + (r.sarith.status === 'cusp' ? 'cusp' : 'covering and stabilizer') +
+        ' calculation proves finite index. By the congruence subgroup property over this localization of ℤ, Γ equals its joint congruence closure.']);
+    if (r.sarith?.indexMethod === 'joint closure') {
+        const s = r.sarith;
+        const target = s.kernelIndex > 1 ? 'K' : 'Γ';
+        const frame = s.frame ? ' In the basis given by columns of (' + esc(s.frame.join(', ')) + ') in row-major order, ' : '';
+        rows.push(['proved index', frame + '[Λ : ' + target + '] = ' + s.index.toLocaleString() +
+            '. The ' + (s.status === 'cusp' ? 'cusp' : 'covering and stabilizer') +
+            ' calculation gives finite index. The congruence subgroup property then identifies ' + target +
+            ' with its joint closure at modulus ' + s.modulus + ' including determinant classes.']);
+    }
+    if (linkText(J?.link)) rows.push(['at 5',esc(linkText(J.link))]);
+    if (r.sarith?.quaternion && r.sarith.index) {
+        const S = r.sarith;
+        rows.push(['exact index', `[N(𝒪[1/S])/kˣ : ${S.kernelIndex > 1 ? 'K' : 'Γ'}] = ${S.index}. Quaternion discriminant ${esc(S.disc)}.`]);
+    } else if (r.sarith?.localized && r.sarith.index) {
+        const S = r.sarith;
+        rows.push(['exact index', `[PGL₂(𝒪_K,S) : Γ] = ${S.index}. ${S.norms.length === 1 ? 'The prime in S has norm' : 'The primes in S have norms'} ${S.norms.join(', ')}.`]);
+    } else if (r.sarith && r.sarith.status === 'index' && r.sarith.method && r.sarith.method.includes('O_k')) {
         const S = r.sarith;
         rows.push(['exact index', `[${S.conjugated ? 'g PGL₂(𝒪_K) g⁻¹' : 'PGL₂(𝒪_K)'} : ${S.kernelIndex > 1 ? 'Γ⁺' : 'Γ'}] = ${S.index}${S.kernelIndex > 1 ? `, Γ⁺ the subgroup of index ${S.kernelIndex} fixing a vertex of every tree` : ''} — Todd–Coxeter on the presentation of PGL₂(𝒪_K) from Voronoi's algorithm (${S.cells} cell orbits), ${S.ms} ms`]);
     } else if (r.sarith && r.sarith.status === 'index') {
@@ -931,7 +986,7 @@ function detail(r) {
         const S = r.sarith;
         rows.push(['congruence stab.', `[PGL₂(ℤ) : Γₒ] ≤ ${S.stabIndex}${S.deltaIndex ? `, [PSL₂(ℤ) : Δ] = ${S.deltaIndex}` : ''} (${esc(S.method || 'exact')}${S.level ? `, level N = ${S.level}` : ''}), ${S.ms ?? '?'} ms`]);
     } else if (r.exactIndex) {
-        rows.push(['exact index', `coset enumeration did not close (${esc(r.exactIndex.limit || r.exactIndex.error || '')})`]);
+        rows.push(['index search', `coset enumeration did not close (${esc(r.exactIndex.limit || r.exactIndex.error || '')})`]);
     }
     if (r.thinCert) {
         const tc = r.thinCert;
@@ -966,7 +1021,7 @@ function detail(r) {
         const own = presentations.get(r.key), via = r.via ? presentations.get(r.via) : null;
         const p = own || via;
         if (p) {
-            const pr = presentationRows(p);
+            const pr = presentationRows(p, r);
             if (!own && pr.length && r.via) {
                 pr[pr.length - 1][1] += `<div class="note">for the generating pair <a class="mono" href="${calcLinkForKey(r.via, r)}" target="_blank" rel="noopener">${esc(r.via)} ↗</a>, which generates a conjugate group</div>`;
             }
@@ -1024,6 +1079,11 @@ function settingsOf(r) {
 }
 function budgetText(r) {
     const s = settingsOf(r);
+    if (r.sarith?.quaternion) return 'Quaternion coset enumeration';
+    if (s.nrSeconds && r.sarith?.status === 'index') {
+        return r.sarith.ring ? `Bianchi coset enumeration, ${s.bianchiSeconds} s`
+            : `Number ring coset enumeration, ${s.nrSeconds} s`;
+    }
     const bits = [`FlashBeam ${s.beamSeconds} s`, `beam ${s.beam}`, `flash ${s.flash}`];
     if (s.stabSizes) bits.push(`Γₒ from ${s.stabSizes.join('/')} elements`);
     if (s.stabMethod === 'exact') bits.push('Γₒ by coset enumeration in PGL₂(ℤ)');
@@ -1036,6 +1096,8 @@ function rowHtml(r, i) {
     let { vh, vd } = headline(r);
     if (state.field === 'random') vh = `<span class="tag">${esc(r.field)}</span> ${vh}`;
     if (r.budget === 'raised') vh += ` <span class="tag">${settingsOf(r).stabMethod === 'exact' ? 'exact Γₒ check' : 'raised budget'}</span>`;
+    const fromClosure = databaseCspIndex(r);
+    if (fromClosure) vd = '[Λ : Γ] = ' + fromClosure + ' by arithmeticity and the exact congruence closure. ' + vd;
     const flag = gapFlag(r);
     return `<div class="row t-${r.verdict}" data-i="${i}">
         <div class="row-main">
@@ -1068,7 +1130,54 @@ function render() {
     renderRows();
 }
 
+function buildGAP(data) {
+    return new Promise((resolve,reject) => {
+        const worker = new Worker(new URL('./downloadWorker.js', import.meta.url), {type:'module'});
+        worker.onmessage = ({data}) => {
+            worker.terminate();
+            if (data.error) reject(Error(data.error));
+            else resolve(data.file);
+        };
+        worker.onerror = e => { worker.terminate(); reject(Error(e.message)); };
+        worker.postMessage(data);
+    });
+}
+
+async function downloadPresentation(button) {
+    const { key, format } = button.dataset;
+    const p = presentations.get(key);
+    const status = button.parentElement.querySelector('[role=status]');
+    const text = button.textContent;
+    const original = status.textContent;
+    button.disabled = true;
+    button.textContent = 'Loading…';
+    try {
+        const version = encodeURIComponent(manifest?.version || '');
+        const data = p.file
+            ? await readArchive(await fetch('web/full/' + encodeURIComponent(p.file) + '?v=' + version), key)
+            : { key, ...p, ...p.alternate, g: all.find(r => r.key === key)?.g };
+        if (!complete(data)) throw Error('The archive is incomplete');
+        const gap = format === 'GAP';
+        const moduleFile = format === 'Module';
+        const body = moduleFile ? await standalone(data) : !gap ? JSON.stringify(data) :
+            data.pres.route === 'indexed' ? await buildGAP(data) : gapFile(data);
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(body instanceof Blob ? body : new Blob([body], { type: gap || moduleFile ? 'text/plain' : 'application/json' }));
+        link.download = 'presentation-' + key.replace(/[^a-z0-9-]+/gi, '_').slice(0, 80) + (gap ? '.g' : moduleFile ? '.mjs' : '.json');
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+        status.textContent = original;
+    } catch (e) {
+        status.textContent = 'Download failed. ' + e.message + '. Please try again.';
+    } finally {
+        button.disabled = false;
+        button.textContent = text;
+    }
+}
+
 $('rows').addEventListener('click', (e) => {
+    const download = e.target.closest('button[data-format]');
+    if (download) return downloadPresentation(download);
     const b = e.target.closest('button[data-more]');
     if (!b) return;
     const row = b.closest('.row');

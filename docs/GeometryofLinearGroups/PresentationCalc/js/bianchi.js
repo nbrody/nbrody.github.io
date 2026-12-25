@@ -23,6 +23,8 @@
  * then the index is exactly its size. A table that hits its limits claims nothing.
  */
 
+import { finiteDescription } from './finiteDescription.js';
+
 // ── O = ℤ[w], w² = p·w + q ──
 export const RINGS = {
     1: { p: 0n, q: -1n, poly: 'w^2+1', name: 'ℤ[i]' },
@@ -151,7 +153,8 @@ export function bianchiWord(d, A0, maxLength = 200000) {
 // ── coset enumeration with inverse letters ──
 const freeReduce = (w) => { const out = []; for (const x of w) { if (out.length && out[out.length - 1] === (x ^ 1)) out.pop(); else out.push(x); } return out; };
 
-export function enumerateGeneral(nGens, relators, subgroupWords, { maxCosets = 400000, seconds = 5 } = {}) {
+export function enumerateGeneral(nGens, relators, subgroupWords, opts = {}) {
+    const { maxCosets = 400000, seconds = 5 } = opts;
     const W = 2 * nGens;
     const deadline = Date.now() + 1000 * seconds;
     const table = [new Int32Array(W).fill(-1)];
@@ -547,6 +550,16 @@ export function indexInPGL2OS(d, mats, { seconds = 4, maxCosets = 1000000 } = {}
     } catch (e) { return { error: e.message, S }; }
     const r = enumerateGeneral(P.gens.length, P.relators, words, { maxCosets, seconds });
     const { table, ...rest } = r;
+    if (r.index > 1) {
+        const { p, q } = RINGS[d];
+        const F = {
+            ...R, F: [-q, -p, 1n], n: 2, one: () => R.one, unit: i => i ? R.w : R.one,
+            C: [[R.one, R.w], [R.w, [q, p]]], toA: x => x.map(n => ({n, d: 1n})),
+        };
+        const matrix = M => [M.slice(0,2), M.slice(2)];
+        const description = finiteDescription({ index: r.index, F, inputs: prims.map(matrix), basis: P.gens.map(matrix), S: S.map(R.norm) });
+        if (description) rest.description = description;
+    }
     return { ...rest, S: S.map(primeText), ms: Date.now() - t0 };
 }
 export const primeText = (x) => {

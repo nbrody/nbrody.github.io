@@ -1,4 +1,6 @@
 /** Every authored model of Santa Cruz, in city coordinates (so no per-model origin is needed). */
+import { homes } from './addresses.js';
+import { buildCircle } from './errett.js';
 import { landmark as model } from '../landmark.js';
 import { buildGiantDipper } from './giantDipper.js';
 import { buildBoardwalk, REPLACES as BOARDWALK } from './boardwalk.js';
@@ -27,6 +29,8 @@ import { buildMcHenry, REPLACES as MCHENRY } from './mchenry.js';
 const local = (region, ...args) => ({ ...model(...args), region });
 
 export const landmarks = [
+    ...homes,
+    local('westCliff', 'Errett Circle · Alternative 2', [], buildCircle),
     local('boardwalk', 'Giant Dipper', ['m1142', 'm1140', 'm1141'], buildGiantDipper),
     local('boardwalk', 'Beach Boardwalk', BOARDWALK, buildBoardwalk),
     local('boardwalk', 'Boardwalk rides', RIDES, buildRides),

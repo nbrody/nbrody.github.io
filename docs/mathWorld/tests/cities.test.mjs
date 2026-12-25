@@ -21,7 +21,7 @@ function city(id) {
 const ids = Object.keys(DESTINATIONS).filter(id => cityOf(DESTINATIONS[id].region)), cities = [...new Set(ids.map(id => cityOf(DESTINATIONS[id].region)))];
 
 test('every city ships complete map data', () => {
-    assert.deepEqual([...cities].sort(), ['felton', 'goleta', 'islaVista', 'montecito', 'montreal', 'santaBarbara', 'santaCruz']);
+    assert.deepEqual([...cities].sort(), ['eastBay', 'felton', 'goleta', 'hopeRanch', 'islaVista', 'montecito', 'montreal', 'santaBarbara', 'santaCruz']);
     for (const id of cities) {
         const { meta, doc, at } = city(id), g = meta.ground;
         for (let i = 0; i < g.nx; i++) for (let j = 0; j < g.nz; j++) assert(existsSync(at(`ground/${i}_${j}.webp`)), `${id} is missing ground tile ${i}_${j}`);
@@ -66,8 +66,49 @@ test('arrivals stand on a pier deck over water and on the ground under a bridge'
 test('the Santa Barbara Atlas covers the coastal destinations', () => {
     assert(city('montecito').doc.sea, 'the coastline must continue past Butterfly Beach');
     const stops = cityChildren('santaBarbara');
-    for (const id of ['goleta', 'ucsb', 'islaVista', 'downtownSB', 'montecito']) {
+    for (const id of ['goleta', 'obernTrail', 'ucsb', 'islaVista', 'downtownSB', 'montecito']) {
         assert(stops.includes(id));
         assert.equal(destinationFor(id).location.hasContent, true);
     }
+});
+
+test('all 19 address stops face an active entrance with a working room and exit', async () => {
+    const { INTERIORS } = await import('../js/interiors/index.js');
+    const { CityWorld } = await import('../js/city/CityWorld.js');
+    const { regionAt } = await import('../js/city/regions.js');
+    const { addresses: santaCruz } = await import('../js/cities/santaCruz/addresses.js');
+    const { eastBay, islaVista, santaBarbara } = await import('../js/cities/addresses.js');
+    const ctx = new Proxy({ measureText: s => ({ width: s.length*15 }) }, { get: (o,k) => o[k] || (()=>{}) });
+    const previous = globalThis.document;
+    globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+    try {
+        const ids = new Set();
+        for (const [name,list] of Object.entries({santaCruz,eastBay,islaVista,santaBarbara})) {
+            const { default: config } = await import('../js/cities/'+name+'/index.js');
+            const { field,frame,doc } = city(name);
+            const world = Object.assign(Object.create(CityWorld.prototype),{ places:[],field,frame });
+            for (const a of list) {
+                ids.add(a.id);
+                const { location,spawn,region } = destinationFor(a.id);
+                assert.equal(cityOf(region),name);
+                const { x,z } = frame.toLocal(location.lat,location.lon);
+                const mark = config.landmarks.find(m=>m.replaces?.includes(a.building));
+                assert.equal(mark.region,regionAt(config.regions,x,z).id,a.id);
+                const group = new THREE.Group();
+                mark.build({world,field,group,solids:new Solids(),footprint:id=>{
+                    const f=doc.buildings.find(b=>b.i===id);
+                    return {...f,p:decodeLine(f.p)};
+                }});
+                group.traverse(m=>{
+                    if(m.isMesh) assert(m.geometry.attributes.position.array.every(Number.isFinite),a.id);
+                });
+                const place=world.findPlace(x,field.at(x,z)+1.7,z,spawn.yaw);
+                assert.equal(place?.userData.interiorId,a.id);
+                const room = new INTERIORS[a.id](new THREE.Group());
+                await room.generate();
+                assert.equal(room.getInteractables().filter(p=>p.userData.exitInterior).length,1);
+            }
+        }
+        assert.equal(ids.size,19);
+    } finally { globalThis.document = previous; }
 });

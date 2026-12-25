@@ -16,6 +16,45 @@ const OPEN = 'No certificate';
 
 export const CURATED = [
     {
+        name: 'A billion relations', cat: SARITH,
+        desc: 'What happens if we invert 1000000007? Ask for the last relation.',
+        mats: [['1', '1/1000000007', '0', '1'], ['1', '0', '1', '1']],
+    },
+    {
+        name: 'Inverting 2, 3 and 5', cat: SARITH,
+        desc: 'The first two matrices give the special projective group. What does the third one add?',
+        mats: [['1', '1/60', '0', '1'], ['1', '0', '1', '1'], ['-5', '0', '0', '1']],
+    },
+    {
+        name: 'Large powers in the modular group', cat: DISCRETE,
+        desc: 'Can we fold the graph without tracing a trillion edges?',
+        mats: [['1', '1000000000000', '0', '1'], ['1', '1000000000002', '0', '1'], ['1', '0', '2', '1']],
+    },
+    {
+        name: 'A nonprincipal prime over 2', cat: SARITH, chip: '\\mathbb Q(\\sqrt{-5})',
+        desc: 'Put w² = −5. The ideal (2,1+w) isn’t principal, but its square is (2). Which half of the group do we get?',
+        consts: [{ name: 'w', poly: 'w^2+5', near: { re: 0, im: Math.sqrt(5) } }],
+        mats: [['0', '-1', '1', '0'], ['1', '1', '0', '1'], ['2', '0', '0', '1'], ['1', 'w', '0', '1']],
+    },
+    {
+        name: 'Two primes over ℚ(√5)', cat: SARITH, chip: '\\mathbb Q(\\sqrt{5})',
+        desc: 'Take w² = w+1. Both 2 and 3 are inert. Try counting cosets with the two input matrices among the generators of the ambient group.',
+        consts: [{ name: 'w', poly: 'w^2-w-1', near: { re: (1 + Math.sqrt(5))/2, im: 0 } }],
+        mats: [['-2+w', '1', '-1', '-2+w'], ['-2+2w', '0', '0', '-1']],
+    },
+    {
+        name: 'Index 300 over ℚ(∛2)', cat: SARITH, chip: '\\mathbb Q(\\sqrt[3]{2})',
+        desc: 'Let w³ = 2. The first matrix squares to (1−w)I. What other relations are there?',
+        consts: [{ name: 'w', poly: 'w^3-2', near: { re: Math.cbrt(2), im: 0 } }],
+        mats: [['0', 'w-1', '-1', '0'], ['-1', '0', '1', 'w']],
+    },
+    {
+        name: 'Two primes over ℚ(w), w³ = w+1', cat: SARITH, chip: 'w^3=w+1',
+        desc: 'Invert the primes (2) and (w−2). The residue fields have 8 and 5 elements. The group has index 440.',
+        consts: [{ name: 'w', poly: 'w^3-w-1', near: { re: 1.324717957244746, im: 0 } }],
+        mats: [['-w^2', '1', '-1+w^2', '-w'], ['1', 'w', '1', '-w']],
+    },
+    {
         name: 'PGL₂(ℤ[½])', cat: SARITH, chip: '\\mathrm{PGL}_2(\\mathbb{Z}[\\tfrac12])',
         desc: 'T, S and diag(2, 1). Dense at ∞ and at 2; transitive on the tree T₃, and its vertex stabilizer PGL₂(ℤ) has finite area.',
         mats: [['1', '1', '0', '1'], ['0', '-1', '1', '0'], ['2', '0', '0', '1']],

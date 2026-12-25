@@ -1,14 +1,16 @@
-/* Returns one array of absolute pen points per line; lift is after the point. */
-window.generateHandwriting = function generateHandwriting(text, options = {}) {
+// Lecture Ink III returns ordered pen points with a lift flag at each stroke end.
+window.generateHandwriting = function generateHandwriting(text, {seed, variation} = {}) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker('inference-worker.js?v=5');
+    const worker = new Worker('lecture-worker.js?v=4');
     worker.onmessage = ({data}) => {
-      if (data.type === 'done') { worker.terminate(); resolve(data.lines); }
-      else if (data.type === 'error') { worker.terminate(); reject(new Error(data.message)); }
-      else if (data.type === 'repair') { if (options.onRepair) options.onRepair(data); }
-      else if (options.onProgress) options.onProgress(data);
+      worker.terminate();
+      if (data.type === 'done') resolve(data.lines);
+      else reject(new Error(data.message || 'Could not generate handwriting.'));
     };
-    worker.onerror = (event) => { worker.terminate(); reject(new Error(event.message || 'Could not start the handwriting model.')); };
-    worker.postMessage({text, bias: options.bias, model: options.model ?? 'original', repairLeadingE: options.repairLeadingE === true});
+    worker.onerror = (event) => {
+      worker.terminate();
+      reject(new Error(event.message || 'Could not start the handwriting model.'));
+    };
+    worker.postMessage({text, seed, variation});
   });
 };

@@ -1,0 +1,59 @@
+/* ?hand — see hand.js. Faces are baked by build/. */
+@font-face { font-family: 'Nic Hand'; src: url(NicHand-Regular.woff2) format('woff2'); font-weight: 100 500; font-display: block; }
+@font-face { font-family: 'Nic Hand'; src: url(NicHand-Bold.woff2) format('woff2'); font-weight: 600 900; font-display: block; }
+@font-face { font-family: 'Nic Hand Field'; src: url(NicHand-Regular.woff2) format('woff2'); font-display: block; ascent-override: 95%; descent-override: 56%; }
+@font-face { font-family: 'Nic TeX Main'; src: url(NicTeX-Main.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: 'Nic TeX Bold'; src: url(NicTeX-Bold.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: 'Nic TeX Italic'; src: url(NicTeX-Italic.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: 'Nic TeX AMS'; src: url(NicTeX-AMS.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: 'Nic TeX Size1'; src: url(NicTeX-Size1.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: 'Nic TeX Size2'; src: url(NicTeX-Size2.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: 'Nic TeX Size3'; src: url(NicTeX-Size3.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: 'Nic TeX Size4'; src: url(NicTeX-Size4.woff2) format('woff2'); font-display: block; }
+
+:root.hand {
+    --font: 'Nic Hand', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: var(--font);
+    --rp-font: var(--font);
+}
+.hand body, .hand body *:not(mjx-container, mjx-container *) {
+    font-family: 'Nic Hand', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-style: normal !important;
+    letter-spacing: normal !important;
+}
+
+/* Words written live */
+.hand hw-run { pointer-events: none; line-height: 1.5; }      /* room for his descenders */
+.hand :is(button, summary, label, select, kbd) hw-run { line-height: inherit; }
+/* Native fields clip at the face's declared descent, so give them one as deep as his g */
+.hand body :is(input, textarea):not(mjx-container *) { font-family: 'Nic Hand Field', 'Inter', sans-serif !important; line-height: normal !important; }
+.hand select { line-height: 1.7 !important; padding-block: 3px !important; }
+.hand hw-word { position: relative; white-space: nowrap; }
+.hand hw-text { position: absolute; left: 0; width: 100%; overflow: hidden; color: transparent !important; -webkit-text-fill-color: transparent; }
+.hand hw-word > svg {
+    display: inline-block; height: .048em; margin: 0; overflow: visible; vertical-align: baseline;
+    fill: none; stroke: currentColor; stroke-width: 13.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.hand hw-run.bold svg { stroke-width: 21; }
+
+/* The matrix editor: brackets that span both rows, and generator names large enough to read */
+.hand body .matrix-bracket { font-family: 'Nic TeX Size3', 'Nic Hand' !important; font-size: 23px; }
+.hand .matrix-label { font-size: 16px; color: var(--ink); }
+.hand .isometry-btn > * { position: relative; top: -.14em; }
+.hand .isometry-btn sub { top: .14em; margin-left: .1em; font-size: .6em !important; line-height: 0; vertical-align: baseline; }
+
+/* MathJax keeps its layout; only the glyphs change. MJXZERO (zero metrics) must stay first: it sets the baseline.
+   MathJax's own faces remain as the fallback. */
+.hand mjx-c::before { font-family: MJXZERO, 'Nic TeX Main', MJXTEX !important; }
+.hand mjx-c.TEX-B::before { font-family: MJXZERO, 'Nic TeX Bold', MJXTEX-B !important; }
+.hand mjx-c.TEX-I::before { font-family: MJXZERO, 'Nic TeX Italic', MJXTEX-I !important; }
+.hand mjx-c.TEX-A::before { font-family: MJXZERO, 'Nic TeX AMS', MJXTEX-A !important; }
+.hand mjx-c.TEX-S1::before { font-family: MJXZERO, 'Nic TeX Size1', MJXTEX-S1 !important; }
+.hand mjx-c.TEX-S2::before { font-family: MJXZERO, 'Nic TeX Size2', MJXTEX-S2 !important; }
+.hand mjx-c.TEX-S3::before { font-family: MJXZERO, 'Nic TeX Size3', MJXTEX-S3 !important; }
+.hand mjx-c.TEX-S4::before { font-family: MJXZERO, 'Nic TeX Size4', MJXTEX-S4 !important; }
+/* Three samples of each symbol, dealt out by position */
+.hand :is(mjx-mi, mjx-mn, mjx-mo, mjx-mtd, mjx-msubsup, mjx-msub, mjx-msup):nth-child(3n+2) mjx-c::before { font-feature-settings: 'ss01'; }
+.hand :is(mjx-mi, mjx-mn, mjx-mo, mjx-mtd, mjx-msubsup, mjx-msub, mjx-msup):nth-child(3n) mjx-c::before { font-feature-settings: 'ss02'; }
+.hand mjx-c:nth-child(3n+2)::before { font-feature-settings: 'ss01'; }
+.hand mjx-c:nth-child(3n)::before { font-feature-settings: 'ss02'; }

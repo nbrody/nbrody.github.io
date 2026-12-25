@@ -16,9 +16,10 @@
  *
  * The levels start from the Zariski engine's (pgl2Engine.js congruenceClosure): it finds the finite
  * set of primes where the closure can be smaller than the maximal compact subgroup (Dickson,
- * Serre's lifting lemma) and a level at each. At a prime ℓ ≥ 5 where the closure is full it
- * contains SL₂(ℤ_ℓ), which is perfect and so shares no quotient with the other primes. At 2 and 3
- * the closure is prosolvable, so those primes are always included. Every level is then followed
+ * Serre's lifting lemma) and a level at each. A full prime ℓ > 5 can be omitted by
+ * Detinko–Flannery–Hulpke, Zariski density and computing with S-integral groups, Thm 2.14.
+ * For ℓ = 5 a proper image at a larger prime can have a common A₅ quotient (Thm 2.15).
+ * Perfectness alone does not rule out a common nonabelian quotient. Every level is then followed
  * up its powers until the index stops growing: for k ≥ 1 (k ≥ 2 at 2), ℓ-th powers carry the
  * kernel at level k onto the one at k + 1, so one step without growth means none after.
  *
@@ -55,7 +56,7 @@ export function primitiveRow(row) {
  * with square determinant; here only ±S-units are scalars, so each level is then followed up its
  * powers (congruenceClosure).
  */
-export function engineLevels(C, S) {
+export function engineLevels(C, S, link = null) {
     const start = new Map();
     const notes = [];
     let certified = true;
@@ -73,6 +74,19 @@ export function engineLevels(C, S) {
     // the prosolvable primes, always: 2 from 2³, 3 from 3
     if (!S.includes(2)) start.set(2, Math.max(start.get(2) || 0, 3));
     if (!S.includes(3)) start.set(3, Math.max(start.get(3) || 0, 1));
+    // DFH, Thm 2.15(i): even a full projection at 5 can be linked to
+    // a deficient larger prime. Test them together before lifting.
+    if (!S.includes(5) && !start.has(5) && link?.status !== 'independent' &&
+        (link?.status === 'linked' || link?.status === 'proper' || [...start.keys()].some(p => p > 5))) start.set(5,1);
+    if (link?.status === 'linked') {
+        let left = BigInt(link.support);
+        for (const p of start.keys()) if (p > 5 && Number.isSafeInteger(p))
+            while (left % BigInt(p) === 0n) left /= BigInt(p);
+        if (left > 1n) {
+            certified = false;
+            notes.push('A prime linked to 5 is missing from the local calculation (support ' + left + ').');
+        }
+    }
     return { start, certified, notes };
 }
 
@@ -89,6 +103,49 @@ const bmul = (A, B) => {
     return C.map((x) => x / g);
 };
 const badj = (A) => [A[3], -A[1], -A[2], A[0]];
+
+/**
+ * Schreier test for the exceptional prime in DFH 2.15(i).
+ * If the projective image at 5 is A5 or S5, a nonabelian quotient of it at
+ * q > 5 identifies the two A5 images of the square-determinant subgroup.
+ * Conversely a link on that subgroup extends to the projective generators:
+ * the kernel at 5 centralizes A5 at q, whose projective centralizer is trivial.
+ * An edge t*g -> u kills the kernel at q precisely when t*g*adj(u) is scalar
+ * there. All matrices are primitive and invertible outside S.
+ */
+export function fiveLink(gens, S) {
+    if (S.includes(5) || gens.some(g => !g || bdet(g) % 5n === 0n)) return { status: 'unavailable' };
+    const key = M => {
+        const a = M.map(x => Number(md(x,5n)));
+        const u = [0,1,3,2,4][a.find(Boolean)];
+        return a.reduce((v,x) => 5*v + (x*u)%5, 0);
+    };
+    const content = ([a,b,c,d]) => bgcd(bgcd(b,c),a-d);
+    const reps = [[1n,0n,0n,1n]], seen = new Map([[key(reps[0]),reps[0]]]);
+    let support = 0n;
+    for (const t of reps) for (const g of gens) {
+        const x = bmul(t,g), k = key(x), u = seen.get(k);
+        if (!u) { reps.push(x); seen.set(k,x); }
+        else if (support !== 1n) support = bgcd(support,content(bmul(x,badj(u))));
+    }
+    const order = reps.length;
+    if (order !== 60 && order !== 120) return { status:'proper', order };
+    if (!support) return { status:'unknown', order };
+    const strip = n => {
+        let d;
+        while ((d=bgcd(support,n))>1n) support /= d;
+    };
+    strip(30n);
+    for (const p of S) strip(BigInt(p));
+    for (const g of gens) strip(bdet(g));
+    if (support > 1n) {
+        let abelian = 0n;
+        for (const g of gens) for (const h of gens)
+            abelian = bgcd(abelian,content(bmul(bmul(g,h),badj(bmul(h,g)))));
+        strip(abelian);
+    }
+    return { status:support === 1n ? 'independent' : 'linked', order, support:String(support) };
+}
 
 /**
  * Γ₀ = Γ ∩ Λ₀ by Schreier generators over the classes Γ meets: { gens, classes }. Every generator
@@ -267,10 +324,12 @@ export function congruenceClosure(rows, S, C, { cap = 4000000, seconds = 20 } = 
     // Γ must lie in PGL₂(ℤ[1/S]) as written: every determinant an S-unit
     for (const g of gens) {
         let d = babs(bdet(g));
+        if (!d) return { status:'na', reason:'singular generator' };
         for (const p of S) while (d % BigInt(p) === 0n) d /= BigInt(p);
         if (d !== 1n) return { status: 'na', reason: `a generator's determinant has a prime factor outside S (${d}): Γ is not in PGL₂(ℤ[1/S]) as written` };
     }
-    const { start, certified: engineCertified, notes } = engineLevels(C, S);
+    const link = fiveLink(gens, S);
+    const { start, certified: engineCertified, notes } = engineLevels(C, S, link);
     const deadline = t0 + 1000 * seconds;
     const K = kernelZero(gens, S);
     const lambdaClasses = 2 ** (S.length + 1), classFactor = lambdaClasses / K.classes;
@@ -283,7 +342,7 @@ export function congruenceClosure(rows, S, C, { cap = 4000000, seconds = 20 } = 
         return im === null ? null : { levels, image: im, ambient, index: classFactor * Math.round(ambient / im) };
     };
     let cur = measure();
-    if (!cur) return { status: 'too-large', levels: levelsOf(), notes, ms: Date.now() - t0, reason: `the image has more than ${cap.toLocaleString()} elements` };
+    if (!cur) return { status: 'too-large', link, levels: levelsOf(), notes, ms: Date.now() - t0, reason: `the image has more than ${cap.toLocaleString()} elements` };
     // follow every level up its powers until one more step adds nothing (then the closure is
     // stable there: ℓ-th powers carry the next kernel onto the one after, for k ≥ 1, or k ≥ 2 at 2)
     let stable = true;
@@ -301,7 +360,7 @@ export function congruenceClosure(rows, S, C, { cap = 4000000, seconds = 20 } = 
         }
     }
     return {
-        status: engineCertified && stable ? 'exact' : 'lower', index: cur.index, levels: cur.levels, image: cur.image, ambient: cur.ambient,
+        link, status: engineCertified && stable ? 'exact' : 'lower', index: cur.index, levels: cur.levels, image: cur.image, ambient: cur.ambient,
         classes: { gamma: K.classes, lambda: lambdaClasses }, notes, ms: Date.now() - t0,
     };
 }

@@ -1,0 +1,104 @@
+.hero {display:block;text-align:center;padding:clamp(32px,5vw,66px) 0 10px}
+.hero h1 {font-size:clamp(30px,6.1vw,76px);margin-bottom:10px;letter-spacing:-.04em}
+.hero .eyebrow {text-wrap:balance}
+.math-gallery {max-width:1000px;padding-bottom:30px}
+.math-gallery svg[role=slider] {touch-action:pan-y;cursor:ew-resize}
+.math-gallery svg {width:100%;touch-action:none;cursor:grab;overflow:visible}
+.math-gallery svg:active {cursor:grabbing}
+.math-gallery svg:focus-visible {outline:2px solid var(--blue)}
+.letter,.survey-layout {max-width:730px}
+.letter {font-size:clamp(19px,2vw,22px);padding-bottom:36px}
+.letter a,.privacy a {color:var(--blue);text-decoration-thickness:1px}
+textarea {width:100%;min-height:12em}
+#status {font-size:16px;margin:10px 0 0}
+@media(max-width:650px){.hero h1{font-size:7.7vw}.math-gallery{padding-bottom:22px}.form-heading h2{font-size:27px}}
+
+@media(max-width:410px){.masthead nav{font-size:11px;gap:8px}}
+
+.letter {container-type:inline-size}
+.nowrap {white-space:nowrap}
+.letter .katex-display {margin:0}
+.letter .katex {font-size:1em}
+.letter .compare {margin-bottom:0}
+.prime-comparison {margin:1.05em auto 1.4em;font-size:clamp(18px,4.2cqi,30px);text-align:center}
+.prime-quantity {display:flex;align-items:baseline;justify-content:center;gap:.28em}
+.prime-quantity .result {color:#264f70}
+.prime-quantity .million {color:#a34720}
+.prime-quantity:last-child .million {font-size:1.1em}
+.prime-comparison .and {display:block;font:italic 22px/1.2 var(--body);color:var(--muted);margin:.75em 0}
+.formula {margin:1.05em auto 1.12em;font-size:29px;color:#233c53;overflow-x:auto;padding:.14em 0}
+.formula.rh {font-size:min(6.75cqi,32px)}
+.formula.determinant {font-size:min(6.4cqi,29px)}
+.formula.product {font-size:min(6.65cqi,29px)}
+@container(max-width:560px){
+  .prime-comparison {font-size:min(6.85cqi,27px)}
+  .prime-quantity {flex-direction:column;align-items:center;gap:.62em}
+  .prime-quantity .result {font-size:1.13em}
+  .prime-comparison .and {font-size:19px;margin:.85em 0}
+ 
+}
+
+.formula.rank {font-size:min(7.5cqi,29px)}
+
+/* Keep the plot and the text in separate columns for the whole document. */
+body {--strip-width:clamp(66px,10vw,168px);display:flow-root;position:relative;padding-left:var(--strip-width)}
+#zeta-strip {
+  position:absolute;inset:0 auto 0 0;width:var(--strip-width);overflow:hidden;
+  contain:strict;background:#153447;text-decoration:none;cursor:zoom-in;
+}
+#zeta-strip:focus-visible {outline-offset:-4px}
+#zeta-strip canvas {position:absolute;left:0;width:100%;pointer-events:none}
+.hero h1 {font-size:clamp(30px,5.6vw,76px)}
+@media(max-width:800px){
+  .masthead nav {gap:14px}
+  .masthead {gap:16px;flex-wrap:wrap;padding-block:17px}
+}
+@media(max-width:650px){
+  body {--strip-width:clamp(22px,7.5vw,48px)}
+  .wrap {width:calc(100% - 26px)}
+  .hero h1 {font-size:6.85vw}
+  .masthead nav {gap:7px}
+}
+@media print {
+  body {padding-left:0}
+  #zeta-strip {display:none}
+}
+#prime-window {user-select:none;-webkit-user-select:none}
+.math-gallery {row-gap:0;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr)}
+.matrix-note {
+  grid-column:1/-1;
+  text-align:center;
+  font:clamp(16px,2.25vw,21px)/1.5 KaTeX_Main,Georgia,serif;
+  color:#345e80;
+}
+.matrix-note i {font-family:KaTeX_Math,Georgia,serif}
+#prime-choice {display:flex;justify-content:center;align-items:center;gap:6px;margin:0 auto 9px}
+#prime-choice button {
+  display:inline-grid;place-items:center;min-width:34px;height:34px;
+  font:inherit;line-height:1;background:none;border:1px solid transparent;
+  border-radius:50%;padding:0;color:inherit
+}
+#prime-choice button:hover {border-color:#bbcfdb}
+#prime-choice button[aria-pressed=true] {color:#fff;background:#345e80}
+
+#rank-drops text {user-select:none;-webkit-user-select:none}
+#rank-drops g.matched rect {fill:#f1e4d2}
+#rank-drops g.matched circle {stroke:#b97932}
+#rank-drops g.matched .solid {fill:#b97932}
+#rank-drops text.matched {fill:#83440e;font-weight:bold}
+@media(max-width:650px){
+  .math-gallery {grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,1fr)}
+  #prime-choice {margin-top:5px;gap:3px}
+}
+#zeta-pin {
+  position:absolute;z-index:1;left:50%;width:28px;height:28px;
+  transform:translate(-50%,-50%);cursor:ns-resize;touch-action:none;
+  display:grid;place-items:center;
+}
+#zeta-pin::after {
+  content:"";width:clamp(9px,1.1vw,13px);aspect-ratio:1;
+  background:#b97932;border:1.5px solid var(--paper);border-radius:50%;
+  box-shadow:0 0 0 1px #15344799;
+}
+.math-gallery #zeta {touch-action:none;cursor:grab}
+.math-gallery #zeta:active {cursor:grabbing}

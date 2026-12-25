@@ -54,13 +54,43 @@ function ellipticInfinite(X) {
     return ![1n, 2n, 3n].some((k) => t2 === k * d);
 }
 
+// An elliptic word can be cyclically reduced. If it uses both letters, rotate
+// it and, if needed, invert it so that it starts with g₁. Powers of a single
+// generator are already handled by the generator test. Failure says nothing.
+function shortElliptic(g) {
+    const letters = [g[0], adj(g[0]), g[1], adj(g[1])];
+    const names = ['g1', 'g1^-1', 'g2', 'g2^-1'];
+    const path = [0];
+    function visit(M, remaining) {
+        if (!remaining) {
+            if (!ellipticInfinite(M)) return null;
+            const tau = frac(tr(M) ** 2n, det(M));
+            const word = path.map(i => names[i]).join('·');
+            return { status: 'nondiscrete', reason: word + ' is elliptic of infinite order (tr²/det = ' + tau.join('/') + ')' };
+        }
+        for (let j = 0; j < 4; j++) {
+            if (j === (path[path.length - 1] ^ 1) || (remaining === 1 && j === 1)) continue;
+            path.push(j);
+            const hit = visit(mul(M, letters[j]), remaining - 1);
+            path.pop();
+            if (hit) return hit;
+        }
+        return null;
+    }
+    for (let length = 2; length <= 8; length++) {
+        const hit = visit(g[0], length - 1);
+        if (hit) return hit;
+    }
+    return null;
+}
+
 export function fuchsianPairTest(rows) {
     if (rows.length !== 2) return null;
     const g = rows.map(primitive);
     if (g.some((m) => !m || det(m) === 0n)) return null;
     for (const [i, X] of g.entries()) if (ellipticInfinite(X)) return { status: 'nondiscrete', reason: `g${i + 1} is elliptic of infinite order (tr²/det = ${tr(X) * tr(X)}/${det(X)})` };
     const P = plusPair(g[0], g[1]);
-    if (!P) return null;
+    if (!P) return shortElliptic(g);
     const [A, B] = P;
     for (const X of [A, B, mul(A, B), mul(A, adj(B))]) if (ellipticInfinite(X)) return { status: 'nondiscrete', reason: `Γ⁺ contains an elliptic of infinite order (tr²/det = ${tr(X) * tr(X)}/${det(X)})` };
     // a parabolic and an involution: Hecke, ⟨(1 λ; 0 1), (0 −1; 1 0)⟩ with λ = |tr(PE)| (normalized),
@@ -91,5 +121,5 @@ export function fuchsianPairTest(rows) {
     if (cmp(kappa, [-2n, 1n]) > 0 && cmp(kappa, [2n, 1n]) < 0 && ![0n, 1n, -1n].some((v) => cmp(kappa, [v, 1n]) === 0)) {
         return { status: 'nondiscrete', reason: `the commutator of Γ⁺'s generators has trace ${kTxt}, strictly between −2 and 2 and not 0 or ±1: an elliptic of infinite order` };
     }
-    return null;
+    return shortElliptic(g);
 }

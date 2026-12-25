@@ -1,0 +1,61 @@
+{
+ "id": "hopeRanch",
+ "name": "Eastern Goleta Valley and Hope Ranch",
+ "origin": {
+  "lat": 34.425,
+  "lon": -119.785
+ },
+ "mPerLat": 110930.0951,
+ "mPerLon": 91922.2346,
+ "bounds": {
+  "x0": -4562,
+  "x1": 4654,
+  "z0": -3017,
+  "z1": 3127
+ },
+ "height": {
+  "cols": 3073,
+  "rows": 2049,
+  "cell": 3,
+  "scale": 0.02,
+  "offset": -60
+ },
+ "ground": {
+  "nx": 9,
+  "nz": 6,
+  "size": 1024
+ },
+ "far": {
+  "radius": 45000,
+  "n": 512,
+  "scale": 0.05,
+  "offset": -60
+ },
+ "trees": 236411,
+ "treeScale": 4,
+ "species": [
+  "broadleaf",
+  "oak",
+  "maple",
+  "redwood",
+  "conifer",
+  "cypress",
+  "eucalyptus",
+  "palmFan",
+  "palmDate",
+  "pine",
+  "birch",
+  "shrub",
+  "willow",
+  "sycamore",
+  "jacaranda",
+  "olive"
+ ],
+ "built": "2026-12-24",
+ "credits": [
+  "© OpenStreetMap contributors (ODbL)",
+  "Overture Maps Foundation",
+  "USGS 3DEP and USGS imagery",
+  "Canopy height: Meta / World Resources Institute (CC BY 4.0)"
+ ]
+}

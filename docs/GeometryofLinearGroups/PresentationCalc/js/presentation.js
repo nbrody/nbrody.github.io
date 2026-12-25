@@ -335,6 +335,11 @@ export function findWords(gens, targets, { mul, inv, key, one }, { wordElements 
 /** Abelian invariants of ⟨1 … m | relators⟩: the Smith normal form of the relation matrix. Returns { rank, torsion: [d₁ | d₂ | …] }. */
 export function abelianInvariants(m, relators) {
     const M = relators.map((w) => { const row = new Array(m).fill(0n); for (const x of w) row[Math.abs(x) - 1] += x > 0 ? 1n : -1n; return row; }).filter((r) => r.some((v) => v !== 0n));
+    return smithInvariants(m, M);
+}
+
+/** As above for exponent rows computed directly from a straight-line program. */
+export function smithInvariants(m, M) {
     const babs = (x) => (x < 0n ? -x : x);
     const rows = M.length, cols = m;
     const A = M.map((r) => r.slice());

@@ -24,3 +24,14 @@ test('elliptic of infinite order is not discrete', () => {
     assert.equal(f('1,-2,1,2|3,2,2,-3').status, 'nondiscrete');
     assert.equal(f('0,2,3,0|1,-1,-1,2').status, 'nondiscrete');          // [A, rAr] has trace −53/36
 });
+
+test('short elliptic witnesses with orientation-reversing generators', () => {
+    const v = f('0,2,2,-3|2,-2,-1,2');
+    assert.equal(v.status, 'nondiscrete');
+    assert.match(v.reason, /g1·g1·g1·g2\^-1·g1\^-1·g2\^-1 .*961\/256/);
+    const u = f('4,-11,-1,-6|6,-9,-5,8');
+    assert.equal(u.status, 'nondiscrete');
+    assert.equal(u.reason.split(' ')[0].split('·').length, 8);
+    // Every word here belongs to PGL₂(ℤ). A finite-order elliptic is insufficient.
+    assert.equal(f('1,1,0,-1|0,-1,1,1'), null);
+});

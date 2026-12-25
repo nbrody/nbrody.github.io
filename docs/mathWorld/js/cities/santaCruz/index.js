@@ -21,6 +21,8 @@ import { Details, driveways, prepareDetails } from './details.js';
 import { materials } from './kit.js';
 import { places } from './places.js';
 import { regions } from './regions.js';
+import { clearEntrances } from './landmarks/addresses.js';
+import { gardenDecals } from './landmarks/errett.js';
 import { landmarks } from './landmarks/index.js';
 
 /** Places one can enter; each levels its ground, keeps parked cars out and owns a sound. */
@@ -30,6 +32,7 @@ export default {
     id: 'santaCruz', regions, styles, building: makeBuilding(), landmarks, places,
     prepare(world, doc) { world.looks = { ...boardwalk.LOOKS, ...downtown.LOOKS, ...harbor.LOOKS, ...campus.LOOKS, ...capitola.LOOKS, ...shadowbrook.LOOKS, ...eastCliff.LOOKS, ...crepePlace.LOOKS }; const TOPS = { ...boardwalk.TOPS, ...downtown.TOPS }; for (const b of doc.buildings) if (TOPS[b.i]) b.t = TOPS[b.i]; prepareWharf(world, doc); prepareCoast(world, doc); prepareCapitolaWharf(world, doc); prepareTrestle(world, doc); shadowbrook.prepareShadowbrook(world, doc); crepePlace.prepareCrepePlace(world); for (const v of VENUES) v.prepare(world, doc); prepareDetails(world, doc); },
     plant(T, world, region) {
+        T = clearEntrances(T);
         // Apply each venue's clearing only to its own trees. The garden adds new trees.
         if (!region) return VENUES.reduce((t, v) => v.plant(t, world), crepePlace.plantGarden(T, world));
         switch (region) {
@@ -42,7 +45,7 @@ export default {
         }
     },
     keepClear: (x, z) => crepePlace.inGarden(x, z) || VENUES.some(v => v.clear(x, z)), dispose() { for (const v of [crepePlace, ...VENUES]) v.sound.dispose(); },
-    decals: world => [...driveways(world), ...mchenry.decals()],
+    decals: world => [...driveways(world), ...mchenry.decals(), ...gardenDecals()],
     ready(world) { const d = new Details(world, world.scMaterials ||= materials()); world.landmarks.add(d.group); world.updaters.push((dt, t, eye) => d.update(eye)); },
     // A clear afternoon with the marine layer waiting on the horizon.
     sky: { azimuth: 222, elevation: 44, sun: '#fff0d6', sunPower: 3.1, skyLight: '#c9d8e4', zenith: '#3f7fbf', horizon: '#c9dce6', haze: '#dfe6e6', ground: '#9a907a', ambient: 1.95, clouds: .16, fog: [2200, 21000] },

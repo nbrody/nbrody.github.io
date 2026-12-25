@@ -21,12 +21,16 @@ import { figTree } from './landmarks/figTree.js';
 /** Marina docks float; the harbor's few fixed piers stand a little above high tide. */
 const FIXED = { [WHARF]: DECK, w803261245: 3.2, w52135881: 2.6, w803261263: 3.2, w803261262: 3.2 };
 
+import { santaBarbara as homes } from '../addresses.js';
+import { addressModels, clearPaths } from '../santaCruz/landmarks/addresses.js';
+
 export default {
+    plant: trees => clearPaths(trees,homes),
     regions,
     id: 'santaBarbara', sky, water, structures, pierHeight: a => FIXED[a.i] ?? .6, styles, building, trees, decals,
     paint: { ...paint, walkStreets: { 'State Street': { walk: 'brick', width: 3.8 } } },
     streets: { lamp: { kind: 'lantern', height: 3.7, color: '#26302c' }, lampSpacing: 34, parked: .5, traffic: 48, people: 60 },
-    landmarks: [mission, courthouse, wharf, dolphins, harbor, breakwater, nets, chromaticGate, arlington, granada, lobero, museumOfArt, library, cityHall, casaDeLaGuerra, presidio, station, sorrows, trinity, figTree, chalkArt],
+    landmarks: [...addressModels(homes,regions), mission, courthouse, wharf, dolphins, harbor, breakwater, nets, chromaticGate, arlington, granada, lobero, museumOfArt, library, cityHall, casaDeLaGuerra, presidio, station, sorrows, trinity, figTree, chalkArt],
     places,
     prepare: claimWharf,
     buildingDetails: tileCopings, ready: channelIslands,

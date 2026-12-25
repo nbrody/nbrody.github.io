@@ -2,12 +2,9 @@
   const input = document.getElementById('text-input');
   const count = document.getElementById('character-count');
   const button = document.getElementById('generate');
-  const bias = document.getElementById('bias');
-  const modelSelect = document.getElementById('model-select');
-  const repairLeadingE = document.getElementById('repair-leading-e');
-  const biasValue = document.getElementById('bias-value');
-  bias.addEventListener('input', () => { biasValue.value = Number(bias.value).toFixed(1); });
-  const result = document.getElementById('result');
+  const replay = document.getElementById('replay');
+  let result = null;
+  let cancelReplay = null;
   const empty = document.getElementById('empty-state');
   const status = document.getElementById('status');
   const state = document.getElementById('preview-state');
@@ -18,6 +15,11 @@
   const texture = document.getElementById('texture');
   const inkColor = document.getElementById('ink-color');
   const backgroundColor = document.getElementById('background-color');
+  const variation = document.getElementById('variation');
+  const variationValue = document.getElementById('variation-value');
+  let nextSeed = 305;
+
+  variation.addEventListener('input', () => { variationValue.value = variation.value + '%'; });
   let resultUrl = null;
   let lastLines = null;
 
@@ -36,9 +38,32 @@
     status.classList.toggle('error', error);
   }
 
-  function updateCount() { count.textContent = `${input.value.length} / 200`; }
+  function updateCount() { count.textContent = `${input.value.length} / ${input.maxLength}`; }
   input.addEventListener('input', updateCount);
   updateCount();
+
+  // Let visitors try a complete example without losing a draft.
+  const example = document.getElementById('example');
+  const demo = String.raw`Let $\alpha$ and $\beta$ be real numbers.
+Then $(\alpha+\beta)^2=\alpha^2+2\alpha\beta+\beta^2$.
+Here is a favorite integral.
+$$\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}$$`;
+  let draft = null;
+  example.addEventListener('click', () => {
+    if (draft === null) {
+      draft = input.value;
+      input.value = demo;
+      example.textContent = 'Restore my text';
+    } else {
+      input.value = draft;
+      draft = null;
+      example.textContent = 'Try a mixed example';
+    }
+    updateCount();
+    input.focus();
+    input.setSelectionRange(0,0);
+    input.scrollTop=0;
+  });
 
   // The model supplies absolute points in character-height units, grouped by line.
   // A lift ends the current stroke. The SVG is generated locally from numbers only.
@@ -51,8 +76,13 @@
     const paths = [];
     for (const line of clean) {
       if (!line.length) { yOffset += scale * 1.5; continue; }
-      const minX = Math.min(...line.map(p => p.x)), maxX = Math.max(...line.map(p => p.x));
-      const minY = Math.min(...line.map(p => p.y)), maxY = Math.max(...line.map(p => p.y));
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const {x, y} of line) {
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
       maxWidth = Math.max(maxWidth, (maxX - minX) * scale);
       let path = '', penUp = true;
       for (const point of line) {
@@ -76,63 +106,77 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${defs}<rect width="100%" height="100%" fill="${background}"/><g fill="none" stroke="${ink}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${grain ? ' filter="url(#grain)"' : ''}>${paths.join('')}</g></svg>`;
   }
 
+  function showReplayState(playing) {
+    replay.querySelector('span').textContent = playing ? 'Stop' : 'Replay';
+    replay.querySelector('path').setAttribute('d', playing ? 'M2 2H14V14H2Z' : 'M3 1 15 8 3 15Z');
+    state.textContent = playing ? 'REPLAYING' : 'DONE';
+  }
+
+  function stopReplay() {
+    if (!cancelReplay) return;
+    cancelReplay();
+    cancelReplay = null;
+    showReplayState(false);
+  }
+
+  replay.addEventListener('click', () => {
+    if (cancelReplay) return stopReplay();
+    if (!result) return;
+    cancelReplay = replayHandwriting(result, stopReplay);
+    if (cancelReplay) showReplayState(true);
+  });
+
   function render(lines) {
+    stopReplay();
     const svg = strokesToSvg(lines);
     const nextUrl = URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml'}));
     if (resultUrl) URL.revokeObjectURL(resultUrl);
     resultUrl = nextUrl;
-    result.src = resultUrl;
-    result.hidden = false;
+    // Only the preview is animated. The download always contains the full, static SVG.
+    const next = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+    next.setAttribute('role', 'img');
+    next.setAttribute('aria-label', 'Generated handwriting');
+    if (result) result.replaceWith(next);
+    else paper.append(next);
+    result = next;
+    replay.hidden = false;
     empty.hidden = true;
     download.href = resultUrl;
     download.hidden = false;
   }
 
   button.addEventListener('click', async () => {
+    stopReplay();
     const text = input.value.trim();
     if (!text) { setStatus('Please enter some text first.', true); input.focus(); return; }
-    if (/[^\x20-\x7e\n\r]/.test(text)) { setStatus('Please use basic English letters, numbers, and punctuation for now.', true); input.focus(); return; }
     if (typeof window.generateHandwriting !== 'function') {
       setStatus('The model is not available right now. Please try again later.', true);
       state.textContent = 'MODEL UNAVAILABLE';
       return;
     }
     button.disabled = true;
-    modelSelect.disabled = true;
-    repairLeadingE.disabled = true;
+    replay.disabled = true;
     button.querySelector('span').textContent = 'Generating…';
     paper.setAttribute('aria-busy', 'true');
     state.textContent = 'GENERATING';
     setStatus('Loading model…');
     try {
-      let repairResult = null;
       const lines = await window.generateHandwriting(text, {
-        bias: Number(bias.value),
-        model: modelSelect.value,
-        repairLeadingE: repairLeadingE.checked,
-        onRepair: result => { repairResult = result; },
-        onProgress: ({completed, total}) => {
-          if (Number.isFinite(completed) && Number.isFinite(total)) {
-            setStatus(`Generated ${completed} of ${total} parts…`);
-          }
-        }
+        seed: nextSeed,
+        variation: Number(variation.value)
       });
       render(lines);
       lastLines = lines;
       state.textContent = 'DONE';
-      setStatus(repairResult ? (repairResult.applied
-        ? 'Leading E repaired. Check the remaining characters.'
-        : 'Leading E repair was not applied. Check the output for errors.')
-        : 'Check for missing or changed characters.');
+      nextSeed += 97;
+      setStatus('');
     } catch (error) {
-      console.error(error);
       state.textContent = 'PLEASE TRY AGAIN';
       setStatus(error && error.message ? error.message : 'Something went wrong. Please try again.', true);
     } finally {
       paper.setAttribute('aria-busy', 'false');
       button.disabled = false;
-      modelSelect.disabled = false;
-      repairLeadingE.disabled = false;
+      replay.disabled = false;
       button.querySelector('span').textContent = 'Generate';
     }
   });

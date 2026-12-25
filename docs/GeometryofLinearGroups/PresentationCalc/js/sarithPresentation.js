@@ -87,18 +87,22 @@ export function presentationOverQ(rows, S, opts = {}) {
     try { words = R.kernelGens.map((M) => wordInPGL2ZS(M, P)); } catch (e) { return { error: e.message }; }
     // the coset table: by coset enumeration, or else from Γ's congruence description (levels)
     const inLambda = R.reps.size === 1 && !R.conjugatedAt.length && R.S.length;
-    let r = enumerateInvolutions(P.gens.length, P.relators, words, { seconds: opts.levels && inLambda ? Math.min(seconds, 3) : seconds, maxCosets });
+    // A finite action alone gives a presentation of a supergroup. Equality
+    // follows if its orbit size matches an independently proven index.
+    const canUseImage = opts.levels && inLambda && Number.isSafeInteger(opts.expectedIndex) && opts.expectedIndex > 0;
+    let r = enumerateInvolutions(P.gens.length, P.relators, words, { seconds: canUseImage ? Math.min(seconds, 3) : seconds, maxCosets });
     let tableFrom = 'coset enumeration';
-    if (!r.index && opts.levels && inLambda) {
+    if (!r.index && canUseImage) {
         const A = congruenceCosetAction(rows, R.S.map(Number), opts.levels, P.gens, { maxCosets: maxIndex });
         if (A.error) return { error: `coset enumeration did not close (${r.limit || r.error}), and the congruence description gave no table (${A.error})` };
+        if (A.index !== opts.expectedIndex) return { error: 'The congruence preimage and the subgroup have different indices.' };
         const bad = checkTable(A.table, P.relators, words);
         if (bad) return { error: `the table from the congruence description fails: ${bad}` };
         r = A;
         tableFrom = 'congruence';
     }
     if (!r.index) return { error: `coset enumeration did not close (${r.limit || r.error})` };
-    if (r.index > maxIndex) return { error: `[Λ : Γ] = ${r.index} is above the limit ${maxIndex} for a presentation`, index: r.index };
+    if (r.index > maxIndex) return { error: `[Λ : ${R.reps.size > 1 ? 'K' : 'Γ'}] = ${r.index} is above the limit ${maxIndex} for a presentation`, index: r.index };
 
     // Γ/K: a basis u₁ … u_r of the parity classes, as matrices of Γ in the frame, in echelon form.
     // Reducing a class against earlier rows replaces its representative by M·u⁻¹ (and the word with it).
@@ -307,13 +311,13 @@ function checkTable(table, relators, subgroupWords) {
  * index is the coset table's, so that Γ is exactly the congruence subgroup it describes) }.
  * levels: the closure's levels (congruenceClosure), or C: the engine's data to compute them.
  */
-export function presentationReport(rows, S, { levels = null, C = null, maxIndex = 20000, seconds = 10, congSeconds = 20, graph = true, graphSeconds = 20, longWords = true } = {}) {
+export function presentationReport(rows, S, { levels = null, expectedIndex = null, C = null, maxIndex = 20000, seconds = 10, congSeconds = 20, graph = true, graphSeconds = 20, longWords = true } = {}) {
     const t0 = Date.now();
     const out = { S: S.map(String) };
     const L = standardLambdaQ(S);
     out.lambda = { gens: L.std.map((g) => ({ name: g.name, M: g.M.map(String) })), relators: L.relators };
     const graphUpTo = graph && S.length ? GRAPH_MAX_COSETS : 0;
-    try { out.pres = presentationOverQ(rows, S, { maxIndex, seconds, levels, longWords, graphUpTo }); } catch (e) { out.pres = { error: e.message || String(e) }; }
+    try { out.pres = presentationOverQ(rows, S, { maxIndex, seconds, levels, expectedIndex, longWords, graphUpTo }); } catch (e) { out.pres = { error: e.message || String(e) }; }
     const P = out.pres;
     if (S.length && P.index && P.kernelIndex === 1 && !(P.conjugatedAt || []).length) {
         try {

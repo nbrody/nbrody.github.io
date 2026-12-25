@@ -5,6 +5,7 @@
  * closes up at every coset, and the coset graph is connected).
  */
 
+
 const freeReduce = (w) => { const out = []; for (const x of w) { if (out.length && out[out.length - 1] === (x ^ 1)) out.pop(); else out.push(x); } return out; };
 const cyclicReduce = (w) => { w = freeReduce(w); while (w.length > 1 && w[0] === (w[w.length - 1] ^ 1)) w = w.slice(1, -1); return w; };
 
@@ -15,7 +16,8 @@ const cyclicReduce = (w) => { w = freeReduce(w); while (w.length > 1 && w[0] ===
  * presentation has many generators. Letters 2k / 2k + 1 are generator k and its inverse, as in
  * bianchi.js enumerateGeneral; the returned table is verified the same way.
  */
-export function enumerateFelsch(nGens, relators, subgroupWords, { maxCosets = 1500000, seconds = 5 } = {}) {
+export function enumerateFelsch(nGens, relators, subgroupWords, opts = {}) {
+    const { maxCosets = 1500000, seconds = 5 } = opts;
     const W = 2 * nGens;
     const deadline = Date.now() + 1000 * seconds;
     const table = [new Int32Array(W).fill(-1)];
@@ -85,13 +87,30 @@ export function enumerateFelsch(nGens, relators, subgroupWords, { maxCosets = 15
     };
     try {
         for (const w of words) scan(0, w, true);
+        // Alternate Felsch definitions with HLT scans at successive live rows.
+        // Each extra scan uses a defining relator, never a guessed coincidence.
+        let nextRow = 0, definitions = 0;
+        const scanRow = () => {
+            while (nextRow < table.length && parent[nextRow] !== nextRow) nextRow++;
+            if (nextRow >= table.length) return;
+            const row = nextRow++;
+            for (const r of rels) {
+                if (parent[row] !== row) break;
+                scan(row, r, true);
+            }
+        };
+        if (opts.rowInterval) scanRow();
         process();
         let c = 0, steps = 0;
         while (c < table.length) {
             if (parent[c] === c) {
                 let x = 0;
                 while (x < W && parent[c] === c) {
-                    if (table[c][x] < 0) { define(c, x); process(); }
+                    if (table[c][x] < 0) {
+                        define(c, x);
+                        if (opts.rowInterval && ++definitions % opts.rowInterval === 0) scanRow();
+                        process();
+                    }
                     x++;
                     if (++steps % 512 === 0 && Date.now() > deadline) throw new Limit('time');
                 }
@@ -145,7 +164,8 @@ export function enumerateFelsch(nGens, relators, subgroupWords, { maxCosets = 15
  * maxLength), length(node), nodes } or { limit }. The table is verified as in enumerateFelsch; the
  * labels are not (the caller checks the words it uses, e.g. by multiplying matrices).
  */
-export function enumerateFelschAugmented(nGens, relators, subgroupWords, { maxCosets = 500000, seconds = 10, maxNodes = 8000000 } = {}) {
+export function enumerateFelschAugmented(nGens, relators, subgroupWords, opts = {}) {
+    const { maxCosets = 500000, seconds = 10, maxNodes = 8000000 } = opts;
     const W = 2 * nGens;
     const deadline = Date.now() + 1000 * seconds;
     class Limit extends Error { }
@@ -358,7 +378,10 @@ export function enumerateFelschAugmented(nGens, relators, subgroupWords, { maxCo
         }
         return { word: acc, end: d };
     };
-    return { index: T.length, table: T, labels: TL, defs, live, expand, traceWord, length, nodes: kind.length, defined: table.length };
+    // Read the reachable straight-line program without expanding its words.
+    // Only the JS backend exposes the nodes. Children have smaller IDs.
+    const nodeAt = i => [kind[i], A[i], B[i]];
+    return { index: T.length, table: T, labels: TL, defs, live, expand, traceWord, length, nodeAt, nodes: kind.length, defined: table.length };
 }
 
 /**

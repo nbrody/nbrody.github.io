@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { presentationReport } from '../js/sarithPresentation.js';
 import { presentationReportBianchi } from '../js/bianchiPresentation.js';
 import { wordMatrices } from '../js/bianchi.js';
+import { localizedReport } from '../js/localizedPresentation.js';
 import { ringPresentation } from '../js/numberRingIndex.js';
 import { presentationReportNumberRing } from '../js/numberRingPresentation.js';
 import { quaternionPresentation } from '../js/quaternionPresentation.js';
@@ -18,7 +19,6 @@ globalThis.PGL2Engine = require('../../Algebraic/Tools/zariskiClosure/pgl2Engine
 globalThis.ExprEngine = require('../../Algebraic/Tools/expressionParser/exprEngine.js');
 const ZariskiInput = require('../../Algebraic/Tools/zariskiClosure/zariskiInput.js');
 
-const MAX_LETTERS = 4000;
 const ringCache = new Map();
 
 export function compact(R) {
@@ -26,34 +26,25 @@ export function compact(R) {
     if (R.kind) out.kind = R.kind;
     if (R.ring) { out.ring = R.ring; out.ringName = R.ringName; }
     const P = R.pres;
+    // The database is the archive. Only the web preview may abbreviate a word list.
     if (P.error) out.pres = { error: P.error, index: P.index ?? null };
-    else {
-        let rels = P.relators, total = 0, cut = rels.length;
-        for (let i = 0; i < rels.length; i++) { total += rels[i].length; if (total > MAX_LETTERS) { cut = i; break; } }
-        out.pres = {
-            index: P.index,
-            tableFrom: P.tableFrom,
-            kernelIndex: P.kernelIndex,
-            conjugatedAt: P.conjugatedAt,
-            ...(P.route ? { route: P.route } : {}),
-            ...(P.hFrom ? { hFrom: P.hFrom } : {}),
-            ...(P.pruned ? { pruned: P.pruned } : {}),
-            gens: P.gens.map((g) => (g.given === null ? { name: g.name, given: null, M: g.M } : { name: g.name, given: g.given })),
-            relators: rels.slice(0, cut),
-            nRelators: rels.length,
-            gamma: (P.gamma || []).map((w) => (w && w.length <= 60 ? w : null)),
-            onGiven: P.onGiven,
-            rs: P.rs,
-            abelian: P.abelian,
-            ms: P.ms,
-        };
+    else if (P.route === 'table') {
+        out.lambda = R.lambda;
+        out.pres = P;
+    } else {
+        const { _core, ...data } = P;
+        out.pres = { ...data, nRelators: P.relators.length };
     }
     if (R.cong) out.cong = R.cong;
     return out;
 }
 
-parentPort.on('message', ({ kind = 'Q', d, poly, polySrc, root, rows, S, levels, maxIndex }) => {
+parentPort.on('message', ({ kind = 'Q', d, poly, polySrc, root, rows, S, levels, expectedIndex, maxIndex }) => {
     try {
+        if (kind === 'localized') {
+            parentPort.postMessage({ result: compact(localizedReport(polySrc, rows, S, { maxIndex, seconds: 20 })) });
+            return;
+        }
         if (kind === 'bianchi') {
             const gens = wordMatrices(d, rows, rows.map((_, i) => [i + 1]), polySrc);
             if (!gens) throw new Error('the entries are not in the ring');
@@ -89,7 +80,7 @@ parentPort.on('message', ({ kind = 'Q', d, poly, polySrc, root, rows, S, levels,
             parentPort.postMessage({ result: compact(JSON.parse(JSON.stringify(R, (k, v) => (typeof v === 'bigint' ? String(v) : v)))) });
             return;
         }
-        parentPort.postMessage({ result: compact(presentationReport(rows, S, { levels, maxIndex, seconds: 20, graph: true })) });
+        parentPort.postMessage({ result: compact(presentationReport(rows, S, { levels, expectedIndex, maxIndex, seconds: 20, graph: true })) });
     }
     catch (e) { parentPort.postMessage({ error: e && e.message ? e.message : String(e) }); }
 });

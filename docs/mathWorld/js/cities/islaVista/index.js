@@ -24,14 +24,18 @@ function cutAtTunnel(road) {
     return [north, south].map((a, k) => ({ ...road, i: road.i + k * .5, p: encode(a) }));
 }
 
+import { islaVista as homes } from '../addresses.js';
+import { addressModels, clearPaths } from '../santaCruz/landmarks/addresses.js';
+
 export default {
+    plant: trees => clearPaths(trees,homes),
     regions,
     id: 'islaVista', sky, water, structures, styles, building, trees,
     paint: { ...paint, cyclewayColor: '#6d6c6a', colors: { ...paint.colors, concrete: '#c6bca9' }, areasById: { r2896110: { pattern: 'pavers', alpha: 1 }, w1487881058: { pattern: 'concrete', alpha: 1 } } },
     streets: { lamp: { kind: 'globe', height: 4, color: '#4a4f4b' }, lampSpacing: 42, parked: .42, traffic: 22, people: 70 },
     decals: () => labyrinth(17, 755.5, 12.5),
     prepare(world, doc) { doc.lines = doc.lines.filter(l => !GATE_WALLS.has(l.i)); doc.roads = doc.roads.flatMap(cutAtTunnel); },
-    landmarks: [storke, campbell, davidson, kohn, tunnel, henleyGate, southHall, { ...delPlaya, region: 'islaVista' }],
+    landmarks: [...addressModels(homes,regions), storke, campbell, davidson, kohn, tunnel, henleyGate, southHall, { ...delPlaya, region: 'islaVista' }],
     places,
     ready(world) { channelIslands(world); },
     dispose() { forgetMaterials(); },
