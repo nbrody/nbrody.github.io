@@ -43,3 +43,18 @@ export const eastBay = rows(
     [2570, ['emeryville', -860], ['temescal', 1040], ['piedmont']],
     [Infinity, ['westOakland', -1900], ['uptown', 110], ['lakeshore', 1880], ['eastOakland']]
 );
+
+// Along the shore, keep a whole beach and its promenade in the same region.
+export const santaMonica = rows(
+    [-1700, ['palisades', -520], ['northeast']],
+    [50, ['pier', 470], ['midCity']],
+    [1650, ['oceanPark', 1720], ['sunsetPark']],
+    [Infinity, ['venice', 2350], ['canals']]
+);
+export const lagunaBeach = rows(
+    [-1950, ['northLaguna']],
+    [-850, ['mainBeach', -800], ['canyon']],
+    [800, ['woodsCove']],
+    [2600, ['treasureIsland']],
+    [Infinity, ['southLaguna']]
+);

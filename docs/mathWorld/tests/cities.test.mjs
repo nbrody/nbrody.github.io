@@ -21,11 +21,11 @@ function city(id) {
 const ids = Object.keys(DESTINATIONS).filter(id => cityOf(DESTINATIONS[id].region)), cities = [...new Set(ids.map(id => cityOf(DESTINATIONS[id].region)))];
 
 test('every city ships complete map data', () => {
-    assert.deepEqual([...cities].sort(), ['eastBay', 'felton', 'goleta', 'hopeRanch', 'islaVista', 'montecito', 'montreal', 'santaBarbara', 'santaCruz']);
+    assert.deepEqual([...cities].sort(), ['eastBay', 'felton', 'goleta', 'hopeRanch', 'islaVista', 'lagunaBeach', 'montecito', 'montreal', 'santaBarbara', 'santaCruz', 'santaMonica']);
     for (const id of cities) {
         const { meta, doc, at } = city(id), g = meta.ground;
         for (let i = 0; i < g.nx; i++) for (let j = 0; j < g.nz; j++) assert(existsSync(at(`ground/${i}_${j}.webp`)), `${id} is missing ground tile ${i}_${j}`);
-        assert(doc.buildings.length > (id === 'felton' ? 1500 : 3000) && doc.roads.length > ({ felton: 600, montecito: 1800 }[id] ?? 5000), `${id} looks empty`);
+        assert(doc.buildings.length > (id === 'felton' ? 1500 : 3000) && doc.roads.length > ({ felton: 600, montecito: 1800, lagunaBeach: 3500 }[id] ?? 5000), `${id} looks empty`);
         for (const b of doc.buildings) assert(b.t > b.y && b.t - b.y < 260, `${id} building ${b.i} has height ${b.t - b.y}`);
         for (const e of ['height.bin', 'features.json', 'trees.bin', 'far.bin', 'far.webp', 'overview.webp']) assert(existsSync(at(e)), `${id}/${e}`);
     }
@@ -111,4 +111,31 @@ test('all 19 address stops face an active entrance with a working room and exit'
         }
         assert.equal(ids.size,19);
     } finally { globalThis.document = previous; }
+});
+
+test('the beach routes cross streaming regions without switching worlds', async () => {
+    const { regionAt } = await import('../js/city/regions.js');
+    for(const [id,route] of [
+        ['santaMonica',['santaMonica','oceanPark','venice','venicePier']],
+        ['lagunaBeach',['northLaguna','laguna','victoriaBeach','treasureIsland','southLaguna']]
+    ]) {
+        const { default: config } = await import('../js/cities/'+id+'/index.js');
+        const { frame,field,doc } = city(id);
+        assert(doc.sea);
+        const regions = new Set();
+        for(const stop of route) {
+            const {region,location}=destinationFor(stop);
+            assert.equal(region,'city:'+id);
+            const {x,z}=frame.toLocal(location.lat,location.lon);
+            assert(field.at(x,z)>.5,stop);
+            regions.add(regionAt(config.regions,x,z).id);
+        }
+        assert(regions.size>=3);
+        for(const mark of config.landmarks) {
+            const p=frame.toLocal(...mark.at);
+            assert(field.inside(p.x,p.z),mark.name);
+        }
+    }
+    assert(city('santaMonica').doc.roads.some(r=>r.n==='Ocean Front Walk'));
+    assert(city('lagunaBeach').doc.roads.some(r=>r.n==='The Thousand Steps'));
 });

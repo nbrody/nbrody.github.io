@@ -68,7 +68,7 @@ test('globe projection preserves altitude at distant longitudes', () => {
 });
 
 test('geographic anchoring maps the active destination to scene origin with north aligned', () => {
-    for (const [id, lat, lon] of [['vegas',36.1182,-115.1714],['montreal',45.50472,-73.55722],['sedona',34.8244629,-111.8062666],['barbuda',17.549845,-61.766146],['chillicothe',40.893847,-89.503581],['santaMonica',34.009924,-118.496405],['malibu',34.0023179,-118.8062573],['russianRiver',38.50000,-122.99417]]) {
+    for (const [id, lat, lon] of [['vegas',36.1182,-115.1714],['montreal',45.50472,-73.55722],['sedona',34.8244629,-111.8062666],['barbuda',17.549845,-61.766146],['chillicothe',40.893847,-89.503581],['santaMonica',34.01003016,-118.49630429],['malibu',34.0023179,-118.8062573],['russianRiver',38.50000,-122.99417]]) {
         const map = atlas(); map.mapFrame = new THREE.Group();
         const origin = new THREE.Vector3(122, 18, -55);
         map.mathWorld = {currentLocationId:id, locationGroup:{position:origin}};

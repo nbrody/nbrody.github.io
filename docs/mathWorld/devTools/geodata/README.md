@@ -97,3 +97,19 @@ stop belongs to the downtown grid. Berkeley's
 [Dwight Way](https://www.google.com/maps/search/?api=1&query=2506+Dwight+Way+Berkeley+CA)
 stop and Evans Hall are on the continuous East Bay grid. The older Berkeley
 campus walk remains a separate Atlas destination.
+
+## Southern California beaches
+
+Santa Monica and Venice use one grid with eight regions. The Laguna Beach grid
+has six regions from Crescent Bay to South Laguna. Both use USGS imagery.
+The build used OpenStreetMap extracts from Overpass and
+[Geofabrik Southern California](https://download.geofabrik.de/north-america/us/california/socal.html).
+After fetching and building, run `node splitRegions.mjs santaMonica lagunaBeach`
+from this directory. The old pier, Main Beach and Venice attraction models are
+reused on the city terrain. The deck and stair profiles, park planting, stalls
+and building appearances are interpretations. References include the
+[county path map](https://beaches.lacounty.gov/la-county-beach-bike-path/),
+[Crescent Bay](https://www.lagunabeachcity.net/Home/Components/FacilityDirectory/FacilityDirectory/30/31),
+[Heisler Park](https://www.lagunabeachcity.net/Home/Components/FacilityDirectory/FacilityDirectory/132/31),
+[La Tour](https://www.visitlagunabeach.com/stories/lagunas-hidden-history-the-victoria-beach-pirate-tower)
+and [Thousand Steps](https://www.lagunabeachcity.net/Home/Components/FacilityDirectory/FacilityDirectory/186/).

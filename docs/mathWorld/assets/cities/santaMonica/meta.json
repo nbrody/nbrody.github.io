@@ -1,0 +1,61 @@
+{
+ "id": "santaMonica",
+ "name": "Santa Monica and Venice Beach",
+ "origin": {
+  "lat": 34.006,
+  "lon": -118.49
+ },
+ "mPerLat": 110922.5041,
+ "mPerLon": 92378.3742,
+ "bounds": {
+  "x0": -4050,
+  "x1": 4142,
+  "z0": -4663,
+  "z1": 4553
+ },
+ "height": {
+  "cols": 2731,
+  "rows": 3073,
+  "cell": 3,
+  "scale": 0.02,
+  "offset": -60
+ },
+ "ground": {
+  "nx": 8,
+  "nz": 9,
+  "size": 1024
+ },
+ "far": {
+  "radius": 45000,
+  "n": 512,
+  "scale": 0.05,
+  "offset": -60
+ },
+ "trees": 125962,
+ "treeScale": 4,
+ "species": [
+  "broadleaf",
+  "oak",
+  "maple",
+  "redwood",
+  "conifer",
+  "cypress",
+  "eucalyptus",
+  "palmFan",
+  "palmDate",
+  "pine",
+  "birch",
+  "shrub",
+  "willow",
+  "sycamore",
+  "jacaranda",
+  "olive"
+ ],
+ "built": "2026-12-24",
+ "credits": [
+  "© OpenStreetMap contributors (ODbL)",
+  "Overture Maps Foundation",
+  "USGS 3DEP and USGS imagery",
+  "Canopy height: Meta / World Resources Institute (CC BY 4.0)"
+ ]
+}

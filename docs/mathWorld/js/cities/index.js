@@ -4,6 +4,8 @@
  *   index.js         the CityWorld configuration (materials, landmarks, places), loaded on first visit
  * A destination may name `city` when it stands in a different data set than its folder.
  */
+import santaMonica from './santaMonica/destinations.js';
+import lagunaBeach from './lagunaBeach/destinations.js';
 import eastBay from './eastBay/destinations.js';
 import santaCruz from './santaCruz/destinations.js';
 import santaBarbara from './santaBarbara/destinations.js';
@@ -15,11 +17,13 @@ import felton from './felton/destinations.js';
 import montreal from './montreal/destinations.js';
 import { CityLocation } from '../city/CityLocation.js';
 
-const LABELS = { eastBay: 'Oakland & Berkeley', santaCruz: 'Santa Cruz', santaBarbara: 'Santa Barbara', hopeRanch: 'Goleta Valley', goleta: 'Goleta', montecito: 'Montecito', islaVista: 'Santa Barbara', felton: 'Santa Cruz', montreal: 'Montréal' };
+const LABELS = { santaMonica: 'Santa Monica & Venice', lagunaBeach: 'Laguna Beach', eastBay: 'Oakland & Berkeley', santaCruz: 'Santa Cruz', santaBarbara: 'Santa Barbara', hopeRanch: 'Goleta Valley', goleta: 'Goleta', montecito: 'Montecito', islaVista: 'Santa Barbara', felton: 'Santa Cruz', montreal: 'Montréal' };
 /** Atlas node whose children are the city's arrival points. */
-export const CITY_NODES = { eastBay: 'eastBay', santaCruz: 'santaCruz', santaBarbara: 'santaBarbara', hopeRanch: 'santaBarbara', goleta: 'santaBarbara', montecito: 'santaBarbara', islaVista: 'santaBarbara', felton: 'santaCruz', montreal: 'montreal' };
-const TABLES = { eastBay, santaCruz, santaBarbara, goleta, hopeRanch, montecito, islaVista, felton, montreal };
+export const CITY_NODES = { santaMonica: 'la', lagunaBeach: 'lagunaBeach', eastBay: 'eastBay', santaCruz: 'santaCruz', santaBarbara: 'santaBarbara', hopeRanch: 'santaBarbara', goleta: 'santaBarbara', montecito: 'santaBarbara', islaVista: 'santaBarbara', felton: 'santaCruz', montreal: 'montreal' };
+const TABLES = { santaMonica, lagunaBeach, eastBay, santaCruz, santaBarbara, goleta, hopeRanch, montecito, islaVista, felton, montreal };
 const LOADERS = {
+    santaMonica: () => import('./santaMonica/index.js'),
+    lagunaBeach: () => import('./lagunaBeach/index.js'),
     eastBay: () => import('./eastBay/index.js'),
     hopeRanch: () => import('./hopeRanch/index.js'),
     goleta: () => import('./goleta/index.js'), montecito: () => import('./montecito/index.js'),

@@ -101,7 +101,7 @@ const LOCATION_TREE = {
         focusLat: 37.4, focusLon: -121.8, focusHeight: 400000
     },
     socal: {
-        children: ['santaBarbara', 'la'],
+        children: ['santaBarbara', 'la', 'lagunaBeach'],
         focusLat: 34.3, focusLon: -118.5, focusHeight: 400000
     },
     arizona: {
@@ -124,9 +124,13 @@ const LOCATION_TREE = {
         children: cityChildren('santaBarbara'),
         focusLat: 34.426, focusLon: -119.749, focusHeight: 28000
     },
+    lagunaBeach: {
+        children: cityChildren('lagunaBeach'),
+        focusLat: 33.525, focusLon: -117.772, focusHeight: 14000
+    },
     la: {
-        children: ['topanga', 'venice', 'santaMonica', 'malibu', 'ucla', 'laguna'],
-        focusLat: 33.88, focusLon: -118.30, focusHeight: 110000
+        children: ['topanga', ...cityChildren('la'), 'malibu', 'ucla'],
+        focusLat: 34.015, focusLon: -118.6, focusHeight: 47000
     },
 
     // Campus group (drills to specific buildings)

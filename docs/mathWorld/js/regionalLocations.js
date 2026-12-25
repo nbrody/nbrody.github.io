@@ -193,24 +193,18 @@ export const REGIONAL_LOCATIONS = {
         hasContent: true,
         scaleLevel: 'city'
     },
-    venice: {
-        name: 'Venice Beach',
-        description: 'Ocean Front Walk, Muscle Beach, skatepark, graffiti walls & the Santa Monica Pier at the north end',
-        lat: 33.9850, lon: -118.4695,
-        type: 'landmark',
-        hasContent: true,
-        scaleLevel: 'city'
-    },
     ucla: {
         name: 'UCLA', description: 'Coming soon',
         lat: 34.0689, lon: -118.4452,
         type: 'campus', hasContent: false, scaleLevel: 'city'
     },
-    laguna: {
-        name: 'Laguna Beach · Main Beach', description: 'Walk the boardwalk, sand and historic lifeguard tower',
-        lat: 33.5427, lon: -117.7854,
-        type: 'landmark', hasContent: true, scaleLevel: 'city'
+    ...cityLocations('santaMonica'),
+    lagunaBeach: {
+        name: 'Laguna Beach', description: 'Crescent Bay, Main Beach and South Laguna',
+        lat: 33.525, lon: -117.772,
+        type: 'cityCluster', hasContent: false, scaleLevel: 'cityCluster'
     },
+    ...cityLocations('lagunaBeach'),
 
     // Arizona
     sedona: {
@@ -300,11 +294,6 @@ export const REGIONAL_LOCATIONS = {
         name: 'Chicago · Millennium Park', description: 'Cloud Gate, Crown Fountain and the Loop',
         lat: 41.8826813, lon: -87.6233399,
         type: 'city', hasContent: true, scaleLevel: 'city'
-    },
-    santaMonica: {
-        name: 'Santa Monica · The Pier', description: 'The beach, pier and Pacific Wheel',
-        lat: 34.009924, lon: -118.496405,
-        type: 'landmark', hasContent: true, scaleLevel: 'city'
     },
     malibu: {
         name: 'Malibu · Point Dume', description: 'Coastal bluffs, beach and Pacific views',
