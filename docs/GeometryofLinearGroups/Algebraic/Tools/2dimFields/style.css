@@ -602,3 +602,16 @@ html.embed #control-panel, html.embed #isometry-controls, html.embed #hover-chip
     #control-panel .tab-btn { padding-inline: 1px; }
     #control-panel .collapse-btn { width: 28px; min-width: 28px; }
 }
+
+#control-panel:not(.collapsed) #share-result:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 10px;
+    align-items: center;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--hairline);
+    background: var(--accent-soft);
+}
+#control-panel.collapsed #share-result { display: none; }
+#share-status { grid-column: 1 / -1; font-size: 13px; font-weight: 550; }
+#share-url { width: 100%; min-width: 0; padding: 8px; font: 12px var(--font); border-radius: var(--r-sm); background: var(--field-bg); color: var(--ink); border: 1px solid var(--hairline-strong); }

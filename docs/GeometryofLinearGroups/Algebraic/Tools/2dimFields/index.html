@@ -25,7 +25,7 @@
   "three": "../../../Geometric/Tools/Kleinian/vendor/three/three.module.js",
   "three/addons/": "../../../Geometric/Tools/Kleinian/vendor/three/addons/"
 } }</script>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261226b">
 </head>
 <body>
 <div id="viz-container"><canvas id="cv" aria-label="Tree of hyperbolic planes"></canvas></div>
@@ -37,7 +37,7 @@
     <button class="tab-btn active" data-tab="group">Group</button>
     <button class="tab-btn" data-tab="view">View</button>
     <button class="tab-btn" data-tab="info">Info</button>
-    <button id="share-btn" type="button" class="collapse-btn" title="Share – copy a link to this configuration" aria-label="Share">
+    <button id="share-btn" type="button" class="collapse-btn" title="Share – copy a link to this configuration" aria-label="Share" aria-controls="share-result" disabled>
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M5 12v8h14v-8"/></svg>
     </button>
     <button id="help-btn" class="collapse-btn" title="Walkthrough" aria-label="Start the walkthrough"><span class="collapse-icon">?</span></button>
@@ -49,6 +49,11 @@
     <button id="collapse-btn" class="collapse-btn" title="Collapse panel (H)"><span class="collapse-icon">×</span></button>
   </div>
 
+  <div id="share-result" hidden>
+    <label id="share-status" role="status" for="share-url"></label>
+    <input id="share-url" class="number-input" type="text" readonly aria-label="Link to this configuration">
+    <button id="share-dismiss" type="button" class="collapse-btn" aria-label="Dismiss link">×</button>
+  </div>
   <div class="panel-content">
     <!-- Group -->
     <div id="tab-group" class="tab-content active">
@@ -238,6 +243,6 @@
 
 <div id="isometry-controls"></div>
 
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=20261226b"></script>
 </body>
 </html>

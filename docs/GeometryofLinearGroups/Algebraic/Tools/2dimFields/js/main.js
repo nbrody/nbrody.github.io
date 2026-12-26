@@ -1,5 +1,5 @@
 import { validateState } from './share.js';
-import { copyShareLink, shareMessage } from '../../../../assets/js/shareLink.js';
+import { shareMessage } from '../../../../assets/js/shareLink.js';
 // Tree of hyperbolic planes for SL₂(ℤ[t]), in 3D, with the group acting on it.
 //
 // Every vertex of the tree is a hyperbolic plane drawn flat (layout.js); plane coordinates
@@ -2053,7 +2053,7 @@ function restorePose(p) {
     controls.update();
     build();
 }
-$('share-btn').onclick = () => {
+function configurationLink() {
     if (!idle()) return shareMessage('Wait for the animation to finish, then share.');
     clearTimeout(editTimer);
     clearTimeout(specTimer);
@@ -2081,8 +2081,39 @@ $('share-btn').onclick = () => {
     url.searchParams.set('theme', isLight() ? 'light' : 'dark');
     if (field !== 'Q') url.searchParams.set('field', field);
     url.hash = 's=' + encodeURIComponent(JSON.stringify(state));
-    return copyShareLink(url.href);
+    return url.href;
+}
+
+const shareResult = $('share-result'), shareURL = $('share-url'), shareStatus = $('share-status');
+$('share-dismiss').onclick = () => {
+    shareResult.hidden = true;
+    $('share-btn').focus();
 };
+shareURL.onclick = () => shareURL.select();
+$('share-btn').onclick = async () => {
+    shareResult.hidden = true;
+    let url;
+    try {
+        url = configurationLink();
+    } catch (error) {
+        console.error('Could not create a shared link', error);
+        return shareMessage('Could not create a link. Check the generators and specialization.');
+    }
+    if (!url) return;
+    shareURL.value = url;
+    shareResult.hidden = false;
+    shareStatus.textContent = 'Copying link…';
+    try {
+        await navigator.clipboard.writeText(url);
+        if (shareURL.value === url) shareStatus.textContent = 'Link copied';
+    } catch {
+        if (shareResult.hidden || shareURL.value !== url) return;
+        shareStatus.textContent = 'Copy the selected link manually';
+        shareURL.focus();
+        shareURL.select();
+    }
+};
+$('share-btn').disabled = false;
 
 function openSharedView() {
     if (!location.hash.startsWith('#s=')) return;
@@ -2157,6 +2188,11 @@ resetView(false);
 loadExample(0);
 if (st.field !== 'Q') setField(st.field);
 openSharedView();
+// Navigating between links with identical query parameters changes only the fragment.
+// Start from a clean tree, just as when opening the same link in a new tab.
+window.addEventListener('hashchange', event => {
+    if (location.hash.startsWith('#s=') || new URL(event.oldURL).hash.startsWith('#s=')) location.reload();
+});
 requestAnimationFrame(frameLoop);
 if (new URLSearchParams(location.search).has('tutorial')) startTutorial(tutorialAPI);
 
