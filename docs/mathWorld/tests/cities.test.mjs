@@ -21,12 +21,21 @@ function city(id) {
 const ids = Object.keys(DESTINATIONS).filter(id => cityOf(DESTINATIONS[id].region)), cities = [...new Set(ids.map(id => cityOf(DESTINATIONS[id].region)))];
 
 test('every city ships complete map data', () => {
-    assert.deepEqual([...cities].sort(), ['eastBay', 'felton', 'goleta', 'hopeRanch', 'islaVista', 'lagunaBeach', 'montecito', 'montreal', 'santaBarbara', 'santaCruz', 'santaMonica']);
+    assert.deepEqual([...cities].sort(), [
+        'bigSur','bixby','carmel','carmelValley','chicago','eastBay','evanston','felton','goleta',
+        'hopeRanch','hydePark','islaVista','lagunaBeach','lincolnPark','mcWay','montecito','montreal','nearSouth',
+        'pointSur','rogersPark','santaBarbara','santaCruz','santaLucia','santaMonica','uptown'
+    ]);
     for (const id of cities) {
         const { meta, doc, at } = city(id), g = meta.ground;
         for (let i = 0; i < g.nx; i++) for (let j = 0; j < g.nz; j++) assert(existsSync(at(`ground/${i}_${j}.webp`)), `${id} is missing ground tile ${i}_${j}`);
-        assert(doc.buildings.length > (id === 'felton' ? 1500 : 3000) && doc.roads.length > ({ felton: 600, montecito: 1800, lagunaBeach: 3500 }[id] ?? 5000), `${id} looks empty`);
-        for (const b of doc.buildings) assert(b.t > b.y && b.t - b.y < 260, `${id} building ${b.i} has height ${b.t - b.y}`);
+        const [buildings,roads] = ({
+            chicago:[11000,20000], felton:[1500,600], montecito:[3000,1800], lagunaBeach:[3000,3500],
+            carmel:[12000,4000], carmelValley:[7500,2500], santaLucia:[450,250],
+            bixby:[350,300], pointSur:[90,150], bigSur:[450,350], mcWay:[400,300]
+        })[id] || [3000,5000];
+        assert(doc.buildings.length > buildings && doc.roads.length > roads, `${id} looks empty`);
+        for (const b of doc.buildings) assert(b.t > b.y && b.t - b.y < (id === 'chicago' ? 530 : 260), `${id} building ${b.i} has height ${b.t - b.y}`);
         for (const e of ['height.bin', 'features.json', 'trees.bin', 'far.bin', 'far.webp', 'overview.webp']) assert(existsSync(at(e)), `${id}/${e}`);
     }
 });
@@ -72,19 +81,21 @@ test('the Santa Barbara Atlas covers the coastal destinations', () => {
     }
 });
 
-test('all 19 address stops face an active entrance with a working room and exit', async () => {
+test('all 23 address stops face an active entrance with a working room and exit', async () => {
     const { INTERIORS } = await import('../js/interiors/index.js');
     const { CityWorld } = await import('../js/city/CityWorld.js');
     const { regionAt } = await import('../js/city/regions.js');
     const { addresses: santaCruz } = await import('../js/cities/santaCruz/addresses.js');
-    const { eastBay, islaVista, santaBarbara } = await import('../js/cities/addresses.js');
+    const { eastBay, islaVista, santaBarbara, carmelValley, lagunaBeach } = await import('../js/cities/addresses.js');
     const ctx = new Proxy({ measureText: s => ({ width: s.length*15 }) }, { get: (o,k) => o[k] || (()=>{}) });
     const previous = globalThis.document;
     globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
     try {
         const ids = new Set();
-        for (const [name,list] of Object.entries({santaCruz,eastBay,islaVista,santaBarbara})) {
-            const { default: config } = await import('../js/cities/'+name+'/index.js');
+        for (const [name,list] of Object.entries({santaCruz,eastBay,islaVista,santaBarbara,carmelValley,lagunaBeach})) {
+            const config = name==='carmelValley'
+                ? (await import('../js/cities/centralCoast/index.js')).config(name)
+                : (await import('../js/cities/'+name+'/index.js')).default;
             const { field,frame,doc } = city(name);
             const world = Object.assign(Object.create(CityWorld.prototype),{ places:[],field,frame });
             for (const a of list) {
@@ -109,7 +120,7 @@ test('all 19 address stops face an active entrance with a working room and exit'
                 assert.equal(room.getInteractables().filter(p=>p.userData.exitInterior).length,1);
             }
         }
-        assert.equal(ids.size,19);
+        assert.equal(ids.size,23);
     } finally { globalThis.document = previous; }
 });
 
@@ -132,10 +143,39 @@ test('the beach routes cross streaming regions without switching worlds', async 
         }
         assert(regions.size>=3);
         for(const mark of config.landmarks) {
+            // Address models use the local footprint instead of a GPS anchor.
+            if (!mark.at) {
+                const building=doc.buildings.find(b=>mark.replaces.includes(b.i));
+                assert(building && field.inside(building.p[0]/10,building.p[1]/10),mark.name);
+                continue;
+            }
             const p=frame.toLocal(...mark.at);
             assert(field.inside(p.x,p.z),mark.name);
         }
     }
     assert(city('santaMonica').doc.roads.some(r=>r.n==='Ocean Front Walk'));
     assert(city('lagunaBeach').doc.roads.some(r=>r.n==='The Thousand Steps'));
+});
+
+test('both spa arrivals load their baths and leave the path open', async () => {
+    const { config } = await import('../js/cities/centralCoast/index.js');
+    const { regionAt } = await import('../js/city/regions.js');
+    const { esalen, refuge } = await import('../js/cities/centralCoast/springs.js');
+    const { Batch } = await import('../js/cities/santaCruz/kit.js');
+    for (const [stop,name,draw] of [['esalen','Esalen Baths',esalen],['refuge','Refuge',refuge]]) {
+        const { location,region } = destinationFor(stop);
+        const id=cityOf(region), cfg=config(id);
+        const { frame,field:source,doc }=city(id);
+        const field=new HeightField(source.h.slice(),source.cols,source.rows,source.cell,source.x0,source.z0);
+        cfg.prepare({field},{...doc});
+        const { x,z }=frame.toLocal(location.lat,location.lon);
+        const mark=cfg.landmarks.find(m=>m.name===name);
+        assert.equal(mark.region,regionAt(cfg.regions,x,z).id);
+        const solids=new Solids(), batch=new Batch();
+        draw(batch,{field,solids,world:{doc}},{board(){}});
+        assert(batch.p.length>0 && batch.p.every(Number.isFinite));
+        const y=field.at(x,z);
+        if(stop==='esalen') assert(Math.abs(y-23)<.1);
+        assert.deepEqual(solids.push(x,z,.38,y+.15,y+1.8,x,z),[x,z]);
+    }
 });

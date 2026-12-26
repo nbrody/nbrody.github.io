@@ -569,7 +569,7 @@ export class Player {
         // scene state, the interior group, and the player terrain fn).
         if (this.mathWorld) {
             if (ud.exitInterior) {
-                this.mathWorld.exitInterior();
+                this.mathWorld.exitInterior(ud.exitTo);
                 return;
             }
             if (ud.interiorId) {

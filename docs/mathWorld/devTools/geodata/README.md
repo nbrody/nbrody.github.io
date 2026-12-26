@@ -113,3 +113,42 @@ and building appearances are interpretations. References include the
 [Heisler Park](https://www.lagunabeachcity.net/Home/Components/FacilityDirectory/FacilityDirectory/132/31),
 [La Tour](https://www.visitlagunabeach.com/stories/lagunas-hidden-history-the-victoria-beach-pirate-tower)
 and [Thousand Steps](https://www.lagunabeachcity.net/Home/Components/FacilityDirectory/FacilityDirectory/186/).
+
+## Carmel and Big Sur
+
+These seven sections use a common projection and 6 m terrain grid. The inland
+sections need extra height range for the Santa Lucia Mountains. Imagery uses
+smaller tiles in rural areas. Rebuild the shared edge data after changing any
+height grid or section boundary.
+
+```bash
+set -- carmel carmelValley santaLucia bixby pointSur bigSur mcWay
+venv/bin/python fetch.py "$@"
+venv/bin/python build.py "$@"
+node splitRegions.mjs "$@"
+node coastEdges.mjs centralCoast
+```
+
+The initial build used the Geofabrik Northern California OpenStreetMap extract
+and USGS 3DEP 1/3 arc-second elevation data. When using a local extract, keep
+whole ways crossing tile boundaries. Run the coast tests to catch gaps in
+Highway 1, Carmel Valley Road and Rancho San Carlos Road. Building details and
+tree species are approximations. Virtual paths include private land.
+
+## Chicago
+
+Seven sections share one projection, from Hyde Park to Evanston. Their hooks are all in `cities/chicagoland.py`; the
+files named after each section only import them.
+
+```bash
+set -- chicago hydePark nearSouth lincolnPark uptown rogersPark evanston
+venv/bin/python fetch.py "$@"
+venv/bin/python build.py "$@"
+node coastEdges.mjs chicago
+node skyline.mjs
+```
+
+Run `coastEdges.mjs` after changing a height grid or a section boundary, and `skyline.mjs` after changing any buildings.
+Lake Michigan is 176 m above sea level, so heights are measured from the lake. The hooks also remove haze from the
+aerial photos, correct a height tagged in feet, lower mapped canopies, and set towers back 20 cm from a podium they
+overlap so that shared walls do not flicker.

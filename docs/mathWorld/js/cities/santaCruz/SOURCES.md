@@ -117,3 +117,16 @@ Files: `mchenry/` (plan, shell, rooms, path, elevator, pictures) and `landmarks/
 52. https://news.ucsc.edu/2018/06/grateful-library-exhibit/
 53. https://guides.library.ucsc.edu/gratefuldeadarchive/exhibits
 54. https://en.wikipedia.org/wiki/Grateful_Dead_Archive
+
+## Walk-in addresses
+
+These are original models. Listing views can show neighboring buildings,
+older paint or only part of a frontage. The door positions are gameplay
+choices and all interiors are imagined. No listing photos ship with the game.
+
+- [129 Prospect Ct](https://www.trulia.com/home/129-prospect-ct-santa-cruz-ca-95065-240364054) uses the balcony visible in the street view and blue siding specified by the site owner.
+- [751 Prospect Heights](https://www.redfin.com/CA/Santa-Cruz/751-Prospect-Hts-95065/home/2172333) uses the split façade, shutters, garage and stair approach in the listing view. [Zillow](https://www.zillow.com/homedetails/751-Prospect-Hts-Santa-Cruz-CA-95065/16109744_zpid/) mentions a large deck and a three-car carport. Their placement is approximate.
+- [150 Clay St](https://www.zillow.com/b/150-clay-st-santa-cruz-ca-9rB2Pv/) uses the small gabled unit pictured in the building listing.
+- [1751 30th Ave](https://www.redfin.com/CA/Santa-Cruz/1751-30th-Ave-95062/home/2264135) and [217 First Ave](https://www.redfin.com/CA/Santa-Cruz/217-1st-Ave-95062/home/2183993) use the visible garage openings, white balconies and planting.
+- [120 Phelan Ct](https://www.redfin.com/CA/Santa-Cruz/120-Phelan-Ct-95060/home/52342506), [230 Poplar Ave](https://www.redfin.com/CA/Santa-Cruz/230-Poplar-Ave-95062/home/2176214) and [727 Almar Ave](https://www.redfin.com/CA/Santa-Cruz/727-Almar-Ave-95060/home/2139422) use the visible roofs, siding and porch details.
+- 375 Coral St follows the mapped long industrial footprint. The loading bays, colors and trim are illustrative.

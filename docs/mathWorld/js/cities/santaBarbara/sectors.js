@@ -14,20 +14,20 @@ export function distance(section, x, z) {
         Math.hypot(Math.max(a-x, 0, x-c), Math.max(b-z, 0, z-d))));
 }
 
-export function owner(x, z) {
-    return sectors.find(s => s.boxes.some(([a,b,c,d]) => a <= x && x < c && b <= z && z < d))
-        || sectors.reduce((best, s) => distance(s, x, z) < distance(best, x, z) ? s : best);
+export function owner(x, z, sections = sectors) {
+    return sections.find(s => s.boxes.some(([a,b,c,d]) => a <= x && x < c && b <= z && z < d))
+        || sections.reduce((best, s) => distance(s, x, z) < distance(best, x, z) ? s : best);
 }
 
 // The two sides of a crossing use identical samples. Ease each source grid
-// toward the common edge over 24 m, leaving all other elevations untouched.
+// toward the common edge over eight samples, leaving all other elevations untouched.
 export function stitch(field, section, edges) {
     const edits = new Map();
     for (const { ids, x, z, dx, dz, heights } of edges) {
         if (!ids.includes(section.id)) continue;
         for (let i = 0; i < heights.length; i++) for (let j = -7; j <= 7; j++) {
-            const col = (x - section.x - field.x0 + i*dx + j*dz) / 3;
-            const row = (z - section.z - field.z0 + i*dz + j*dx) / 3;
+            const col = (x - section.x - field.x0 + i*dx + j*dz) / field.cell;
+            const row = (z - section.z - field.z0 + i*dz + j*dx) / field.cell;
             if (col < 0 || row < 0 || col >= field.cols || row >= field.rows) continue;
             const k = row * field.cols + col, w = 1 - Math.abs(j) / 8;
             if ((edits.get(k)?.w ?? 0) < w) edits.set(k, { w, y: heights[i] / 100 });

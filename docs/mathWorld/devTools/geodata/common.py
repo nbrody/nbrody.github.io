@@ -16,7 +16,7 @@ class City:
         self.id, self.cfg = cid, c
         self.south, self.west, self.north, self.east = c['bbox']
         self.lat0, self.lon0 = c['origin']
-        p = math.radians(self.lat0)
+        p = math.radians(c.get('projectionLat', self.lat0))
         self.mlat = 111132.954 - 559.822 * math.cos(2 * p) + 1.175 * math.cos(4 * p)
         self.mlon = 111412.84 * math.cos(p) - 93.5 * math.cos(3 * p)
         self.cell = c.get('cell', 3)
@@ -27,6 +27,8 @@ class City:
         self.nx, self.nz = math.ceil((x1 - x0) / T), math.ceil((z1 - z0) / T)
         gx, gz = (self.nx * T - (x1 - x0)) / 2, (self.nz * T - (z1 - z0)) / 2
         self.x0, self.z0 = round(x0 - gx), round(z0 - gz)
+        if c.get("projectionLat") is not None:
+            self.x0, self.z0 = (round(a / self.cell) * self.cell for a in (self.x0, self.z0))
         self.x1, self.z1 = self.x0 + self.nx * T, self.z0 + self.nz * T
         self.cols, self.rows = (self.x1 - self.x0) // self.cell + 1, (self.z1 - self.z0) // self.cell + 1
         n, w = self.ll(self.x0, self.z0); s, e = self.ll(self.x1, self.z1)

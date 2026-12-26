@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { plainMaterial } from './depth.js';
 
-const LEAF = 48, segments = l => l ? 32 : 16;      // the finest tiles have half the quads so every level lands on height samples
+const LEAF = 48, segments = (l, cell) => (l ? 2 : 1) * LEAF / cell;      // the finest tiles have half the quads so every level lands on height samples
 
 /** Grain for close-up ground; the imagery itself is 1 m per pixel. */
 function detailTexture() {
@@ -25,7 +25,7 @@ export class Ground {
         this.detail = detailTexture(); this.tiles = new Map(); this.queue = []; this.inFlight = 0; this.serial = 0; this.waiting = new Map(); this.visible = new Set();
         const f = this.field; this.rootLevel = Math.ceil(Math.log2(Math.max(f.x1 - f.x0, f.z1 - f.z0) / LEAF));
         this.uniforms = { uDetail: { value: this.detail } };
-        this.index = [0, 1].map(l => { const idx = [], n = segments(l) + 3; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); }
+        this.index = [0, 1].map(l => { const idx = [], n = segments(l, f.cell) + 3; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); }
             return new THREE.BufferAttribute(new Uint16Array(idx), 1); });
     }
     startWorker(url, message) {
@@ -65,7 +65,7 @@ export class Ground {
     }
     /** Grid of 32x32 quads plus a skirt ring that hides cracks between levels. */
     geometry(t) {
-        const f = this.field, SEG = segments(t.l), st = t.size / SEG, q = Math.round(st / f.cell), i0 = Math.round((t.x - f.x0) / f.cell), j0 = Math.round((t.z - f.z0) / f.cell), n = SEG + 3, pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), skirt = 1 + t.size * .03;
+        const f = this.field, SEG = segments(t.l, f.cell), st = t.size / SEG, q = Math.round(st / f.cell), i0 = Math.round((t.x - f.x0) / f.cell), j0 = Math.round((t.z - f.z0) / f.cell), n = SEG + 3, pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), skirt = 1 + t.size * .03;
         let lo = 1e9, hi = -1e9;
         for (let b = 0, k = 0; b < n; b++) for (let a = 0; a < n; a++, k++) {
             const ca = Math.min(SEG, Math.max(0, a - 1)), cb = Math.min(SEG, Math.max(0, b - 1)), edge = ca !== a - 1 || cb !== b - 1, i = i0 + ca * q, j = j0 + cb * q, h = f.node(i, j);

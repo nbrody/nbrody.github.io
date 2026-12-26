@@ -95,7 +95,7 @@ def sea_polygons(c):
     """Assemble the coastline: land is on the left of every OSM coastline way."""
     ways = [LineString(line(c, e['geometry'])) for e in osm(c, 'ways') if e.get('tags', {}).get('natural') == 'coastline']
     ways = [w.intersection(c.frame) for w in ways if w.intersects(c.frame)]
-    if not ways: return []
+    if not ways: return great_lake(c)
     merged = unary_union(ways)
     m = merged if isinstance(merged, LineString) else linemerge(merged)
     out = []
@@ -113,8 +113,18 @@ def sea_polygons(c):
         if vote > 0: out.append(f)
     return out
 
+def great_lake(c):
+    """A lake big enough to play the sea (cfg.lake, by name), with the harbors that open onto it."""
+    if not c.cfg.get('lake'): return []
+    es = [(e, e.get('tags', {})) for e in osm(c, 'areas')]
+    lake = unary_union([p for e, t in es if t.get('natural') == 'water' and t.get('name') == c.cfg['lake'] for p in polys(c, e)])
+    if lake.is_empty: return []
+    near = lake.buffer(3); arms = [p for e, t in es if t.get('water') in ('harbour', 'lock') for p in polys(c, e) if p.intersects(near)]
+    g = unary_union([lake] + [a.buffer(.6) for a in arms])
+    return [p for p in getattr(g, 'geoms', [g]) if isinstance(p, Polygon) and p.area > 400]
+
 def build_height(c):
-    h = np.load(c.cache / 'dtm.npy').astype('f8'); step = c.cell
+    h = np.load(c.cache / ('regional.npy' if c.cfg.get('demTile') else 'dtm.npy')).astype('f8') - c.cfg.get('datum', 0); step = c.cell
     bad = ~np.isfinite(h)
     if bad.any(): h = h[tuple(ndi.distance_transform_edt(bad, return_distances=False, return_indices=True))]
     sea = sea_polygons(c); water = []
@@ -152,7 +162,7 @@ def build_height(c):
     h2 = hook(c, 'terrain', h, default=None)
     if h2 is not None: h = h2
     np.save(c.cache / 'height.npy', h.astype('f4'))
-    q = np.clip(np.round((h + 60) / .02), 0, 65535).astype('u2')
+    q = np.clip(np.round((h + 60) / c.cfg.get('heightScale', .02)), 0, 65535).astype('u2')
     # Paeth-free planar predictor (left + up - upleft), then split byte planes: ~3x smaller than raw gzip
     d = q.astype('i4').copy(); d[:, 1:] -= q[:, :-1]; d[1:] -= q[:-1]; d[1:, 1:] += q[:-1, :-1]; d = (d & 0xffff).astype('u2')
     n = pack(c.out / 'height.bin', (d >> 8).astype('u1').tobytes() + (d & 255).astype('u1').tobytes())
@@ -191,7 +201,8 @@ def build_image(c):
     a = np.array(mosaic(c)); b = hook(c, 'imagery', a, default=None)
     if b is not None: a = b
     d = c.out / 'ground'; d.mkdir(exist_ok=True)
-    js = [(a[j * 1024:(j + 1) * 1024, i * 1024:(i + 1) * 1024], d / f'{i}_{j}.webp', c.cfg.get('quality', 62)) for i in range(c.nx) for j in range(c.nz)]
+    px = c.cfg.get('tilePixels', 1024)
+    js = [(a[j*px:(j+1)*px, i*px:(i+1)*px], d / f'{i}_{j}.webp', c.cfg.get('quality', 62)) for i in range(c.nx) for j in range(c.nz)]
     with ProcessPoolExecutor(8) as ex: n = sum(ex.map(_tile, js))
     im = Image.fromarray(a); k = (3072 if max(im.size) > 9000 else 2048) / max(im.size); draw_water(c, im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)).save(c.out / 'overview.webp', quality=72, method=5)
     return f'imagery {len(js)} tiles {n >> 20} MB'
@@ -211,10 +222,12 @@ def build_far(c):
         return np.asarray(big), px, py
     a, px, py = grid('h', N); e = a[..., 0].astype('f8') * 256 + a[..., 1] + a[..., 2] / 256 - 32768
     yy, xx = np.meshgrid(py - .5, px - .5, indexing='ij'); h = ndi.map_coordinates(ndi.gaussian_filter(e, .7), [yy, xx], order=1, mode='nearest')
-    h = np.clip(h, -60, 1200 + 60); q = np.round((h + 60) / .05).clip(0, 65535).astype('u2'); dd = q.astype('i4').copy(); dd[:, 1:] -= q[:, :-1]; dd[1:] -= q[:-1]; dd[1:, 1:] += q[:-1, :-1]; dd = (dd & 0xffff).astype('u2')
+    h = hook(c, 'far_height', h, default=h)
+    h = np.clip(h - c.cfg.get('datum', 0), -60, 1200 + 60); q = np.round((h + 60) / .05).clip(0, 65535).astype('u2'); dd = q.astype('i4').copy(); dd[:, 1:] -= q[:, :-1]; dd[1:] -= q[:-1]; dd[1:, 1:] += q[:-1, :-1]; dd = (dd & 0xffff).astype('u2')
     n = pack(c.out / 'far.bin', (dd >> 8).astype('u1').tobytes() + (dd & 255).astype('u1').tobytes())
     a, px, py = grid('i', 2048); yy, xx = np.meshgrid(py - .5, px - .5, indexing='ij'); s = max(1, (px[1] - px[0])) / 2.5
     img = np.stack([ndi.map_coordinates(ndi.gaussian_filter(a[..., k].astype('f4'), s if s > .5 else 0), [yy, xx], order=1, mode='nearest') for k in range(3)], 2).clip(0, 255).astype('u1')
+    img = hook(c, 'far_image', img, default=img)
     Image.fromarray(img).save(c.out / 'far.webp', quality=66, method=5)
     return f'far {h.min():.0f}..{h.max():.0f} m, {n >> 10} KB + {(c.out / "far.webp").stat().st_size >> 10} KB'
 
@@ -266,7 +279,7 @@ DEFAULT_H = {'garage': 3, 'garages': 3, 'shed': 2.6, 'carport': 2.7, 'roof': 3.6
 def build_features(c):
     import pickle
     if not hasattr(c, 'water'): c.water, c.sea = pickle.load(open(c.cache / 'water.pkl', 'rb'))
-    H = np.load(c.cache / 'height.npy'); img = mosaic(c)
+    H = np.load(c.cache / 'height.npy'); img = mosaic(c); resolution = c.cfg.get("tilePixels", 1024) / 1024
     ov = json.loads((c.cache / 'overture.json').read_text()); ovh = {}
     for o in ov:
         if o['id'] and o['src'] == 'OpenStreetMap': ovh[o['id'].split('@')[0]] = o
@@ -318,7 +331,7 @@ def build_features(c):
             R = rects(p)
             if R: r['R'] = R
         q = p.buffer(-1.2); q = p if q.is_empty else q; xm, zm = q.representative_point().coords[0]; pts = [(xm, zm)] + [(xm + (x - xm) * .5, zm + (z - zm) * .5) for x, z in list(q.exterior.coords if isinstance(q, Polygon) else q.geoms[0].exterior.coords)[:12]]
-        px = np.array([img[min(img.shape[0] - 1, max(0, int(z - c.z0))), min(img.shape[1] - 1, max(0, int(x - c.x0)))] for x, z in pts]); r['rc'] = '%02x%02x%02x' % tuple(int(v) for v in np.median(px, 0))
+        px = np.array([img[min(img.shape[0] - 1, max(0, int((z - c.z0)*resolution))), min(img.shape[1] - 1, max(0, int((x - c.x0)*resolution)))] for x, z in pts]); r['rc'] = '%02x%02x%02x' % tuple(int(v) for v in np.median(px, 0))
         tg = {k: t[k] for k in KEEP if k in t and k not in ('height', 'min_height', 'building:levels', 'building:min_level')}
         if tg.get('building') in ('yes', kind): tg.pop('building', None)
         if tg: r['T'] = tg
@@ -416,6 +429,11 @@ def build_trees(c):
     # Closed canopy is smooth in the 1-2 m height model, so treetops alone undercount it. Fill what is left at a
     # spacing that grows with height, taking each tree's height from the canopy at that spot.
     free = (s >= max(4, lo)) & ~(bl | rd | wt); fj, fi = np.nonzero(free); order = rng.permutation(len(fi)); taken = {}; G = 8
+    # Thin the candidate pool before gap filling in large, densely forested maps.
+    if c.cfg.get('fillTrials') and len(order) > c.cfg['fillTrials']:
+        sample_ids = order[:c.cfg['fillTrials']]
+        fi, fj = fi[sample_ids], fj[sample_ids]
+        order = range(len(fi))
     def close(px, pz, d):
         a, b = int(px // G), int(pz // G)
         return any((px - qx) ** 2 + (pz - qz) ** 2 < d * d for da in (-1, 0, 1) for db in (-1, 0, 1) for qx, qz in taken.get((a + da, b + db), ()))
@@ -456,7 +474,7 @@ def main():
             t = time.time(); print(f'{cid:13s} {f(c)}  [{time.time() - t:.0f}s]', flush=True)
         mp = c.out / 'meta.json'; old = json.loads(mp.read_text()) if mp.exists() else {}
         meta = dict(id=cid, name=c.cfg['name'], origin=dict(lat=c.lat0, lon=c.lon0), mPerLat=round(c.mlat, 4), mPerLon=round(c.mlon, 4), bounds=dict(x0=c.x0, x1=c.x1, z0=c.z0, z1=c.z1),
-                    height=dict(cols=c.cols, rows=c.rows, cell=c.cell, scale=.02, offset=-60), ground=dict(nx=c.nx, nz=c.nz, size=1024), far=dict(radius=c.cfg['far'], n=512, scale=.05, offset=-60),
+                    height=dict(cols=c.cols, rows=c.rows, cell=c.cell, scale=c.cfg.get('heightScale', .02), offset=-60), ground=dict(nx=c.nx, nz=c.nz, size=1024), far=dict(radius=c.cfg['far'], n=512, scale=.05, offset=-60),
                     trees=getattr(c, 'ntrees', old.get('trees', 0)), treeScale=tree_scale(c), species=SPECIES, built=time.strftime('%Y-%m-%d'),
                     credits=['© OpenStreetMap contributors (ODbL)', 'Overture Maps Foundation'] + (['USGS 3DEP and USGS imagery' if c.cfg.get('imagery') == 'usgs' else 'USGS 3DEP and NAIP (public domain)', 'Canopy height: Meta / World Resources Institute (CC BY 4.0)'] if c.cfg['sources'] == 'us'
                              else ['Surface classification: Ville de Montréal (CC BY 4.0)', 'Lidar: Natural Resources Canada (OGL-Canada)', 'Sentinel-2 cloudless by EOX (CC BY 4.0)']))

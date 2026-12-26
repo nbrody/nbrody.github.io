@@ -160,6 +160,21 @@ export const REGIONAL_LOCATIONS = {
         lat: 37.7955487, lon: -122.3934746,
         type: 'city', hasContent: true, scaleLevel: 'city'
     },
+    carmelArea: {
+        name:'Carmel & Carmel Valley', description:'From Ocean Avenue to the Santa Lucia Preserve',
+        lat:36.51, lon:-121.835, type:'cityCluster', hasContent:false, scaleLevel:'cityCluster'
+    },
+    bigSurCoast: {
+        name:'Big Sur', description:'Highway 1 from Garrapata to Esalen',
+        lat:36.296, lon:-121.833, type:'cityCluster', hasContent:false, scaleLevel:'cityCluster'
+    },
+    ...cityLocations('carmel'),
+    ...cityLocations('carmelValley'),
+    ...cityLocations('santaLucia'),
+    ...cityLocations('bixby'),
+    ...cityLocations('pointSur'),
+    ...cityLocations('bigSur'),
+    ...cityLocations('mcWay'),
     monterey: {
         name: 'Monterey · Cannery Row', description: 'Explore Cannery Row and the Monterey Bay waterfront',
         lat: 36.618293, lon: -121.9013432,
@@ -291,10 +306,17 @@ export const REGIONAL_LOCATIONS = {
         type: 'city', hasContent: false, scaleLevel: 'city'
     },
     chicago: {
-        name: 'Chicago · Millennium Park', description: 'Cloud Gate, Crown Fountain and the Loop',
-        lat: 41.8826813, lon: -87.6233399,
-        type: 'city', hasContent: true, scaleLevel: 'city'
+        name: 'Chicago', description: 'The Loop, the lakefront and north to Lincoln Park',
+        lat: 41.8918, lon: -87.6262,
+        type: 'cityCluster', hasContent: false, scaleLevel: 'cityCluster'
     },
+    ...cityLocations('chicago'),
+    ...cityLocations('lincolnPark'),
+    ...cityLocations('uptown'),
+    ...cityLocations('rogersPark'),
+    ...cityLocations('evanston'),
+    ...cityLocations('nearSouth'),
+    ...cityLocations('hydePark'),
     malibu: {
         name: 'Malibu · Point Dume', description: 'Coastal bluffs, beach and Pacific views',
         lat: 34.0023179, lon: -118.8062573,

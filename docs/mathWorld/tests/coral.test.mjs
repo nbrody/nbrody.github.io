@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { Player } from '../js/player.js';
+import { CoralWarehouse } from '../js/interiors/coralWarehouse.js';
+
+test('375 Coral has a walkable loft and an independent floor below it', async () => {
+    const prompt = {classList:{add(){},remove(){}},querySelector(){return null;}};
+    const ctx = new Proxy({}, {get:()=>()=>{}});
+    globalThis.document = {createElement:()=>({getContext:()=>ctx}),getElementById:()=>prompt,addEventListener(){}};
+    const group = new THREE.Group(), room = new CoralWarehouse(group);
+    await room.generate();
+    group.updateMatrixWorld(true);
+    const p = new Player(new THREE.PerspectiveCamera(),{}, {inInterior:true},group);
+    p.setTerrainFunction((x,z)=>room.getTerrainHeight(x,z));
+    p.enabled = true;
+    const walk = (yaw,done) => {
+        p.yaw=yaw;
+        p.keys.forward=true;
+        for(let i=0;i<240 && !done();i++) p.update(1/60);
+        p.velocity.set(0,0,0);
+        p.keys.forward=false;
+        for(let i=0;i<30;i++) p.update(1/60);
+        assert(done(),JSON.stringify(p.localPosition));
+    };
+    const pos=p.localPosition;
+    p.setPositionOnGround(-3.5,p.eyeHeight,-2.65);
+    walk(0,()=>pos.z < -6.15);
+    walk(-Math.PI/2,()=>pos.x > 1.94);
+    assert(Math.abs(pos.y-p.eyeHeight-2.88)<.01);
+    walk(Math.PI,()=>pos.z>3.2);
+    assert(Math.abs(pos.y-p.eyeHeight-2.88)<.01);
+    walk(0,()=>pos.z < -6.15);
+    walk(Math.PI/2,()=>pos.x < -3.42);
+    assert(Math.abs(pos.y-p.eyeHeight)<.01);
+    p.setPositionOnGround(1.77,p.eyeHeight,3.33);
+    walk(0,()=>pos.z < -1.92);
+    assert(Math.abs(pos.y-p.eyeHeight)<.01);
+    p.setPositionOnGround(0,p.eyeHeight,0);
+    walk(Math.PI,()=>pos.z > room.spawnZ);
+    p.camera.updateMatrixWorld(true);
+    p.checkInteraction();
+    assert.equal(p.currentInteractable?.userData.exitInterior,true);
+});

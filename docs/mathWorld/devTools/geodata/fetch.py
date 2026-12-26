@@ -45,8 +45,17 @@ def overture(c):
     return f'overture: {len(rows)} buildings'
 
 
+DEM_LOCK = threading.Lock()
+
 def dem_us(c):
     """USGS 3DEP bare-earth lidar, sampled exactly on the city grid."""
+    if c.cfg.get('demTile'):
+        tile = c.cfg['demTile']
+        name = f'USGS_13_{tile}.tif'
+        url = f'https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/{tile}/{name}'
+        with DEM_LOCK:
+            path = get(url, CACHE / name)
+        return warp(str(path), c.cache / 'regional.npy', c, c.cell)
     out = c.cache / 'dtm.npy'
     if out.exists(): return 'dtm: cached'
     import rasterio
@@ -113,20 +122,22 @@ def usgs_image(c):
     out = c.cache / 'ortho.npy'
     if out.exists(): return 'usgs: cached'
     url = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export'
+    px = c.cfg.get('tilePixels', 1024)
+    stride = max(1, 1024 // px)
     def tile(index):
         i, j = index
-        n, w = c.ll(c.x0 + 1024 * i, c.z0 + 1024 * j)
-        s, e = c.ll(c.x0 + 1024 * (i + 1), c.z0 + 1024 * (j + 1))
-        # Request square pixels in degrees so ArcGIS does not grow the bounds.
+        cols, rows = min(stride, c.nx-i), min(stride, c.nz-j)
+        n, w = c.ll(c.x0 + 1024*i, c.z0 + 1024*j)
+        s, e = c.ll(c.x0 + 1024*(i+cols), c.z0 + 1024*(j+rows))
         params = dict(bbox=f'{w},{s},{e},{n}', bboxSR=4326, imageSR=4326,
-                      size=f'{round(1024 * c.mlat / c.mlon)},1024', format='jpg', f='image')
+                      size=f'{round(px*cols*c.mlat/c.mlon)},{px*rows}', format='jpg', f='image')
         path = get(url, c.cache / f'ground{i}_{j}.jpg', params=params, check=lambda r: r.content[:2] == bytes([255, 216]))
         with Image.open(path) as image:
-            return i, j, np.asarray(image.convert('RGB').resize((1024, 1024)))
-    rgb = np.zeros((1024 * c.nz, 1024 * c.nx, 3), dtype='uint8')
+            return i, j, np.asarray(image.convert('RGB').resize((px*cols, px*rows)))
+    rgb = np.zeros((px*c.nz, px*c.nx, 3), dtype='uint8')
     with ThreadPoolExecutor(4) as ex:
-        for i, j, data in ex.map(tile, [(i, j) for i in range(c.nx) for j in range(c.nz)]):
-            rgb[j * 1024:(j + 1) * 1024, i * 1024:(i + 1) * 1024] = data
+        for i, j, data in ex.map(tile, [(i,j) for i in range(0,c.nx,stride) for j in range(0,c.nz,stride)]):
+            rgb[j*px:j*px+data.shape[0], i*px:i*px+data.shape[1]] = data
     np.save(out, rgb)
     return f'USGS imagery: {c.nx * c.nz} tiles'
 

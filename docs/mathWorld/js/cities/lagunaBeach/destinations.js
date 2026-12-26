@@ -1,4 +1,7 @@
+import { arrivals, lagunaBeach } from '../addresses.js';
+
 export default {
+    ...arrivals(lagunaBeach,33.528,-117.768,110913.900013,92892.699282),
     northLaguna: { name:'North Laguna · Crescent Bay', lat:33.546884, lon:-117.803962, heading:145, description:'The headland above Crescent Bay and the rocky shore', type:'nature' },
     heislerPark: { name:'Heisler Park', lat:33.542975, lon:-117.78907, heading:154, description:'Clifftop paths and the ocean overlook', type:'nature' },
     laguna: { name:'Laguna Beach · Main Beach', lat:33.54197, lon:-117.78448, heading:212, description:'The white lifeguard tower and the promenade beside downtown', type:'landmark' },

@@ -20,7 +20,7 @@ const ROWS = Array.from({ length: 6 }, (_, i) => 11.7 + i * .98), SEATS = [...Ar
 export const FRAMES = [];
 for (const u of [10.4, 12.2, 16.2, 20.7, 22.9]) FRAMES.push([u, N + .1, 0]); for (const u of [8.6, 10.4, 12.2, 14, 15.8, 20.6, 22.4, 24.2, 26, 27.8, 29.6]) FRAMES.push([u, S - .1, Math.PI]); for (let i = 0; i < 8; i++) FRAMES.push([7.3, i === 6 ? 30.3 : 12 + i * 3.4, -Math.PI / 2]);
 
-export function buildFourth(ctx) {
+export function buildFourth(ctx, { includeOffice = true } = {}) {
     const { decks, solids, sign, lamp } = ctx, C = { ...ctx }, r = random(4130), hall = new Room('#5b5953'), talk = new Room('#57544d'), tea = new Room('#5c584e'), desk = new Room('#5c5951'), group = new THREE.Group();
     const floor = ([a, b, c, d], e = .12) => decks.area(rect([a - e, b - e, c + e, d + e]), site.y + Y); for (const q of [[.4, 6.1, 31.3, 8.9], LOBBY, WING, R4111, R4130, R4161, R4167]) floor(q);
     // ---- light
@@ -58,7 +58,7 @@ export function buildFourth(ctx) {
     const t = tea.b; for (const [u, v] of [[15.7, 2.5], [20, 2.5]]) { t.at(u, Y, v, 0, q => { q.cyl(0, .7, 0, .62, .62, .04, '#c79a5e', 24).cyl(0, 0, 0, .05, .05, .7, '#8d9091', 8).cyl(0, 0, 0, .34, .3, .03, '#2a2b2c', 16); for (let i = 0; i < 4; i++) { const a = i * 1.571 + .6; q.at(Math.cos(a) * .98, 0, Math.sin(a) * .98, Math.PI / 2 - a, k => chair(k, ['#a84b32', '#3f6f6a'][i % 2])); } for (let i = 0; i < 3; i++) q.cyl(.3 * Math.cos(i * 2.1), .74, .3 * Math.sin(i * 2.1), .035, .042, .09, '#f3efe4', 9); q.box(-.1, .745, .1, .3, .004, .21, '#fbfaf4', .4); }); solids.cylinder(...site.at(u, v), .66, site.y + L4 - .5, site.y + L4 + .75); }
     t.box(14.35, Y, 4.6, .66, .9, 2.4, DOOR).box(14.38, L4 + .92, 4.6, .74, .05, 2.5, '#e3ddce'); block(14.35, 4.6, .7, 2.4, .95); for (const [v, c] of [[3.8, '#b9bdbe'], [4.25, '#b9bdbe']]) t.cyl(14.3, L4 + .97, v, .14, .14, .42, c, 14).cyl(14.3, L4 + 1.39, v, .14, .03, .06, '#26282a', 14).box(14.47, L4 + 1.03, v, .08, .04, .04, '#26282a'); t.cyl(14.4, L4 + .97, 4.95, .22, .24, .02, '#f3efe4', 18); for (let i = 0; i < 14; i++) t.cyl(14.4 + .15 * Math.cos(i * 2.4) * Math.sqrt(i / 14), L4 + .99 + (i % 3) * .015, 4.95 + .15 * Math.sin(i * 2.4) * Math.sqrt(i / 14), .045, .04, .018, i % 2 ? '#c08a4a' : '#7a4a2a', 9); for (let i = 0; i < 8; i++) t.cyl(14.25 + (i % 2) * .1, L4 + .97, 5.4 + (i >> 1) * .1, .035, .042, .09, ['#f3efe4', '#a84b32', '#3f6f6a', '#e0ab3c'][i % 4], 9);
     t.at(21.1, Y, 4.7, Math.PI / 2, q => sofa(q, 1.9, '#5f7f83')); block(21.1, 4.7, .8, 1.9, .5); board(group, 'Number Theory', 21.58, 2.3, L4 + 1.75, 2.1, 1.25, -Math.PI / 2); t.box(21.6, L4 + 1.06, 2.3, .05, 1.36, 2.24, '#8a6a48').box(21.52, L4 + 1.07, 2.3, .1, .03, 2, '#b9bcbd');
-    buildOffice(ctx);
+    if (includeOffice) buildOffice(ctx);
     // ---- department office 4111
     const q = desk.b; q.box(2.2, Y, 11.6, 2.6, 1.05, .6, DOOR).box(2.2, L4 + 1.07, 11.55, 2.8, .05, .8, '#e3ddce'); block(2.2, 11.6, 2.6, .6, 1.1); q.box(1.7, L4 + 1.12, 11.6, .3, .2, .2, '#c9b07a').box(2.9, L4 + 1.12, 11.55, .22, .03, .3, '#fbfaf4'); for (let i = 0; i < 8; i++) for (let k = 0; k < 6; k++) q.at(.62 + i * .3, L4 + .9 + k * .22, 14, 0, s => { s.box(0, 0, 0, .28, .2, .02, '#6d5436').box(0, 0, -.14, .28, .015, .28, '#a57f50').box(-.14, 0, -.14, .015, .21, .28, '#a57f50'); if (r() < .7) s.box(0, .02, -.14, .21, .02 + r() * .05, .24, '#f4f1e6'); }); q.at(3.6, Y, 13.2, Math.PI, s => table(s, 1.4, .7)); block(3.6, 13.2, 1.4, .7, .76);
     ctx.rooms.push(hall, talk, tea, desk); ctx.extra.push(group);

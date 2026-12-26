@@ -26,7 +26,7 @@ window.arrive = async (canvas, reveal, returnHome) => {
   const height = Math.min(.30, .57 / aspect);
   // Letterbox narrow screens so the page stays undistorted on the wide monitor.
   const display = document.createElement('canvas');
-  display.width = 2048;
+  display.width = Math.min(2048, Math.ceil(canvas.width * .30 / height));
   display.height = Math.round(display.width * .30 / .57);
   const ctx = display.getContext('2d');
   ctx.fillStyle = '#15191f';
@@ -69,6 +69,7 @@ window.arrive = async (canvas, reveal, returnHome) => {
     if (firstFrame === undefined) {
       game.renderer.render(game.scene, camera);
       reveal();
+      locationContent.prepareHall?.();
       firstFrame = performance.now();
     }
   } while (progress < 1);

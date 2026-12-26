@@ -58,3 +58,19 @@ export const lagunaBeach = rows(
     [2600, ['treasureIsland']],
     [Infinity, ['southLaguna']]
 );
+
+// Central Coast sections stream their woodland and landmarks independently.
+export const carmel = rows(
+    [-1500, ['village', 0], ['hatton']],
+    [900, ['mission', 500], ['river']],
+    [Infinity, ['lobos']]
+);
+export const carmelValley = rows(
+    [600, ['lowerValley', 0], ['garland']],
+    [Infinity, ['ranches', 1750], ['village']]
+);
+export const santaLucia = rows([-1800, ['hacienda']], [Infinity, ['foothills', 0], ['ridge']]);
+export const bixby = rows([1400, ['garrapata']], [Infinity, ['rockyCreek']]);
+export const pointSur = rows([1200, ['lightstation']], [Infinity, ['molera']]);
+export const bigSur = rows([2300, ['ridge']], [Infinity, ['pfeifferBeach', -1000], ['redwoods']]);
+export const mcWay = rows([-1200, ['nepenthe']], [Infinity, ['falls']]);

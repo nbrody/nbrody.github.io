@@ -1,6 +1,6 @@
 # Real-data cities
 
-Santa Cruz, Santa Barbara, Isla Vista/UCSB and Montréal are walkable cities generated from public map data. Santa Cruz runs from Natural Bridges through Live Oak to Capitola.
+Santa Cruz, Santa Barbara, Isla Vista/UCSB, Montréal and Chicago are walkable cities generated from public map data. Santa Cruz runs from Natural Bridges through Live Oak to Capitola.
 Every building footprint, street, tree and slope is at its measured position. A city is
 
 | part | where |

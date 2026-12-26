@@ -2,6 +2,8 @@ import { lagunaBeach as regions } from '../districts.js';
 import { beachCity } from '../beaches.js';
 import { Batch, materials } from '../santaCruz/kit.js';
 import { MainBeach, TOWER_GPS } from '../../laguna/mainBeach.js';
+import { lagunaBeach } from '../addresses.js';
+import { addressModels, clearPaths } from '../santaCruz/landmarks/addresses.js';
 import stops from './destinations.js';
 
 const mainTower = {
@@ -107,9 +109,10 @@ export default {
         }
         for(const key of keys) trees[key]=trees[key].subarray(0,n);
         trees.n=n;
-        return trees;
+        return clearPaths(trees,lagunaBeach);
     },
     landmarks:[
+        ...addressModels(lagunaBeach,regions),
         mainTower,
         model('Thousand Steps',[33.4982559,-117.740266],'Take the stairs down the bluff to the sand.',stairway),
         model('Heisler Park gazebo',[33.542884,-117.789015],'A shaded lookout above the coves.',gazebo,['w445393556']),

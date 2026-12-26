@@ -1,0 +1,61 @@
+{
+ "id": "chicago",
+ "name": "Chicago",
+ "origin": {
+  "lat": 41.8826813,
+  "lon": -87.6233399
+ },
+ "mPerLat": 111071.9283,
+ "mPerLon": 82941.5737,
+ "bounds": {
+  "x0": -2649,
+  "x1": 2471,
+  "z0": -3012,
+  "z1": 3132
+ },
+ "height": {
+  "cols": 1707,
+  "rows": 2049,
+  "cell": 3,
+  "scale": 0.02,
+  "offset": -60
+ },
+ "ground": {
+  "nx": 5,
+  "nz": 6,
+  "size": 1024
+ },
+ "far": {
+  "radius": 45000,
+  "n": 512,
+  "scale": 0.05,
+  "offset": -60
+ },
+ "trees": 42061,
+ "treeScale": 8,
+ "species": [
+  "broadleaf",
+  "oak",
+  "maple",
+  "redwood",
+  "conifer",
+  "cypress",
+  "eucalyptus",
+  "palmFan",
+  "palmDate",
+  "pine",
+  "birch",
+  "shrub",
+  "willow",
+  "sycamore",
+  "jacaranda",
+  "olive"
+ ],
+ "built": "2026-12-24",
+ "credits": [
+  "© OpenStreetMap contributors (ODbL)",
+  "Overture Maps Foundation",
+  "USGS 3DEP and NAIP (public domain)",
+  "Canopy height: Meta / World Resources Institute (CC BY 4.0)"
+ ]
+}

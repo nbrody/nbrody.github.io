@@ -3,6 +3,16 @@ let active = false;
 let warming;
 function warmSnapshot() {
   // A partial code or double tap can start the capture library without opening WebGL.
+  if (!warming) {
+    // Prime Three while the last two digits are being typed. The iframe
+    // resolves its own import map and reuses the HTTP cache.
+    const hint = document.createElement('link');
+    hint.rel = 'preload';
+    hint.as = 'script';
+    hint.crossOrigin = 'anonymous';
+    hint.href = new URL('../mathWorld/vendor/three/three.module.min.js', import.meta.url);
+    document.head.append(hint);
+  }
   warming ??= import('./html2canvas.min.js').catch(() => { warming = undefined; });
   return warming;
 }

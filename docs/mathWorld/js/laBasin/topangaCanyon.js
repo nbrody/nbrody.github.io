@@ -297,7 +297,7 @@ export class TopangaCanyon {
     // ==========================================================
     createRoad() {
         const asphaltMat = new THREE.MeshStandardMaterial({
-            color: 0x262628, roughness: 0.93, metalness: 0
+            color: 0x4A4A4B, roughness: 0.93, metalness: 0
         });
         const shoulderMat = new THREE.MeshStandardMaterial({
             color: 0x78725D, roughness: 0.9
@@ -305,88 +305,47 @@ export class TopangaCanyon {
         const stripeMat = new THREE.MeshBasicMaterial({ color: 0xE8C440 });
         const edgeLineMat = new THREE.MeshBasicMaterial({ color: 0xDCDCDC });
 
-        const segments = 50;
+        // Every strip follows the ground both along and across the road, so the
+        // canyon floor never pokes through and a strip never hangs in the air.
         const zMin = -380, zMax = 380;
-        for (let i = 0; i < segments; i++) {
-            const t0 = i / segments;
-            const t1 = (i + 1) / segments;
-            const z0 = zMin + (zMax - zMin) * t0;
-            const z1 = zMin + (zMax - zMin) * t1;
-            // Road curves gently — a subtle S through the canyon
-            const xOff0 = Math.sin(z0 * 0.008) * 2.5 + Math.sin(z0 * 0.02) * 0.8;
-            const xOff1 = Math.sin(z1 * 0.008) * 2.5 + Math.sin(z1 * 0.02) * 0.8;
-            const x0 = ROAD_CENTER_X + xOff0;
-            const x1 = ROAD_CENTER_X + xOff1;
-            const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-            const dx = x1 - x0, dz = z1 - z0;
-            const segLen = Math.sqrt(dx * dx + dz * dz) + 0.1;
-            const angle = Math.atan2(dx, dz);
-
-            // Shoulder (wider, underneath)
-            const shoulder = new THREE.Mesh(
-                new THREE.PlaneGeometry(SHOULDER_HALF * 2, segLen + 0.2),
-                shoulderMat
-            );
-            shoulder.rotation.x = -Math.PI / 2;
-            shoulder.rotation.z = angle;
-            shoulder.position.set(cx, this.getTerrainHeight(cx, cz) + 0.04, cz);
-            shoulder.userData.noCollision = true;
-            shoulder.receiveShadow = true;
-            this.group.add(shoulder);
-
-            // Asphalt strip on top
-            const asphalt = new THREE.Mesh(
-                new THREE.PlaneGeometry(ROAD_HALF_WIDTH * 2, segLen + 0.1),
-                asphaltMat
-            );
-            asphalt.rotation.x = -Math.PI / 2;
-            asphalt.rotation.z = angle;
-            asphalt.position.set(cx, this.getTerrainHeight(cx, cz) + 0.08, cz);
-            asphalt.userData.noCollision = true;
-            asphalt.receiveShadow = true;
-            this.group.add(asphalt);
-
-            // White edge lines (both sides)
-            for (const side of [-1, 1]) {
-                const edge = new THREE.Mesh(
-                    new THREE.PlaneGeometry(0.14, segLen),
-                    edgeLineMat
-                );
-                edge.rotation.x = -Math.PI / 2;
-                edge.rotation.z = angle;
-                const offsetX = side * (ROAD_HALF_WIDTH - 0.1) * Math.cos(angle);
-                const offsetZ = -side * (ROAD_HALF_WIDTH - 0.1) * Math.sin(angle);
-                edge.position.set(
-                    cx + offsetX,
-                    this.getTerrainHeight(cx, cz) + 0.10,
-                    cz + offsetZ
-                );
-                edge.userData.noCollision = true;
-                this.group.add(edge);
+        const centerX = z => ROAD_CENTER_X + Math.sin(z * 0.008) * 2.5 + Math.sin(z * 0.02) * 0.8;
+        const strips = (material, from, to, lift, ranges) => {
+            const position = [], index = [];
+            const across = Math.max(1, Math.ceil((to - from) / 1.2));
+            for (const [z0, z1] of ranges) {
+                const along = Math.max(1, Math.ceil((z1 - z0) / 2)), base = position.length / 3;
+                for (let i = 0; i <= along; i++) {
+                    const z = z0 + (z1 - z0) * i / along;
+                    for (let j = 0; j <= across; j++) {
+                        const x = centerX(z) + from + (to - from) * j / across;
+                        position.push(x, this.getTerrainHeight(x, z) + lift, z);
+                    }
+                }
+                for (let i = 0; i < along; i++) {
+                    for (let j = 0; j < across; j++) {
+                        const k = base + i * (across + 1) + j;
+                        index.push(k, k + across + 1, k + 1, k + 1, k + across + 1, k + across + 2);
+                    }
+                }
             }
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+            geometry.setIndex(index);
+            geometry.computeVertexNormals();
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.receiveShadow = true;
+            mesh.userData.noCollision = true;
+            this.group.add(mesh);
+        };
+        const all = [[zMin, zMax]], dashes = [];
+        for (let z = zMin + 2; z < zMax - 5; z += 9) dashes.push([z, z + 3]);
+        strips(shoulderMat, -SHOULDER_HALF, SHOULDER_HALF, 0.05, all);
+        strips(asphaltMat, -ROAD_HALF_WIDTH, ROAD_HALF_WIDTH, 0.09, all);
+        for (const side of [-1, 1]) {
+            const x = side * (ROAD_HALF_WIDTH - 0.1);
+            strips(edgeLineMat, x - 0.07, x + 0.07, 0.115, all);
         }
-
-        // Dashed yellow center stripes
-        const dashLen = 3.0;
-        const gapLen = 6.0;
-        let z = zMin + 2;
-        while (z < zMax - 2) {
-            const xOff = Math.sin(z * 0.008) * 2.5 + Math.sin(z * 0.02) * 0.8;
-            const xOffEnd = Math.sin((z + dashLen) * 0.008) * 2.5
-                          + Math.sin((z + dashLen) * 0.02) * 0.8;
-            const cx = ROAD_CENTER_X + (xOff + xOffEnd) / 2;
-            const cz = z + dashLen / 2;
-            const angle = Math.atan2(xOffEnd - xOff, dashLen);
-            const stripe = new THREE.Mesh(
-                new THREE.PlaneGeometry(0.16, dashLen), stripeMat
-            );
-            stripe.rotation.x = -Math.PI / 2;
-            stripe.rotation.z = angle;
-            stripe.position.set(cx, this.getTerrainHeight(cx, cz) + 0.11, cz);
-            stripe.userData.noCollision = true;
-            this.group.add(stripe);
-            z += dashLen + gapLen;
-        }
+        strips(stripeMat, -0.08, 0.08, 0.115, dashes);
     }
 
     // ==========================================================

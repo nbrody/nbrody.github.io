@@ -34,3 +34,12 @@ export const islaVista = addresses([
 export const santaBarbara = addresses([
     ['gardenSt','1114 Garden St','w623261245',-181.15,-576.2,-.702,17.9,4.5,'#555758','#eeeae1','#76767a','#576869','Garden Street salon',6.4,2,true]
 ]);
+export const carmelValley = addresses([
+    ['robinsonCanyon','32000 Robinson Canyon Road','m453',-2350.15,5361.85,-1.4252,7.6,0,'#b9a487','#e8d9c1','#754e3a','#4a604c','Canyon library',4.1,1]
+]);
+export const lagunaBeach = addresses([
+    ['caminoDelMar','420 El Camino del Mar','w1030544391',-977.45,-1370.55,1.9958,10.4,0,'#eadbc5','#fcf3df','#ac583b','#437473','Coastal studio',6.1,2],
+    // The mapped terrace contains units 88–103. Use its north end facing Blue Lagoon.
+    ['blueLagoon','103 Blue Lagoon','w1000589322',647.55,1239.36,2.129,6.9,0,'#f2ebdb','#d5e0dc','#755b4a','#2b6684','Lagoon lounge',6.4,2,true],
+    ['lagunita','23 Lagunita Drive','w1000595981',657.05,1147.05,2.1396,7.2,0,'#d3c0a9','#fff6df','#574d47','#80462e','Ocean reading room',6.6,2,true]
+]);

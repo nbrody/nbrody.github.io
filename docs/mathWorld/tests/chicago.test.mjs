@@ -12,11 +12,55 @@ const prompt = { classList: { add() {}, remove() {} }, querySelector() { return 
 globalThis.document = { createElement: () => ({ getContext: () => context }),
     getElementById: () => prompt, addEventListener() {} };
 
-test('Chicago is playable at Cloud Gate and uses the offline terrain grid', async () => {
-    const destination = destinationFor('chicago');
-    assert.equal(destination.Content, MillenniumPark);
-    assert.equal(destination.location.lat, CHICAGO_CENTER.lat);
-    assert.equal(destination.location.lon, CHICAGO_CENTER.lon);
+const load = async (id = 'chicago') => {
+    const { readFileSync } = await import('node:fs'), { gunzipSync } = await import('node:zlib'), { Frame, HeightField, decodeHeights } = await import('../js/city/data.js');
+    const at = f => new URL(`../assets/cities/${id}/` + f, import.meta.url), gz = f => { const b = gunzipSync(readFileSync(at(f))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+    const meta = JSON.parse(readFileSync(at('meta.json'), 'utf8')), H = meta.height;
+    return { frame: new Frame(meta), doc: JSON.parse(new TextDecoder().decode(gz('features.json'))), field: new HeightField(decodeHeights(gz('height.bin'), H.cols, H.rows, H.scale, H.offset), H.cols, H.rows, H.cell, meta.bounds.x0, meta.bounds.z0) };
+};
+
+test('the Chicago city has land, river and lake where they belong, and leaves room for its landmarks', async () => {
+    const { frame, field, doc } = await load(), { default: sites } = await import('../js/cities/chicago/sites.js'), { decodeLine, pointInRing } = await import('../js/city/data.js');
+    const h = (lat, lon) => { const p = frame.toLocal(lat, lon); return field.at(p.x, p.z); };
+    assert(h(41.8827, -87.6233) > 3 && h(41.8876, -87.6290) < 0 && h(41.8800, -87.6050) < 0);
+    const gap = (q, x, z) => { let d = pointInRing(q, x, z) ? 0 : Infinity; for (let i = 0; i < q.length; i += 2) { const j = (i + 2) % q.length, u = q[j] - q[i], v = q[j + 1] - q[i + 1], t = Math.max(0, Math.min(1, ((x - q[i]) * u + (z - q[i + 1]) * v) / (u * u + v * v || 1))); d = Math.min(d, Math.hypot(q[i] + u * t - x, q[i + 1] + v * t - z)); } return d; };
+    // Every mapped building that a model replaces is still in the map, and sits where the model stands.
+    const { sectors } = await import('../js/cities/chicago/sectors.js'), maps = new Map(); for (const s of sectors) { const m = await load(s.id); m.ids = new Map([...m.doc.buildings.map(b => [b.i, b]), ...m.doc.water.map(w => [w.i, w]), ...m.doc.roads.map(r => ['w' + r.i, r])]); maps.set(s, m); }
+    for (const [name, site] of Object.entries(sites)) {
+        const home = [...maps].find(([s, m]) => { const p = m.frame.toLocal(...site.at); return s.boxes.some(([x0, z0, x1, z1]) => p.x + s.x >= x0 && p.x + s.x < x1 && p.z + s.z >= z0 && p.z + s.z < z1); }); assert(home, `${name} is off the map`);
+        const p = home[1].frame.toLocal(...site.at); for (const id of site.replaces || []) { const b = home[1].ids.get(id); assert(b, `${name} replaces ${id}, which is not in ${home[0].id}`); const q = decodeLine(b.p); assert(gap(q, p.x, p.z) < (name === 'navyPier' ? 900 : 170), `${name} is ${gap(q, p.x, p.z)} m from ${id}`); }
+    }
+    for (const id of ['millenniumPark', 'chicagoAthletic', 'ovenGrinder', 'wrigleyField', 'uchicago', 'northwestern']) assert.equal(destinationFor(id).location.hasContent, true);
+});
+
+test('Chicago train tracks join into long lines', async () => {
+    const { chains } = await import('../js/cities/chicago/landmarks/rails.js'), { decodeLine } = await import('../js/city/data.js'), { doc } = await load();
+    const pieces = doc.lines.filter(l => l.k === 'subway' && !l.u && !l.sv).map(l => ({ ...l, q: decodeLine(l.p) })), len = q => { let L = 0; for (let i = 0; i + 3 < q.length; i += 2) L += Math.hypot(q[i + 2] - q[i], q[i + 3] - q[i + 1]); return L; };
+    const all = chains(pieces); assert.equal(all.reduce((n, c) => n + c.length, 0), pieces.length); assert(Math.max(...all.map(c => c.reduce((n, { t }) => n + len(t.q), 0))) > 2500);
+    // each piece starts where the one before it ends
+    for (const c of all) for (let i = 1; i < c.length; i++) { const end = ({ t: { q }, reverse }, last) => last !== reverse ? [q[q.length - 2], q[q.length - 1]] : [q[0], q[1]], a = end(c[i - 1], true), b = end(c[i], false); assert(Math.hypot(a[0] - b[0], a[1] - b[1]) < .5); }
+});
+
+test('both Chicago venues can be entered, walked through and left', async () => {
+    const { INTERIORS } = await import('../js/interiors/index.js');
+    const paint = new Proxy({ measureText: t => ({ width: String(t).length * 9 }), createLinearGradient: () => ({ addColorStop() {} }) }, { get: (o, k) => o[k] || (() => {}), set: () => true }), saved = document.createElement; document.createElement = () => ({ getContext: () => paint });
+    try {
+        for (const [id, routes] of Object.entries({
+            chicagoAthletic: [[[0, 11], [0, -10.5], [-5, -10.5], [-12, -10.6]], [[0, -10.5], [5, -10.4]], [[0, -10.5], [0, -14.5]], [[0, 3], [5, 1.6]], [[0, 11], [0, 12.6]]],
+            ovenGrinder: [[[0, 8.3], [0, 5.4], [1.9, 4.2], [2.1, -5.8]], [[0, 5.4], [-2.1, 4], [-2.1, -5.8]]]
+        })) {
+            const scene = new THREE.Scene(), group = new THREE.Group(); scene.add(group); const room = new INTERIORS[id](group); await room.generate(); scene.updateMatrixWorld(true);
+            const notes = room.getInteractables(); assert.equal(notes.filter(o => o.userData.exitInterior).length, 1); assert(notes.length > 5 && notes.every(o => o.userData.name));
+            group.traverse(o => { if (o.isMesh) assert(o.geometry.attributes.position.array.every(Number.isFinite), id); });
+            const player = new Player(new THREE.PerspectiveCamera(), {}, { inInterior: true, interiorContent: room }, group);
+            for (const route of routes) for (let i = 0; i + 1 < route.length; i++) { const [ax, az] = route[i], [bx, bz] = route[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) * 3); for (let j = 0; j < n; j++) { const at = t => [ax + (bx - ax) * t, az + (bz - az) * t], [x, z] = at(j / n), [u, v] = at((j + 1) / n); player.localPosition.set(x, room.getTerrainHeight(x, z) + player.eyeHeight, z); assert(!player.checkObjectCollision(u, v).blocked, `${id} is blocked at ${x.toFixed(1)}, ${z.toFixed(1)}`); } }
+            // nobody can walk out through a wall
+            const s = room.getSpawnPoint(); player.localPosition.set(s.x, room.getTerrainHeight(s.x, s.z) + player.eyeHeight, s.z); player.localPosition.x = id === 'ovenGrinder' ? 0 : 5.9; if (id !== 'ovenGrinder') assert(player.checkObjectCollision(7.5, s.z).blocked);
+        }
+    } finally { document.createElement = saved; }
+});
+
+test('the original Millennium Park module uses the offline terrain grid', async () => {
     const elevation = getElevation(CHICAGO_CENTER.lat, CHICAGO_CENTER.lon);
     assert(elevation > 170 && elevation < 200);
     const position = gpsToLocal(41.8835322, -87.6218916);

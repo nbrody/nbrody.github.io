@@ -205,10 +205,11 @@ class MathWorld {
     }
 
     _applyRegionAtmosphere(region) {
-        const f = (this.regions.cityOf(region) && this.terrain?.atmosphere) || REGION_FOG[region] || REGION_FOG.santaCruz;
+        const f = (this.terrain?.isCity && this.terrain.atmosphere) || REGION_FOG[region] || REGION_FOG.santaCruz;
         this._regionFog = new THREE.Fog(f.color, f.near, f.far);
         this.scene.fog = this._regionFog;
         this.scene.background = new THREE.Color(f.color);
+        if (this.regionSky) { this._regionFog.color.set(this.regionSky.haze); this.scene.background.set(this.regionSky.haze); }
     }
 
     async loadLocation(locationId) {
@@ -244,13 +245,24 @@ class MathWorld {
             throw error;
         }
 
+        this.commitLocation({locationId, locData, targetRegion, terrain, group, content, changedRegion});
+    }
+
+    // Installing a prepared scene must be synchronous so that movement and
+    // collision queries never see a mix of old and new coordinate frames.
+    commitLocation({locationId, locData, targetRegion, terrain, group, content, changedRegion}) {
         if (this.locationContent && this.locationContent.dispose) this.locationContent.dispose();
         if (this.locationGroup) {
             this.scene.remove(this.locationGroup);
             this._disposeGroup(this.locationGroup);
         }
+        if (changedRegion) { this.regionSky?.dispose(); this.regionSky = null; }
         if (changedRegion && this.terrain && this.terrain.dispose) this.terrain.dispose();
         this.terrain = terrain;
+        if (changedRegion && !terrain.isCity && this.regions.REGION_SKIES[targetRegion])
+            this.regionSky = new this.regions.RegionSky({ scene: this.scene, renderer: this.renderer, terrain, region: targetRegion, lite: this.lite });
+        this.regionSky?.dress(group);
+        this.regionSky?.update(group.position, 0);
         this.currentRegion = targetRegion;
         this.locationGroup = group;
         this.locationContent = content;
@@ -581,7 +593,9 @@ class MathWorld {
 
     async enterInterior(interiorId) {
         if (this.inInterior) return;
-        const Ctor = this.regions.INTERIORS[interiorId];
+        const { INTERIORS } = this.regions || await import('./interiors/index.js');
+        if (this.inInterior || this._travelInProgress) return;
+        const Ctor = INTERIORS[interiorId];
         if (!Ctor) {
             console.warn(`No interior registered for id: ${interiorId}`);
             return;
@@ -624,7 +638,8 @@ class MathWorld {
         this.showLocation(this.interiorContent.name || 'Interior');
     }
 
-    exitInterior() {
+    /** Leave by the way you came in, or by another door the city knows about (`world.landings[to]`), such as an elevator to the roof. */
+    exitInterior(to) {
         if (!this.inInterior) return;
 
         // Dispose interior geometry
@@ -659,6 +674,12 @@ class MathWorld {
             this.player.localPosition.copy(s.playerLocalPos);
             this.player.yaw = s.playerYaw;
             this.player.pitch = s.playerPitch;
+            const landing = to && this.locationContent?.world?.landings?.[to];
+            if (landing) {
+                const g = s.locationGroup.position;
+                this.player.setPositionOnGround(landing.x - g.x, landing.y - g.y + this.player.eyeHeight, landing.z - g.z, true);
+                this.player.yaw = landing.yaw; this.player.pitch = 0;
+            }
         }
         this._savedExterior = null;
 
@@ -903,6 +924,7 @@ class MathWorld {
             // Paused: hold still, HUD and world freeze.
         } else if (this.isRunning) {
             this.player.update(delta);
+            this.regionSky?.update(this.camera.getWorldPosition(this._eye), this.clock.elapsedTime);
             this.updateHUD();
             // Per-frame animation hook for location-specific content
             // (butterflies at Steamer Lane, waves, etc.)

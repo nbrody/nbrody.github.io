@@ -97,7 +97,7 @@ const LOCATION_TREE = {
 
     // Sub-regions
     norcal: {
-        children: ['bayArea', 'santaCruz', 'monterey', 'russianRiver', 'yosemite'],
+        children: ['bayArea', 'santaCruz', 'monterey', 'carmelArea', 'bigSurCoast', 'russianRiver', 'yosemite'],
         focusLat: 37.4, focusLon: -121.8, focusHeight: 400000
     },
     socal: {
@@ -141,6 +141,8 @@ const LOCATION_TREE = {
 
     // NorCal city + nature leaves
     berkeley:     { children: [], focusLat: 37.8719, focusLon: -122.2578, focusHeight: 6000 },
+    carmelArea: { children: cityChildren('carmelArea'), focusLat:36.51, focusLon:-121.835, focusHeight:30000 },
+    bigSurCoast: { children: cityChildren('bigSurCoast'), focusLat:36.296, focusLon:-121.833, focusHeight:49000 },
     monterey:     { children: [], focusLat: 36.618293, focusLon: -121.9013432, focusHeight: 8000 },
     russianRiver: { children: [], focusLat: 38.50000, focusLon: -122.99417, focusHeight: 8000 },
     sanFrancisco: { children: [], focusLat: 37.7955487, focusLon: -122.3934746, focusHeight: 10000 },
@@ -162,7 +164,7 @@ const LOCATION_TREE = {
 
     // North America leaves (non-California)
     nyc:      { children: [], focusLat: 40.7128, focusLon: -74.0060,  focusHeight: 20000 },
-    chicago:  { children: [], focusLat: 41.8826813, focusLon: -87.6233399, focusHeight: 15000 },
+    chicago:  { children: cityChildren('chicago'), focusLat: 41.9300, focusLon: -87.6350, focusHeight: 62000 },
     chillicothe: { children: [], focusLat: 40.893847, focusLon: -89.503581, focusHeight: 8000 },
     barbuda:  { children: [], focusLat: 17.549845, focusLon: -61.766146, focusHeight: 8000 },
     boise:    { children: [], focusLat: 43.60488, focusLon: -116.20634, focusHeight: 10000 },

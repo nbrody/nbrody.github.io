@@ -42,7 +42,9 @@ export class Structures {
             D.strip(q, y.map(v => v + .03), w); const m = (n >> 1) * 2, X = q[m], Z = q[m + 1]; put(sweep(q, y, [[-w / 2, .03], [w / 2, .03]], S.deck), X, Z); put(sweep(q, y, [[w / 2, .03], [w / 2, -t], [-w / 2, -t], [-w / 2, .03]], S.side), X, Z);
             if (!foot) { for (const a of [-1, 1]) put(sweep(q, y, [[a * (w / 2 - .02), .03], [a * (w / 2 - .02), .85], [a * (w / 2 - .27), .85], [a * (w / 2 - .27), .03]], S.side), X, Z); if (r.c !== 'service') { if (!r.o) put(sweep(q, y, [[-.18, .055], [.18, .055]], '#d9ab45'), X, Z); for (const a of [-1, 1]) put(sweep(q, y, [[a * (r.w / 2 - .5) - .07, .055], [a * (r.w / 2 - .5) + .07, .055]], '#e2e0d8'), X, Z); } }
             else for (const a of [-1, 1]) { put(sweep(q, y, [[a * (w / 2 - .05), 1.02], [a * (w / 2 + .03), 1.02], [a * (w / 2 + .03), 1.1], [a * (w / 2 - .05), 1.1]], S.rail, true), X, Z); for (let i = 0; i < n; i++) put(boxAt(q[2 * i] + 0, y[i] + .55, q[2 * i + 1], .07, 1.1, .07, 0, S.rail).translate(...normal(q, i, a * w / 2)), X, Z); }
-            for (let i = 1; i + 1 < n; i++) if (Math.floor(s[i] / 24) !== Math.floor(s[i - 1] / 24)) { const g = f.at(q[2 * i], q[2 * i + 1]), h = y[i] - t - g; if (h > 1.8) { const [ax, , az] = normal(q, i, 1); put(boxAt(q[2 * i], g + h / 2 - .5, q[2 * i + 1], Math.max(.7, w * .55), h + 1, .8, -Math.atan2(az, ax), S.side), X, Z); } } this.bridges.push({ ...r, y });
+            this.bridges.push({ ...r, y });
+            if (S.customSupports?.includes(r.i)) continue;
+            for (let i = 1; i + 1 < n; i++) if (Math.floor(s[i] / 24) !== Math.floor(s[i - 1] / 24)) { const g = f.at(q[2 * i], q[2 * i + 1]), h = y[i] - t - g; if (h > 1.8) { const [ax, , az] = normal(q, i, 1); put(boxAt(q[2 * i], g + h / 2 - .5, q[2 * i + 1], Math.max(.7, w * .55), h + 1, .8, -Math.atan2(az, ax), S.side), X, Z); } }
         }
         // Piers: mapped platforms over water, on piles.
         for (const a of doc.areas) if (a.k === 'pier' && !skip.has(a.i)) { const p = decodeLine(a.p); this.pier(p, C.pierHeight?.(a, world) ?? 4.2, S, put); }

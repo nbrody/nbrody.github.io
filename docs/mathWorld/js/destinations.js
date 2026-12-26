@@ -5,7 +5,6 @@ import { UCBerkeleyCampus } from './berkeley/index.js';
 import { TopangaCanyon } from './laBasin/index.js';
 import { RedRockCrossing } from './sedona/index.js';
 import { VegasStrip } from './vegas/index.js';
-import { MillenniumPark } from './chicago/index.js';
 import { SanFranciscoWaterfront, SF_SPAWN } from './sanFrancisco/index.js';
 import { StanfordQuad, STANFORD_SPAWN } from './paloAlto/index.js';
 import { CanneryRow, MONTEREY_SPAWN } from './monterey/index.js';
@@ -25,19 +24,18 @@ export const DESTINATIONS = Object.freeze({
     malibu: { region: 'malibu', Content: PointDume, datumElevation: 0, spawn: MALIBU_SPAWN },
     barbuda: { region: 'barbuda', Content: CocoPointBeach, datumElevation: 0, spawn: BARBUDA_SPAWN },
     chillicothe: { region: 'chillicothe', Content: ThreeSistersPark, spawn: CHILLICOTHE_SPAWN },
-    chicago: { region: 'chicago', Content: MillenniumPark, spawn: { x: 0, z: 27, yaw: 0 } },
     sanFrancisco: { region: 'bayArea', Content: SanFranciscoWaterfront, spawn: SF_SPAWN },
     stanford: { region: 'bayArea', Content: StanfordQuad, spawn: STANFORD_SPAWN },
     monterey: { region: 'santaCruz', Content: CanneryRow, datumElevation: 0, spawn: MONTEREY_SPAWN },
-    vegas: { region: 'vegas', Content: VegasStrip, spawn: { x: 0, z: 0, yaw: -Math.PI / 2 } },
+    vegas: { region: 'vegas', Content: VegasStrip, spawn: { x: 30, z: 0, yaw: -Math.PI / 2 } },
     // Santa Cruz itself remains a navigable regional view.
     santaCruz: { region: 'santaCruz', Content: null, spawn: { x: 0, z: -12 } },
     // The first campus level, kept because it is light enough for a headset. McHenry itself is in the real-data city.
     ucscCampus: { region: 'santaCruz', Content: UCSCCampus, spawn: { x: -1.5, z: 17, yaw: 0 } },
     berkeley: { region: 'bayArea', Content: UCBerkeleyCampus, spawn: { x: -11, z: 318, yaw: 0 } },
-    topanga: { region: 'laBasin', Content: TopangaCanyon, spawn: { x: 0, z: 12, yaw: 0 } },
-    sedona: { region: 'sedona', Content: RedRockCrossing, spawn: { x: 56, z: -268, yaw: 0 } },
-    // Santa Cruz, Santa Barbara, Isla Vista and Montréal: real cities built from map data.
+    topanga: { region: 'laBasin', Content: TopangaCanyon, spawn: { x: 14, z: 34, yaw: .35 } },
+    sedona: { region: 'sedona', Content: RedRockCrossing, spawn: { x: 40, z: -70, yaw: -2.27 } },
+    // Santa Cruz, Santa Barbara, Isla Vista, Montréal and Chicago: whole cities built from map data.
     ...cityDestinations()
 });
 

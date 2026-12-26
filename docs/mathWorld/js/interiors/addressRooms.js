@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { CoralWarehouse } from './coralWarehouse.js';
 import { InteriorBase } from './interiorBase.js';
 
 // Original rooms for exploration. The exterior address supplies the palette,
 // not a real floor plan. Keep the centre aisle open all the way to the exit.
 export function roomFor(a) {
+    if (a.id === 'coral') return CoralWarehouse;
     return class extends InteriorBase {
         constructor(group) {
             super(group);
@@ -14,7 +16,7 @@ export function roomFor(a) {
         async generate() {
             const lecture = a.id === 'evansHall';
             const lobby = ['webster', 'catalinaNorth'].includes(a.id);
-            const studio = ['coral','almar','prospectCt','thirtieth'].includes(a.id);
+            const studio = ['almar','prospectCt','thirtieth'].includes(a.id);
             const W = lecture || lobby || studio ? 14 : 10, D = 11, H = 4.6;
             const mat = color => new THREE.MeshStandardMaterial({ color });
             const oak = mat('#996848'), cream = mat('#efe6d4'), dark = mat('#332e2a');

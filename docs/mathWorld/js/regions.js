@@ -76,3 +76,4 @@ export { Atlas } from './atlas.js';
 export { INTERIORS } from './interiors/index.js';
 export { destinationFor } from './destinations.js';
 export { cityLabel, cityOf, createCity } from './cities/index.js';
+export { RegionSky, REGION_SKIES } from './regionSky.js';
