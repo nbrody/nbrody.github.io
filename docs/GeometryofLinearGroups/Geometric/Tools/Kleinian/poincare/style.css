@@ -292,6 +292,7 @@ html.light #theme-btn .icon-moon {
 
 #control-panel.collapsed .tab-btn,
 #control-panel.collapsed #gallery-btn,
+#control-panel.collapsed #share-btn,
 #control-panel.collapsed #help-btn,
 #control-panel.collapsed #theme-btn,
 #control-panel.collapsed #refresh-btn,
@@ -3534,4 +3535,12 @@ html.light .guide-target {outline-color:#007aaf !important;}
     .discovery-body {display:block}
     #cell-view {height:34dvh;margin-bottom:10px}
     #embedding-list {max-height:19dvh}
+}
+
+#share-btn:disabled { opacity: .45; cursor: wait; }
+@media (max-width: 420px) {
+    #control-panel .tab-navigation { gap: 3px; padding-inline: 6px; }
+    #control-panel .panel-tabs { gap: 2px; }
+    #control-panel .tab-btn { padding-inline: 1px; }
+    #control-panel .collapse-btn { width: 28px; min-width: 28px; }
 }

@@ -29,7 +29,7 @@
     <script>
         (function () {
             // APP_VERSION busts stale module caches; bump on releases.
-            const APP_VERSION = '2026-12-15g';
+            const APP_VERSION = '2026-12-26a';
             window.APP_VERSION = APP_VERSION;
             const im = {
                 imports: {
@@ -95,6 +95,9 @@
                     <rect x="3.5" y="13.3" width="7.2" height="7.2" rx="1.6"/>
                     <rect x="13.3" y="13.3" width="7.2" height="7.2" rx="1.6"/>
                 </svg>
+            </button>
+            <button id="share-btn" type="button" class="collapse-btn" title="Share – copy a link to this configuration" aria-label="Share">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M5 12v8h14v-8"/></svg>
             </button>
             <button id="help-btn" class="collapse-btn" title="Open the Poincaré guide (?)" aria-label="Open the Poincaré guide" aria-haspopup="dialog" aria-keyshortcuts="?">
                 <span class="collapse-icon">?</span>

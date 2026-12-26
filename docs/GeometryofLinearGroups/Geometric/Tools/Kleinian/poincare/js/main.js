@@ -1,3 +1,4 @@
+import { copyShareLink, shareMessage } from '../../../../../assets/js/shareLink.js';
 /**
  * The Poincaré workbench: wiring. Domain computation runs in a Web Worker
  * (domainService.js → compute.js); the page keeps the result in a home frame
@@ -568,7 +569,7 @@ let appliedInputs = null, editsPending = false;
 function editStatus() {
     editsPending = !!appliedInputs && JSON.stringify(getInputState()) !== JSON.stringify(appliedInputs);
     document.getElementById('apply-inputs').hidden = !editsPending;
-    document.getElementById('copy-link').disabled = editsPending || previewing || app.computing || !!inputError;
+    document.getElementById('share-btn').disabled = document.getElementById('copy-link').disabled = editsPending || previewing || app.computing || !!inputError;
     document.getElementById('field-status').hidden = editsPending;
     lab?.refresh();
 }
@@ -675,7 +676,7 @@ async function requestCompute({ quiet = false, force = false, preview = false } 
     pendingSig = null;
     installedSig = res.error ? null : sig;
     if (res.error) {
-        document.getElementById('copy-link').disabled = true;
+        document.getElementById('share-btn').disabled = document.getElementById('copy-link').disabled = true;
         lab?.refresh();
         console.error('[compute]', res.error);
         setBanner('failed', `Computation error: ${res.error}`, { persist: true });
@@ -1488,6 +1489,12 @@ async function applyState(st, { skipInputs = false, updateHash = true } = {}) {
             }
         } else {
             if (st.cam && Array.isArray(st.cam.pos) && st.cam.pos.length === 3) {
+                // Flush any damped movement from the old view before placing the shared camera.
+                controls.autoRotate = false;
+                const damping = controls.enableDamping;
+                controls.enableDamping = false;
+                controls.update();
+                controls.enableDamping = damping;
                 camera.position.fromArray(st.cam.pos.map(Number));
                 if (Array.isArray(st.cam.tgt) && st.cam.tgt.length === 3) {
                     controls.target.fromArray(st.cam.tgt.map(Number));
@@ -1850,12 +1857,16 @@ function initUI() {
 
     // Permalink
     const linkBtn = document.getElementById('copy-link');
-    linkBtn?.addEventListener('click', async () => {
-        const url = updatePermalink() || location.href;
-        try { await navigator.clipboard.writeText(url); linkBtn.textContent = 'Link copied ✓'; }
-        catch (e) { window.prompt('Copy this link:', url); }
-        setTimeout(() => { linkBtn.textContent = 'Copy link to this group'; }, 1800);
-    });
+    function share() {
+        const url = updatePermalink();
+        if (!url) return shareMessage('Wait for the current group to finish loading.');
+        // Drop launch parameters such as gallery and tutorial from the shared view.
+        const link = new URL(url);
+        link.search = '';
+        return copyShareLink(link.href);
+    }
+    linkBtn.addEventListener('click', share);
+    document.getElementById('share-btn').addEventListener('click', share);
 
     // 3MF
     const exportBtn = document.getElementById('export-3mf');
