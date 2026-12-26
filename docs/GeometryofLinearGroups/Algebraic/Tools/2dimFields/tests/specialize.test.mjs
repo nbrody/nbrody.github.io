@@ -14,6 +14,9 @@ for (const field of ['i', 'omega']) {
     const E = makeKEngine(field);
     const [g1, g2] = ex.gens.map((g) => E.matrixOf(g.map(E.parse)));
     const at = (M, z) => specMatC(M, z);
+    const diagonal = E.matrixOf(['t-1', '0', '0', '1'].map(E.parse));
+    ok(cSingular(at(diagonal, [1, 0])), `${field}: diag(t−1, 1) cannot act at t = 1`);
+    ok(!cSingular(at(diagonal, [2, 0])), `${field}: diag(t−1, 1) acts again at t = 2`);
     const pole1 = at(g1, [1, 0]), pole2 = at(g2, [-1, 0]);
     ok(cSingular(pole1), `${field}: g₁ at t = 1 is the pole of t/(t−1)`);
     ok(cSingular(pole2), `${field}: g₂ at t = −1 is the pole of 1/(1+t)`);

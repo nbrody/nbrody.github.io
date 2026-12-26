@@ -1,3 +1,5 @@
+import { validateState } from './share.js';
+import { copyShareLink, shareMessage } from '../../../../assets/js/shareLink.js';
 // Tree of hyperbolic planes for SL₂(ℤ[t]), in 3D, with the group acting on it.
 //
 // Every vertex of the tree is a hyperbolic plane drawn flat (layout.js); plane coordinates
@@ -49,7 +51,7 @@ try {       // the colouring is remembered between visits
 } catch (e) { /* storage blocked */ }
 {   // ?field=i or ?field=omega opens the tree of balls over ℚ(i) or ℚ(ω)
     const f = new URLSearchParams(location.search).get('field');
-    if (f && FIELDS[f]) st.field = f;
+    if (f && Object.hasOwn(FIELDS, f)) st.field = f;
 }
 const KF = () => FIELDS[st.field];
 
@@ -1147,6 +1149,7 @@ function chooseOverlays(items) {
     }
 }
 function prepareCollapse() {
+    spec.sourcePose = pose();
     setupCull();
     const seen = new Set(), sources = [], k_ = st.field === 'Q' ? keyOf : kE().tree.keyOf;
     for (const r of recs) {
@@ -1801,6 +1804,7 @@ function setField(f) {
     loadExample(own >= 0 ? own : 0);                // re-reads the generators over the new field and resets g
     syncSpecUI();
     const url = new URL(location.href);
+    if (url.hash.startsWith('#s=') && url.searchParams.get('field') !== f) url.hash = '';
     if (k) url.searchParams.set('field', f); else url.searchParams.delete('field');
     history.replaceState(null, '', url);
     resetView(false);                   // the camera first: the build only keeps what it can see
@@ -1820,7 +1824,7 @@ const sliders = {
     lam: UI.slider('lam', (v) => v.toFixed(2), (v) => { st.lam = v; build(); }),
     h: UI.slider('hgt', (v) => v.toFixed(2).replace('-', '−'), (v) => { st.h = v; build(); }),
 };
-UI.slider('dur', (v) => `${v.toFixed(1)} s`, (v) => { st.dur = v; });
+const durationSlider = UI.slider('dur', (v) => `${v.toFixed(1)} s`, (v) => { st.dur = v; });
 const toggles = {
     far: UI.toggle('toggle-farey', st.far, (v) => { st.far = v; build(); }),
     hor: UI.toggle('toggle-horo', st.hor, (v) => { st.hor = v; build(); }),
@@ -1957,7 +1961,7 @@ function recolour() {
 }
 ruleSel.onchange = () => { st.rule = ruleSel.value; recolour(); };
 for (const b of paletteBtns) b.onclick = () => { st.palette = b.dataset.id; setPalette(); recolour(); };
-UI.toggle('toggle-carry', st.carry, (v) => { st.carry = v; recolour(); });
+const carryToggle = UI.toggle('toggle-carry', st.carry, (v) => { st.carry = v; recolour(); });
 syncColour();
 
 // ---------- the walkthrough ----------
@@ -2040,6 +2044,88 @@ $('help-btn').onclick = () => {
     startTutorial(tutorialAPI);
 };
 
+// A shared link is a snapshot. Normal visits still use the viewer's colour preferences.
+function pose() {
+    return { target: controls.target.toArray(), dir: viewDir().toArray(), size: viewSize() };
+}
+function restorePose(p) {
+    setView(new THREE.Vector3(...p.target), new THREE.Vector3(...p.dir).normalize(), p.size);
+    controls.update();
+    build();
+}
+$('share-btn').onclick = () => {
+    if (!idle()) return shareMessage('Wait for the animation to finish, then share.');
+    clearTimeout(editTimer);
+    clearTimeout(specTimer);
+    refreshGenerators();
+    readSpecA();
+    if ($('matrix-error-message').textContent || $('spec-err').textContent)
+        return shareMessage('Correct the matrix or specialization before sharing.');
+    // Editing a generator does not change an element already applied to the tree.
+    let product = eng().IDENTITY;
+    for (const [i, e] of word) {
+        if (!gens[i]) return shareMessage('Reset the element before sharing the edited generators.');
+        product = eng().normalizePGL(mmul(product, e < 0 ? gens[i].Minv : gens[i].M));
+    }
+    if (!isScalar(mmul(product, gInv))) return shareMessage('Reset the element before sharing the edited generators.');
+    const { field, ...view } = st;
+    const state = {
+        v: 1, view, mats: UI.readMatrices(), example: exSel.value,
+        word: word.map(([i, e]) => (i + 1) * e), a: $('spec-a').value, collapse: spec.s,
+        camera: pose(), source: spec.items ? spec.sourcePose : undefined,
+        preset: presetSel.value, trace: field === 'Q' ? undefined : traceOptions.values(),
+    };
+    try { validateState(state, PALETTES, RULES); }
+    catch { return shareMessage('This configuration exceeds the sharing limits.'); }
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set('theme', isLight() ? 'light' : 'dark');
+    if (field !== 'Q') url.searchParams.set('field', field);
+    url.hash = 's=' + encodeURIComponent(JSON.stringify(state));
+    return copyShareLink(url.href);
+};
+
+function openSharedView() {
+    if (!location.hash.startsWith('#s=')) return;
+    try {
+        const data = validateState(JSON.parse(decodeURIComponent(location.hash.slice(3))), PALETTES, RULES);
+        const v = data.view;
+        for (const k of Object.keys(st)) if (k !== 'field' && k !== 'ortho') st[k] = v[k];
+        for (const k in sliders) sliders[k].set(st[k]);
+        for (const k in toggles) toggles[k].set(st[k]);
+        durationSlider.set(st.dur);
+        carryToggle.set(st.carry);
+        segBase.set(st.base);
+        segEdges.set(st.edges);
+        segProj.set(v.ortho ? 'ortho' : 'persp');
+        setPalette();
+        syncColour();
+        setProjection(v.ortho);
+        presetSel.value = data.preset;
+        $('trace-preset-hint').textContent = tracePreset()?.hint || NO_PRESET_HINT;
+        if (data.trace) traceOptions.set(data.trace);
+        exSel.value = data.example;
+        $('example-note').textContent = examplesHere()[exSel.selectedIndex]?.note || '';
+        UI.setMatrices(data.mats);
+        clearTimeout(editTimer);
+        refreshGenerators();
+        $('spec-a').value = data.a;
+        readSpecA();
+        if (gens.length !== data.mats.length || $('spec-err').textContent) throw new Error('Invalid input');
+        // commitJob left-multiplies. Rebuild the word from right to left without animating.
+        for (const n of data.word.reverse()) commitJob(jobOf(Math.abs(n) - 1, n < 0));
+        showElement();
+        if (data.collapse > 0) {
+            restorePose(data.source || data.camera);
+            prepareCollapse();
+            spec.s = data.collapse;
+        }
+        restorePose(data.camera);
+        syncSpecUI();
+    } catch {
+        shareMessage('Could not open this shared configuration.');
+    }
+}
+
 function resize() {
     const w = cv.clientWidth, h = cv.clientHeight;
     renderer.setSize(w, h, false);
@@ -2070,6 +2156,7 @@ resize();
 resetView(false);
 loadExample(0);
 if (st.field !== 'Q') setField(st.field);
+openSharedView();
 requestAnimationFrame(frameLoop);
 if (new URLSearchParams(location.search).has('tutorial')) startTutorial(tutorialAPI);
 
