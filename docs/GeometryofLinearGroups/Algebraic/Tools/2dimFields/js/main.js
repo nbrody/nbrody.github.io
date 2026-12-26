@@ -1,4 +1,4 @@
-import { validateState } from './share.js';
+import { validateState, encodeShare, decodeShare, previewName } from './share.js?v=2';
 import { shareMessage } from '../../../../assets/js/shareLink.js';
 // Tree of hyperbolic planes for SL₂(ℤ[t]), in 3D, with the group acting on it.
 //
@@ -2077,10 +2077,9 @@ function configurationLink() {
     };
     try { validateState(state, PALETTES, RULES); }
     catch { return shareMessage('This configuration exceeds the sharing limits.'); }
-    const url = new URL(location.pathname, location.origin);
-    url.searchParams.set('theme', isLight() ? 'light' : 'dark');
-    if (field !== 'Q') url.searchParams.set('field', field);
-    url.hash = 's=' + encodeURIComponent(JSON.stringify(state));
+    const name = previewName(field, view, state.collapse, isLight());
+    const url = new URL('../../../../../2d/' + name + '.html', import.meta.url);
+    url.hash = 's=' + encodeShare(state);
     return url.href;
 }
 
@@ -2118,7 +2117,7 @@ $('share-btn').disabled = false;
 function openSharedView() {
     if (!location.hash.startsWith('#s=')) return;
     try {
-        const data = validateState(JSON.parse(decodeURIComponent(location.hash.slice(3))), PALETTES, RULES);
+        const data = validateState(decodeShare(location.hash.slice(3)), PALETTES, RULES);
         const v = data.view;
         for (const k of Object.keys(st)) if (k !== 'field' && k !== 'ortho') st[k] = v[k];
         for (const k in sliders) sliders[k].set(st[k]);
