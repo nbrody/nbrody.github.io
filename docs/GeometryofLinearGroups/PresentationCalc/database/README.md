@@ -70,7 +70,22 @@ in this range. We also check the primes together one layer deeper.
   calculation also keeps track of determinant classes. A finite image alone
   gives no such proof.
 
+## Discrete rows
+
+When the trace field is ℚ, the export adds `lattice` to a discrete row
+(`js/discreteLattice.js`). With `kind = "arith"`, a subgroup of index
+`kernelIndex` in Γ (Γ itself if this is 1) has the given `index` in a
+conjugate of PGL₂(ℤ), by Stallings folding. With `kind = "infinite"`,
+Γ has infinite index in PGL₂(ℤ[1/S]). In that case `lattice = true` marks
+the groups with verified finite area in ℍ², which are non-arithmetic
+lattices in PGL₂(ℝ).
+
 ## Rebuilding
+
+`node batch/indexNF.mjs` looks for the exact index of each arithmetic
+row over a number field that has none. Then run
+`node batch/presentations.mjs --nf` for the presentations.
+
 
 To recover missing rational split presentations, first refresh the web
 previews, then run `node batch/indexedQ.mjs`. Use `--check-only` for a

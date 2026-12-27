@@ -14,6 +14,7 @@
  */
 
 import { abelianInvariants } from './presentation.js';
+import { isWasmReady, wasmPruneRelators, WasmRewritingSystem } from '../wasm/kernels.js';
 
 const keyOf = (w) => w.join(',');
 const sameWord = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
@@ -35,25 +36,34 @@ function shortlexLess(u, v) {
 
 /** A rewriting system for a group on m generators, completed as far as the limits allow. */
 export class RewritingSystem {
-    constructor(m, { maxRules = 3000, maxLen = 40, maxWork = Infinity, deadline = Infinity } = {}) {
+    constructor(m, opts = {}) {
+        const { maxRules = 3000, maxLen = 40, maxWork = Infinity, deadline = Infinity, wasm = true } = opts;
+        this.m = m;
+        if (wasm !== false && isWasmReady()) {
+            this._wasm = new WasmRewritingSystem(m, { maxRules, maxLen, maxWork, deadline });
+            return;
+        }
         // maxWork: letters pushed through reduce (the cost), so that the result does not depend on the machine
         this.maxRules = maxRules; this.maxLen = maxLen; this.maxWork = maxWork; this.deadline = deadline;
-        this.work = 0;
-        this.m = m;
+        this._work = 0;
         this.rules = [];                 // { lhs, rhs, alive }
         this.trie = this._node();        // the left sides read backwards: reduce matches suffixes of its output
-        this.live = 0;
+        this._live = 0;
         this.done = 0;                   // rules 0 … done − 1 have had their overlaps with each other resolved
-        this.truncated = false;
+        this._truncated = false;
         for (let x = 1; x <= m; x++) { this._add([x, -x], []); this._add([-x, x], []); }
     }
+
+    get work() { return this._wasm ? this._wasm.work : this._work; }
+    get live() { return this._wasm ? this._wasm.live : this._live; }
+    get truncated() { return this._wasm ? this._wasm.truncated : this._truncated; }
 
     _node() { return { next: new Array(2 * this.m).fill(null), rule: null }; }
     _slot(x) { return x > 0 ? 2 * x - 2 : -2 * x - 1; }
     _add(lhs, rhs) {
         const r = { lhs, rhs, alive: true };
         this.rules.push(r);
-        this.live++;
+        this._live++;
         let node = this.trie;
         for (let i = lhs.length - 1; i >= 0; i--) {
             const s = this._slot(lhs[i]);
@@ -65,7 +75,7 @@ export class RewritingSystem {
     }
     _kill(r) {
         r.alive = false;
-        this.live--;
+        this._live--;
         let node = this.trie;
         for (let i = r.lhs.length - 1; i >= 0 && node; i--) node = node.next[this._slot(r.lhs[i])];
         if (node && node.rule === r) node.rule = null;
@@ -73,11 +83,12 @@ export class RewritingSystem {
 
     /** The irreducible form of w (each step an equation of the system). */
     reduce(w) {
+        if (this._wasm) return this._wasm.reduce(w);
         const out = [], pending = w.slice().reverse();
         let guard = 0;
         while (pending.length) {
             if (++guard > 2e6) throw new Error('internal: rewriting does not terminate');
-            this.work++;
+            this._work++;
             out.push(pending.pop());
             // the left side that is a suffix of out (at most one: no left side contains another)
             let node = this.trie, hit = null, L = 0;
@@ -99,10 +110,11 @@ export class RewritingSystem {
      * the new one makes reducible is retired when complete() reaches it (until then it is a harmless extra rule).
      */
     equate(u, v) {
+        if (this._wasm) return this._wasm.equate(u, v);
         let a = this.reduce(u), b = this.reduce(v);
         if (sameWord(a, b)) return;
         if (shortlexLess(a, b)) [a, b] = [b, a];
-        if (a.length > this.maxLen || this.live >= this.maxRules) { this.truncated = true; return; }
+        if (a.length > this.maxLen || this._live >= this.maxRules) { this._truncated = true; return; }
         this._add(a, b);
     }
     /** Does some other live rule's left side occur in r's? */
@@ -121,10 +133,11 @@ export class RewritingSystem {
 
     /** The equations of a relator: every rotation of r and r⁻¹, split near the middle. */
     addRelator(r) {
+        if (this._wasm) return this._wasm.addRelator(r);
         r = cyclicReduce(r);
         if (!r.length) return;
         for (const u of [r, invWord(r)]) for (let i = 0; i < u.length; i++) {
-            if (this.work > this.maxWork || Date.now() > this.deadline) { this.truncated = true; return; }
+            if (this._work > this.maxWork || Date.now() > this.deadline) { this._truncated = true; return; }
             const rot = u.slice(i).concat(u.slice(0, i)), h = Math.ceil((rot.length + 1) / 2);
             this.equate(rot.slice(0, h), invWord(rot.slice(h)));
         }
@@ -146,9 +159,10 @@ export class RewritingSystem {
 
     /** Resolve critical pairs until every overlap is resolved (complete) or a limit is met. Returns complete. */
     complete() {
+        if (this._wasm) return this._wasm.complete();
         // each new rule i (≥ done) against every rule j ≤ i; rules added meanwhile get their turn in the same loop
         for (let i = this.done; i < this.rules.length; i++) {
-            if (this.work > this.maxWork || this.live >= this.maxRules || Date.now() > this.deadline) { this.truncated = true; this.done = i; return false; }
+            if (this._work > this.maxWork || this._live >= this.maxRules || Date.now() > this.deadline) { this._truncated = true; this.done = i; return false; }
             const r = this.rules[i];
             if (!r.alive) continue;
             // a rule made redundant by a newer one goes back in as an equation
@@ -169,7 +183,7 @@ export class RewritingSystem {
             }
         }
         this.done = this.rules.length;
-        return !this.truncated;
+        return !this._truncated;
     }
     _pair(r1, r2) {
         if (!r1.alive || !r2.alive) return;
@@ -190,6 +204,7 @@ export class RewritingSystem {
 
     /** Is r = 1 by the rules: some rotation of r reduces to the empty word. */
     kills(r) {
+        if (this._wasm) return this._wasm.kills(r);
         r = cyclicReduce(r);
         if (!r.length) return true;
         for (let i = 0; i < r.length; i++) if (!cyclicReduce(this.reduce(r.slice(i).concat(r.slice(0, i)))).length) return true;
@@ -204,7 +219,9 @@ export class RewritingSystem {
  * the relators of the second), seconds (a safety cap only: within it the result is the same on any machine),
  * maxRules, maxLen }. Returns { relators, dropped, ms }.
  */
-export function pruneRelators(m, relators, { work = 3e7, seconds = 30, maxRules = 10000, maxLen = 0 } = {}) {
+export function pruneRelators(m, relators, opts = {}) {
+    if (opts.wasm !== false && isWasmReady()) return wasmPruneRelators(m, relators, opts);
+    const { work = 3e7, seconds = 30, maxRules = 10000, maxLen = 0 } = opts;
     const t0 = Date.now(), deadline = t0 + 1000 * seconds;
     const list = [];
     const seen = new Set();
@@ -213,7 +230,7 @@ export function pruneRelators(m, relators, { work = 3e7, seconds = 30, maxRules 
     const longest = list.length ? list[list.length - 1].length : 0;
     const ML = maxLen || Math.max(24, 2 * longest);
     // forward: one growing system, with half the work
-    const S = new RewritingSystem(m, { maxRules, maxLen: ML, maxWork: work / 2, deadline });
+    const S = new RewritingSystem(m, { maxRules, maxLen: ML, maxWork: work / 2, deadline, wasm: false });
     const kept = [];
     for (const r of list) {
         if (S.kills(r)) continue;
@@ -226,7 +243,7 @@ export function pruneRelators(m, relators, { work = 3e7, seconds = 30, maxRules 
     if (kept.length <= 250) {
         for (let i = kept.length - 1; i >= 0 && kept.length > 1; i--) {
             if (left <= 0 || Date.now() > deadline) break;
-            const T = new RewritingSystem(m, { maxRules, maxLen: ML, maxWork: left / (i + 1), deadline });
+            const T = new RewritingSystem(m, { maxRules, maxLen: ML, maxWork: left / (i + 1), deadline, wasm: false });
             kept.forEach((r, j) => { if (j !== i && !T.truncated) T.addRelator(r); });
             if (!T.truncated) T.complete();
             left -= T.work;

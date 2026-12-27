@@ -31,7 +31,8 @@ const MAX_WORD = 20000;
 
 /**
  * opts: { seconds, maxCosets, maxIndex, maxLen, presentation (ringPresentation's record), presentationSeconds,
- * mats: the generators as matrices over k (instead of genSrc, entries { v, d }) }.
+ * mats: the generators as matrices over k (instead of genSrc, entries { v, d }), maxLetters: with more
+ * letters than this in the relators, answer with the coset table instead (route 'table', when K = Γ) }.
  */
 export function presentationInPGL2O(polySrc, genSrc, opts = {}) {
     const { seconds = 20, maxCosets = 1500000, maxIndex = 20000, maxLen = 20, tietzeSeconds = 6, presentationSeconds = 120, maxWalk = 60000 } = opts;
@@ -99,6 +100,16 @@ export function presentationInPGL2O(polySrc, genSrc, opts = {}) {
     const E = enumerateFelsch(nGens, relators, subWords, { seconds, maxCosets });
     if (!E.index) return { error: `coset enumeration did not close (${E.limit || 'no answer'})` };
     if (E.index > maxIndex) return { error: `[PGL₂(O_k) : K] = ${E.index} is above the limit ${maxIndex} for a presentation`, index: E.index };
+    // Reidemeister–Schreier as instructions: Λ's relators, the table and the given generators' words
+    const tableForm = (abelian = null) => ({
+        index: E.index, tableFrom: 'coset enumeration', kernelIndex: 1, conjugated: !!(conj && !conj.trivial), conjugatedAt: [],
+        route: 'table', table: Array.from(E.table, (row) => Array.from(row)),
+        inputWords: subWords.map((w) => w.map((x) => (x & 1 ? -(x >> 1) - 1 : (x >> 1) + 1))),
+        nGenerators: E.index * nGens, nRelators: E.index * relators.length + E.index - 1,
+        ...(abelian ? { abelian } : {}), ms: Date.now() - t0,
+    });
+    const maxLetters = evenIndex === 1 && opts.maxLetters ? opts.maxLetters : Infinity;
+    if (maxLetters < Infinity && E.index * relators.length > 45000) return tableForm();
     let labeled = null;
     // an element of K (in the frame) in K's generators, through the labels
     const labelWord = (Mk) => {
@@ -242,6 +253,7 @@ export function presentationInPGL2O(polySrc, genSrc, opts = {}) {
         ms: Date.now() - t0,
     };
     if (opts.prune !== false) prunePresentation(res, { work: opts.pruneWork ?? 2e7 });
+    if (res.relators.reduce((s, w) => s + w.length, 0) > maxLetters) return tableForm(res.abelian);
     res.ms = Date.now() - t0;
     return res;
 }

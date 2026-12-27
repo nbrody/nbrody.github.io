@@ -120,6 +120,7 @@ const state = {
     cong: initParams.get('cong') || '',
     h1: initParams.get('h1') || '',
     closure: initParams.get('closure') || '',
+    lattice: initParams.get('lattice') || '',
     bound: Infinity,
     set: initParams.get('set') || 'exhaustive',
     byGroup: initParams.get('groups') !== '0',
@@ -161,6 +162,7 @@ function syncUrlState() {
     setOrDel('cong', state.cong);
     setOrDel('h1', state.h1);
     setOrDel('closure', state.closure);
+    setOrDel('lattice', state.lattice);
     history.replaceState(null, '', u);
     syncResetBtn();
 }
@@ -171,7 +173,7 @@ function hasExtraFilters() {
     const maxB = pool.length ? Math.max(...pool.map((r) => r.B)) : state.bound;
     return !!(
         !eqUndet || state.why || state.q || state.primes || state.index || state.indexKind !== 'group'
-        || state.cong || state.h1 || state.closure || state.bound < maxB - 1e-6
+        || state.cong || state.h1 || state.closure || state.lattice || state.bound < maxB - 1e-6
     );
 }
 
@@ -657,7 +659,7 @@ function wireStaticControls() {
     bindInput('prime-input', 'primes');
     bindInput('index-input', 'index');
 
-    for (const [id, key] of [['index-kind', 'indexKind'], ['cong-select', 'cong'], ['h1-select', 'h1'], ['closure-select', 'closure']]) {
+    for (const [id, key] of [['index-kind', 'indexKind'], ['cong-select', 'cong'], ['h1-select', 'h1'], ['closure-select', 'closure'], ['lattice-select', 'lattice']]) {
         const el = $(id);
         if (!el) continue;
         el.value = state[key];
@@ -667,6 +669,10 @@ function wireStaticControls() {
             if ((key === 'cong' || key === 'h1') && state[key] && !state.verdicts.has('sarith')) {
                 state.verdicts.add('sarith');
                 if (key === 'h1') state.verdicts.add('thin');
+                syncVerdictPills();
+            }
+            if (key === 'lattice' && state.lattice && !state.verdicts.has('discrete')) {
+                state.verdicts.add('discrete');
                 syncVerdictPills();
             }
             if (key === 'closure' && state.closure && state.closure !== 'dense' && !state.verdicts.has('notdense')) {
@@ -689,6 +695,7 @@ function wireStaticControls() {
         state.cong = '';
         state.h1 = '';
         state.closure = '';
+        state.lattice = '';
         $('q-input').value = '';
         $('prime-input').value = '';
         $('index-input').value = '';
@@ -696,6 +703,7 @@ function wireStaticControls() {
         $('cong-select').value = '';
         $('h1-select').value = '';
         $('closure-select').value = '';
+        $('lattice-select').value = '';
         syncVerdictPills();
         setBounds();
         shown = PAGE;
@@ -726,6 +734,11 @@ function refreshDynamicControls() {
     if (state.closure && !closures.includes(state.closure)) state.closure = '';
     $('closure-select').innerHTML = '<option value="">any</option>' + closures.map((c) => `<option value="${esc(c)}" ${c === state.closure ? 'selected' : ''}>${esc(c)}</option>`).join('');
 
+    const labeled = all.some((r) => r.lattice);
+    if (!labeled) state.lattice = '';
+    $('lattice-select').value = state.lattice;
+    $('lattice-wrap').hidden = !labeled;
+
     setBounds();
     syncResetBtn();
 }
@@ -749,6 +762,7 @@ function filtered() {
         if (!state.verdicts.has(r.verdict)) return false;
         if (state.why && r.why !== state.why) return false;
         if (state.closure && (!r.closure || r.closure.kind !== state.closure)) return false;
+        if (state.lattice && r.lattice?.kind !== state.lattice && latticeKind(r) !== state.lattice) return false;
         if (state.primes && !matchesPrimes(r, state.primes)) return false;
         if (idxPred && !idxPred(indexValue(r, presentationOf(r), state.indexKind))) return false;
         if (state.cong && !matchesCongruence(r, state.cong)) return false;
@@ -786,6 +800,22 @@ function presText(P, nGens = 2) {
     return `⟨${genNames} | ${rels.slice(0, 4).map(fmtRel).join(', ')}${rels.length > 4 ? ', …' : ''}⟩${!Array.isArray(P) && P.complete === false ? ' (maybe incomplete)' : ''}`;
 }
 
+/** A discrete Γ (js/discreteLattice.js): 'arith', 'infinite', or 'nonarith', a lattice in PGL₂(ℝ) of infinite index in Λ. */
+const latticeKind = (r) => (r.lattice ? (r.lattice.lattice ? 'nonarith' : r.lattice.kind) : null);
+const LATTICE_HEAD = { arith: 'arithmetic', infinite: 'infinite index', nonarith: 'non-arithmetic lattice' };
+const PGL2Z = '\\mathrm{PGL}_2(\\mathbb{Z})';
+const latticeIndexText = (L) => (L.kernelIndex > 1
+    ? `a subgroup of index ${L.kernelIndex} in ${tex('\\Gamma')} has index ${L.index} in ${tex(PGL2Z)}, up to conjugacy`
+    : `index ${L.index} in ${tex(PGL2Z)}, up to conjugacy`);
+/** Why a discrete Γ is arithmetic, or not. */
+function latticeText(r) {
+    const L = r.lattice;
+    if (L.kind === 'arith') return `Arithmetic: ${latticeIndexText(L)}. ${tex('\\Gamma')} is bounded at every prime, and Stallings folding in ${tex(PGL2Z)} closes up.`;
+    if (L.method === 'folding') return `Infinite index: ${tex('\\Gamma')} is bounded at every prime, and its Stallings graph in ${tex(PGL2Z)} (up to conjugacy) lacks an edge at some vertex.`;
+    const ring = tex(`\\mathrm{PGL}_2(\\mathbb{Z}[\\tfrac{1}{${r.arith.S.join(' \\cdot ')}}])`);
+    return `Infinite index in ${ring}. ${tex('\\Gamma')} is unbounded at more than one place, where this group is an irreducible lattice, so by strong approximation none of its subgroups of finite index is discrete at a single place.${L.lattice ? ` ${tex('\\Gamma')} still has finite area in ${tex('\\mathbb{H}^2')}, so it is a non-arithmetic lattice in ${tex('\\mathrm{PGL}_2(\\mathbb{R})')} (Takeuchi).` : ''}`;
+}
+
 /** One line on what the pipeline found. */
 function headline(r) {
     const nGens = (r.g || []).length || 2;
@@ -795,7 +825,7 @@ function headline(r) {
             const d = r.places.filter((p) => p.status === 'discrete');
             const p = d[0];
             const pres = presText(p.presentation, nGens);
-            return { vh: `Discrete ${d.map(placeName).join(', ')}`, vd: `${esc(p.headline)}${pres ? ` · <span class="mono">${esc(pres)}</span>` : ''}${p.detail && p.method === 'bass-serre' ? ` <span class="note">(Bass–Serre)</span>` : ''}` };
+            return { vh: `Discrete ${d.map(placeName).join(', ')}${r.lattice ? ` · ${LATTICE_HEAD[latticeKind(r)]}` : ''}`, vd: `${r.lattice?.index ? `${latticeIndexText(r.lattice)} · ` : ''}${esc(p.headline)}${pres ? ` · <span class="mono">${esc(pres)}</span>` : ''}${p.detail && p.method === 'bass-serre' ? ` <span class="note">(Bass–Serre)</span>` : ''}` };
         }
         case 'sarith': {
             const S = r.sarith;
@@ -946,6 +976,7 @@ function detail(r) {
     if (r.closure?.equationsTex || r.closure?.pointsTex)
         rows.push([r.closure.equationsTex ? 'equations' : 'elements', geometricDetails(r.closure,tex)]);
     if (r.places) rows.push(['places', r.places.map((p) => `<div><span class="st st-${p.status}">${esc(p.status)}</span> ${placeName(p)} — ${esc(p.headline)}${p.detail ? `<div class="note">${esc(p.detail)}</div>` : ''}${p.presentation ? `<div class="mono">${esc(presText(p.presentation, nGens))}</div>` : ''}</div>`).join('')]);
+    if (r.lattice) rows.push(['arithmeticity', latticeText(r)]);
     if (r.sixth) rows.push(['residue images',esc(sixthText(r.sixth))]);
     if (r.congruence) rows.push(['local images', `${esc(r.congruence.head)}${r.congruence.detail ? ` — ${esc(r.congruence.detail)}` : ''}`]);
     const J = r.congruenceClosure;

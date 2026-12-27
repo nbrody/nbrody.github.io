@@ -39,10 +39,13 @@ export function compact(R) {
     return out;
 }
 
+// Longer relator lists over number fields are stored as a coset table (route 'table').
+const MAX_LETTERS = 50000;
+
 parentPort.on('message', ({ kind = 'Q', d, poly, polySrc, root, rows, S, levels, expectedIndex, maxIndex }) => {
     try {
         if (kind === 'localized') {
-            parentPort.postMessage({ result: compact(localizedReport(polySrc, rows, S, { maxIndex, seconds: 20 })) });
+            parentPort.postMessage({ result: compact(localizedReport(polySrc, rows, S, { maxIndex, maxLetters: MAX_LETTERS, seconds: 20 })) });
             return;
         }
         if (kind === 'bianchi') {
@@ -57,7 +60,7 @@ parentPort.on('message', ({ kind = 'Q', d, poly, polySrc, root, rows, S, levels,
                 L = ringPresentation(polySrc, { seconds: 120 });
                 if (!L.error) ringCache.set(polySrc, L);
             }
-            parentPort.postMessage({ result: compact(presentationReportNumberRing(polySrc, rows, { maxIndex, seconds: 20, presentation: L })) });
+            parentPort.postMessage({ result: compact(presentationReportNumberRing(polySrc, rows, { maxIndex, maxLetters: MAX_LETTERS, seconds: 20, presentation: L })) });
             return;
         }
         if (kind === 'quaternion') {

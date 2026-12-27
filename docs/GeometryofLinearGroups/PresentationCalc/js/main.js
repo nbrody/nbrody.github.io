@@ -42,7 +42,7 @@ import { placeVolumes, volumeDigits } from './placeVolumes.js';
 import { mathLines, innerTex } from './texText.js';
 import { zariskiCard, generatorDetailHtml, congruenceSection, zariskiLineTex, jointCongruenceLine, summaryTex, esc, mix } from './zariskiView.js';
 import { sarithCard, liveNumbers, wordText, gapText, sageText, magmaText, presentationSection, presentationGap, presentationSage, presentationMagma, relatorTexNamed, ordersFrom, orientRelator, graphTop } from './sarithView.js';
-import { createInput, fromZariskiStyle } from './input.js';
+import { createInput, fromZariskiStyle, cleanState, firstEmpty } from './input.js';
 import { indexInPGL2Z } from './modularIndex.js';
 import { fuchsianPairTest } from './fuchsian2.js';
 import { bianchiRing, wordMatrices, indexInBianchi, unitDeterminants, squareClassIndex, RINGS } from './bianchi.js';
@@ -53,7 +53,7 @@ import { referenceMs } from './calibrate.js';
 import { randomGroup } from './randomGroup.js';
 import { elementarySection, elementaryTop } from './elementaryView.js';
 
-const VERSION = '2026-12-15e';          // busts the workers' module caches
+const VERSION = '2026-12-26a';          // busts the workers' module caches
 const ARCH_TIMEOUT = 120;               // seconds for one place at ∞
 const ZARISKI_TIMEOUT = 120;
 const MAX_PRIMES = 12;
@@ -154,14 +154,22 @@ function releaseZariskiWorker(w, discard = false) {
     }
 }
 
+/**
+ * Whether anything that can still give a presentation is running: a step, a presentation, or Poincaré
+ * at a place settled another way before its domain came (setArch: integral entries).
+ */
+function working(R) {
+    return !!(R && !R.cancelled && (
+        STEPS.some((s) => R.steps[s].status === 'running') ||
+        (R.presentation && R.presentation.status === 'running') ||
+        (R.elementary && R.elementary.status === 'running') ||
+        (!R.placesStopped && R.places.some((pl) => pl.domain === 'waiting' || pl.domain === 'running'))
+    ));
+}
+
 function syncStopBtn() {
     const btn = $('stop-btn');
-    if (!btn) return;
-    const busy = !!(run && !run.cancelled && (
-        STEPS.some((s) => run.steps[s].status === 'running') ||
-        (run.presentation && run.presentation.status === 'running')
-    ));
-    btn.hidden = !busy;
+    if (btn) btn.hidden = !working(run);
 }
 
 function cancelRun() {
@@ -277,15 +285,22 @@ function startPresentation(R) {
 /**
  * Read the inputs exactly: { pstate, exactCtx, read } or { pstate, error }.
  * Before any entry is typed ({ blank }), only the field's definitions are read,
- * so the field line and the root pickers work from the start.
+ * so the field line and the root pickers work from the start. The same goes for a
+ * matrix with an empty entry ({ hole }): poincare's reader would take it for 0.
  */
 function readInputs() {
     const pstate = input.getState();
     const blank = input.isBlank();
+    const hole = blank ? null : firstEmpty(pstate.mats);
     try {
-        const { exactCtx, read } = buildGroup(blank ? { ...pstate, mats: [], anti: [] } : pstate);
+        const { exactCtx, read } = buildGroup(blank || hole ? { ...pstate, mats: [], anti: [] } : pstate);
         input.markErrors(null);
         input.showRoots(read.roots);
+        if (hole) {
+            // an empty entry is not a 0
+            const g = `$g_{${hole.gen + 1}}$`;
+            return { pstate, exactCtx, read, hole, error: hole.entry === undefined ? `${g} is empty.` : `${g} has an empty entry.` };
+        }
         return blank ? { pstate, exactCtx, read, blank, error: 'Enter the generators.' } : { pstate, exactCtx, read };
     } catch (e) {
         input.markErrors(e.where || null);
@@ -300,6 +315,7 @@ function compute() {
     input.showTones(null);
     const r = readInputs();
     showFieldStatus(r);
+    if (r.hole) input.markErrors(r.hole);
     if (r.error) { setStageStatus(r.blank ? r.error : `Fix the input: ${r.error}`); return; }
     const settings = readSettings();
     run = {
@@ -753,6 +769,7 @@ function startElementary(R, kind) {
         R.workers.delete(worker);
         if (R !== run) return;
         R.elementary = m.error ? { status: 'error', error: m.error } : { status: 'done', result: m.result };
+        syncStopBtn();
         renderVerdict();
         refreshView('zariski');
     };
@@ -900,6 +917,7 @@ function poincareLines(sm, { also = false } = {}) {
 function startArchJobs() {
     const R = run;
     const queue = R.places.filter((pl) => pl.tool === 'poincare');
+    for (const pl of queue) pl.domain = 'waiting';
     const max = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 1));
     let active = 0;
     const next = () => {
@@ -907,7 +925,8 @@ function startArchJobs() {
         while (active < max && queue.length) {
             const pl = queue.shift();
             active++;
-            runArch(R, pl.state, { certify: true, pool: R.placeWorkers, onCycle: (cycle) => cycleArrived(R, pl, cycle) }, (out) => setArch(R, pl, out))
+            pl.domain = 'running';
+            runArch(R, pl.state, { certify: true, pool: R.placeWorkers, onCycle: (cycle) => cycleArrived(R, pl, cycle) }, (out) => { pl.domain = 'done'; setArch(R, pl, out); syncStopBtn(); })
                 .finally(() => { active--; next(); });
         }
     };
@@ -1941,6 +1960,7 @@ function startSarith(afterCusps = false, noWait = false, exactResult = undefined
     // a definite quaternion algebra over ℚ: coset enumeration in N(𝒪[1/S])/ℚ^× once step 1's congruence
     // closure has named the primes where Γ is deficient (the candidate levels), or after a few seconds
     const definite = definiteApplies(A, m);
+    if (exactResult && !exactResult.index) R.exactFailed = exactResult;     // startCusps comes back here with it
     if (definite && !noWait && R.engineCong === 'running') {
         R.sarithWanted = true;
         R.sarithWait = setTimeout(() => { if (R === run && R.sarithWanted && !R.cancelled) { R.sarithWanted = false; startSarith(false, true); } }, DEFINITE_WAIT * 1000);
@@ -2019,7 +2039,7 @@ function startSarith(afterCusps = false, noWait = false, exactResult = undefined
     const factors = archFactors(R);
     const ap = sarithApplicable(R, factors);
     R.sarith = {
-        exactTried: ex,
+        exactTried: ex || R.exactFailed || null,
         nrTried: R.nrResult || null,
         phase: 'search', note: ap.note, certifiable: ap.certifiable, arch: ap.certifiable ? ap.arch : null,
         archFactors: factors, metric: st.metric, history: [], places: [], status: 'running',
@@ -2329,7 +2349,8 @@ function startCusps(R) {
     cuspJob(R, {}, (c) => {
         if (c && c.found) { cuspFound(R, c, 'short words in the generators'); return; }
         R.cuspTried = c || { found: false };
-        startSarith(true);
+        // the coset enumerations came first and did not close: on to FlashBeam, not back to them
+        startSarith(true, true, null);
     });
 }
 
@@ -2987,11 +3008,9 @@ function renderPresentation() {
     if (run?.compact) return; // The compact card has its own relation browser.
     const d = presentationData();
     if (!d) {
-        const busy = run && STEPS.some((s) => run.steps[s].status === 'running');
         const P = run && run.presentation;
-        const presBusy = P && P.status === 'running';
         const presErr = P && (P.error || (P.result && P.result.pres && P.result.pres.error));
-        el.innerHTML = `<p class="rels-empty">${!run ? 'Relations appear here after Compute.' : busy || presBusy ? 'Computing…' : presErr ? `No presentation found: ${esc(String(presErr))}.` : 'No presentation found.'}</p>`;
+        el.innerHTML = `<p class="rels-empty">${!run ? 'Relations appear here after Compute.' : working(run) ? 'Computing…' : presErr ? `No presentation found: ${esc(String(presErr))}.` : 'No presentation found.'}</p>`;
         return;
     }
     const n = d.count ?? d.rels.length;
@@ -3425,6 +3444,7 @@ function wireSarithButtons() {
 /** The line under the matrices: the field the entries generate ("over ℚ(w)"), or what is wrong. */
 function showFieldStatus(r) {
     const el = $('field-status');
+    if (r.hole) { el.innerHTML = mix(r.error); typeset(el); return; }      // still being typed: said, not flagged
     if (r.error && !r.blank) { el.innerHTML = `<span class="err">${mix(r.error)}</span>`; typeset(el); return; }
     if (!r.exactCtx) {
         el.innerHTML = `<span class="err">${esc(`not exact${r.read && r.read.reason ? `: ${r.read.reason}` : ''}`)}</span>`;
@@ -3465,8 +3485,9 @@ function applySettings(st) {
 /** The input state of a permalink: poincare's own, or this page's Zariski-style one of 2026-10-06. */
 function stateFromURL(u) {
     if (!u) return null;
-    if (u.mats) return { mats: u.mats, anti: u.mats.map(() => false), consts: u.consts || [] };
-    if (u.gens) return fromZariskiStyle(u);
+    // null when it is not of the right shape: then the page starts blank and says so
+    if (u.mats) return cleanState(u);
+    if (Array.isArray(u.gens)) return cleanState(fromZariskiStyle(u));
     return null;
 }
 
@@ -3601,10 +3622,11 @@ input = createInput({ onEdit: edited, onEnter: compute, tex });
 wire();
 const urlState = readStateFromURL();
 const fromURL = stateFromURL(urlState);
-if (urlState) applySettings(urlState);
+if (fromURL) applySettings(urlState);
 input.setState(fromURL || { mats: [], consts: [] });   // blank grids
 showFieldStatus(readInputs());
 renderPresentation();
 buildExamples();
+if (!fromURL && location.hash.startsWith('#s=')) setStageStatus('This link could not be read. Enter the generators.');
 // a shared link shows its results; a fresh visit shows only the inputs
 if (fromURL) setTimeout(compute, 100);

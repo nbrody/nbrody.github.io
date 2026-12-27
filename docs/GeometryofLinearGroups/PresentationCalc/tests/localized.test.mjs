@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { localizedIndex } from '../js/localized.js';
 import { localizedReport } from '../js/localizedPresentation.js';
 import { schreierGAP } from '../js/schreierGAP.js';
+import { kernelsReady } from '../wasm/kernels.js';
 
+await kernelsReady;
 const K = 'w^2-2';
 const example = [
     ['0', 'w', '-1', '0'],

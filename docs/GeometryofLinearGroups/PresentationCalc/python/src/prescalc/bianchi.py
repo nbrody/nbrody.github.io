@@ -638,13 +638,13 @@ def index_in_bianchi(d, mats, max_cosets=400000, seconds=4, max_word=100000):
         dt = _o_det(d, M)
         r = next((u for u in all_u if _o_mul(d, u, u) == dt), None)
         if r is None:
-            continue
+            return dict(index=None, limit='the determinant of a product is not the square of a unit')
         ri = next(u for u in all_u if _o_mul(d, u, r) == (1, 0))
         w = bianchi_word(d, tuple(_o_mul(d, e, ri) for e in M), max_length=max_word)
-        if w is not None:
-            words.append(w)
-    if not words:
-        return dict(index=None, limit='no words')
+        if w is None:
+            # leaving it out would give the index of a subgroup of Γ
+            return dict(index=None, limit='a generator is too long as a word in the standard generators')
+        words.append(w)
     rels = _signed_rels(_BIANCHI_GENS[d]['rels'])
     ngens = len(_BIANCHI_GENS[d]['mats'])
     idx, T = coset_index(ngens, rels, words, max_cosets=max_cosets, seconds=seconds)

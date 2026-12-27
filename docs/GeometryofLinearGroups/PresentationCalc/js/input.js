@@ -31,15 +31,53 @@ const VALUE_NAMES = ['a', 'b', 'c', 'p', 'q', 'r', 's'];
  */
 export function asLatex(src) {
     return String(src ?? '')
+        // MathQuill writes \text{…} into the page as HTML, and a link's entries are anyone's: no tags,
+        // attributes or entities (none of these characters means anything in an entry)
+        .replace(/[<>&"]/g, '')
         .replace(/\^(-?\d{2,}|-\d)/g, '^{$1}')
         .replace(/_(\d{2,})/g, '_{$1}');
+}
+
+const isText = (x) => x == null || typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x));
+const text = (x) => String(x ?? '');
+
+/**
+ * A link's input state, checked: { mats: [[a, b, c, d], …], anti, consts } with every entry a string,
+ * or null when it is not of that shape (a link cut short or edited by hand).
+ */
+export function cleanState(st) {
+    if (!st || typeof st !== 'object' || !Array.isArray(st.mats)) return null;
+    if (!st.mats.every((g) => Array.isArray(g) && g.length === 4 && g.every(isText))) return null;
+    if (st.consts != null && !Array.isArray(st.consts)) return null;
+    const consts = [];
+    for (const r of st.consts || []) {
+        if (Array.isArray(r)) {
+            if (!isText(r[0]) || !isText(r[1])) return null;
+            consts.push([text(r[0]), text(r[1])]);
+        } else if (r && typeof r === 'object' && isText(r.name) && isText(r.poly) && isText(r.value)) {
+            if (!('poly' in r)) { consts.push([text(r.name), text(r.value)]); continue; }
+            const near = r.near && Number.isFinite(r.near.re) ? { re: r.near.re, im: Number.isFinite(r.near.im) ? r.near.im : 0 } : null;
+            consts.push({ name: text(r.name), poly: text(r.poly), near });
+        } else return null;
+    }
+    return { mats: st.mats.map((g) => g.map(text)), anti: st.mats.map(() => false), consts };
+}
+
+/** The first empty entry of a list of matrices, { gen, entry }, or { gen } when that whole matrix is empty; else null. */
+export function firstEmpty(mats) {
+    const empty = (x) => !String(x ?? '').replace(/\\[ ,;:!]|[{}\s]/g, '');
+    for (let g = 0; g < mats.length; g++) {
+        const k = mats[g].findIndex(empty);
+        if (k >= 0) return mats[g].every(empty) ? { gen: g } : { gen: g, entry: k };
+    }
+    return null;
 }
 
 /** The state of an older permalink of this page ({ gens, consts, field }) as poincare's state. */
 export function fromZariskiStyle(st) {
     const consts = [];
     if (st.field) consts.push({ name: st.field.gen, poly: st.field.poly, near: st.field.root || null });
-    for (const [n, v] of st.consts || []) consts.push([n, v]);
+    for (const c of Array.isArray(st.consts) ? st.consts : []) consts.push(c);     // [name, value]
     return { mats: st.gens, anti: st.gens.map(() => false), consts };
 }
 
@@ -271,9 +309,17 @@ export function createInput({ onEdit = () => { }, onEnter = () => { }, tex = (t)
         return true;
     }
 
+    // MathQuill would put pasted text in the page as HTML too (asLatex): text with a tag in it is not an entry
+    const blockTags = (e) => {
+        const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+        if (/[<>]/.test(text)) { e.preventDefault(); e.stopPropagation(); return true; }
+        return false;
+    };
+    defs.addEventListener('paste', blockTags, true);
     mats.addEventListener('paste', (e) => {
         const text = e.clipboardData && e.clipboardData.getData('text/plain');
         const parsed = parsePastedMatrices(text);
+        if (!parsed && blockTags(e)) return;
         if (!parsed) return;
         e.preventDefault();
         e.stopPropagation();

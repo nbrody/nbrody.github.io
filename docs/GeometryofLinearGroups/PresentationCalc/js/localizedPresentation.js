@@ -202,18 +202,19 @@ export function localizedReport(poly, rows, S, opts = {}) {
         requireCheck(e.index <= (opts.maxIndex ?? 20000), 'The index exceeds the presentation limit');
         const info = { index: e.index, kernelIndex: 1, tableFrom: 'coset enumeration', conjugatedAt: [] };
         let P;
+        const table = () => ({
+            route: 'table',
+            table: e.table,
+            inputWords: words.map(decode),
+            nGenerators: e.index * basis.length,
+            nRelators: count + e.index - 1,
+        });
         if (e.index * basis.length > 600 && e.defined <= 60000 && count <= 60000) P = program(G, e.index, opts);
         if (!P && (count > 45000 || e.index * basis.length > 8000)) {
             // One letter for each positively oriented edge. The tree letters
             // are trivial. Keep the rewriting instructions instead of
             // materializing hundreds of thousands of long relators in the UI.
-            P = {
-                route: 'table',
-                table: e.table,
-                inputWords: words.map(decode),
-                nGenerators: e.index * basis.length,
-                nRelators: count + e.index - 1,
-            };
+            P = table();
         } else if (!P) {
             const rs = reidemeisterSchreier({ nLetters: 2 * basis.length, inv: (x) => x ^ 1, relators: rules, table: e.table });
             info.rs = { generators: rs.gens.length, relators: rs.relators.length };
@@ -236,6 +237,9 @@ export function localizedReport(poly, rows, S, opts = {}) {
                 };
             }
         }
+        // opts.maxLetters: longer relator lists are given by the table too (the batch runs)
+        if (P.relators && P.relators.reduce((s, w) => s + w.length, 0) > (opts.maxLetters ?? Infinity))
+            P = { ...table(), ...(P.abelian ? { abelian: P.abelian } : {}) };
         report.pres = { ...info, ...P, ms: Date.now() - start };
     } catch (e) {
         report.pres = { error: e.message };

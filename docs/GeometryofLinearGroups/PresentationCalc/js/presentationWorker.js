@@ -16,8 +16,10 @@
 import { presentationReport } from './sarithPresentation.js';
 import { presentationReportBianchi } from './bianchiPresentation.js';
 import { wordMatrices } from './bianchi.js';
+import { kernelsReady } from '../wasm/kernels.js';
 
 self.onmessage = async (ev) => {
+    await kernelsReady;
     const { id, kind, d, polySrc, rows, S, levels, C, maxIndex, seconds } = ev.data;
     try {
         // ringEngine.js sets the global NumberRingEngine, which quaternionIndex.js needs: loaded first

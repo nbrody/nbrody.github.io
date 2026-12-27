@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { kernelsReady } from '../wasm/kernels.js';
 import { prepareLocalized, localizedIndex } from '../js/localized.js';
 import { localizedReport } from '../js/localizedPresentation.js';
 import { ambientGAP } from '../js/schreierGAP.js';
 
+await kernelsReady;
 const S = ['0', '-1', '1', '0'],
     U = (x) => ['1', x, '0', '1'],
     D = (x) => [x, '0', '0', '1'];

@@ -5,6 +5,7 @@
  * closes up at every coset, and the coset graph is connected).
  */
 
+import { isWasmReady, wasmEnumerateFelsch, wasmEnumerateFelschAugmented } from '../wasm/kernels.js';
 
 const freeReduce = (w) => { const out = []; for (const x of w) { if (out.length && out[out.length - 1] === (x ^ 1)) out.pop(); else out.push(x); } return out; };
 const cyclicReduce = (w) => { w = freeReduce(w); while (w.length > 1 && w[0] === (w[w.length - 1] ^ 1)) w = w.slice(1, -1); return w; };
@@ -17,6 +18,7 @@ const cyclicReduce = (w) => { w = freeReduce(w); while (w.length > 1 && w[0] ===
  * bianchi.js enumerateGeneral; the returned table is verified the same way.
  */
 export function enumerateFelsch(nGens, relators, subgroupWords, opts = {}) {
+    if (!opts.rowInterval && opts.wasm !== false && isWasmReady()) return wasmEnumerateFelsch(nGens, relators, subgroupWords, opts);
     const { maxCosets = 1500000, seconds = 5 } = opts;
     const W = 2 * nGens;
     const deadline = Date.now() + 1000 * seconds;
@@ -165,6 +167,7 @@ export function enumerateFelsch(nGens, relators, subgroupWords, opts = {}) {
  * labels are not (the caller checks the words it uses, e.g. by multiplying matrices).
  */
 export function enumerateFelschAugmented(nGens, relators, subgroupWords, opts = {}) {
+    if (opts.wasm !== false && isWasmReady()) return wasmEnumerateFelschAugmented(nGens, relators, subgroupWords, opts);
     const { maxCosets = 500000, seconds = 10, maxNodes = 8000000 } = opts;
     const W = 2 * nGens;
     const deadline = Date.now() + 1000 * seconds;

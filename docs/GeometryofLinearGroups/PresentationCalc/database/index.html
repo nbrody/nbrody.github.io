@@ -70,6 +70,12 @@
                 <option value="trivial">trivial (0)</option>
             </select></label>
             <label class="f" id="closure-wrap">closure <select id="closure-select"><option value="">any</option></select></label>
+            <label class="f" id="lattice-wrap" hidden>discrete groups <select id="lattice-select">
+                <option value="">any</option>
+                <option value="arith">arithmetic</option>
+                <option value="infinite">infinite index</option>
+                <option value="nonarith">non-arithmetic lattices</option>
+            </select></label>
             <button type="button" class="chip-btn" id="reset-filters" hidden>reset filters</button>
         </div>
         <p class="note" id="count-line" aria-live="polite"></p>
@@ -81,7 +87,7 @@
         <summary>The verdicts and the reasons</summary>
         <div>
             <p><b>Not Zariski dense</b> — step 1: Γ is finite, virtually abelian, or reducible.</p>
-            <p><b>Discrete at a place</b> — step 2: Poincaré proves Γ discrete in <span class="m">\mathrm{PGL}_2(\mathbb{R})</span> or <span class="m">\mathrm{PSL}_2(\mathbb{C})</span>, or the tree algorithm proves it discrete in <span class="m">\mathrm{PGL}_2(K_{\mathfrak{p}})</span>. A presentation is recorded when Poincaré or Bass–Serre reads one off the fundamental domain.</p>
+            <p><b>Discrete at a place</b> — step 2: Poincaré proves Γ discrete in <span class="m">\mathrm{PGL}_2(\mathbb{R})</span> or <span class="m">\mathrm{PSL}_2(\mathbb{C})</span>, or the tree algorithm proves it discrete in <span class="m">\mathrm{PGL}_2(K_{\mathfrak{p}})</span>. A presentation is recorded when Poincaré or Bass–Serre reads one off the fundamental domain. When the trace field is ℚ, the row also says whether Γ is arithmetic. If Γ is unbounded at a prime as well as at ∞, it has infinite index in <span class="m">\Lambda = \mathrm{PGL}_2(\mathbb{Z}[1/S])</span>, since <span class="m">\Lambda</span> is an irreducible lattice in the product. It can still have finite area in <span class="m">\mathbb{H}^2</span>, and then it is a non-arithmetic lattice. If Γ is bounded at every prime, folding in <span class="m">\mathrm{PGL}_2(\mathbb{Z})</span> gives the exact index.</p>
             <p><b>S-arithmetic</b> — step 3: exact coset enumeration in <span class="m">\Lambda = \mathrm{PGL}_2(\mathcal{O}_S)</span>, Vaserstein’s cusp unipotent theorem, congruence-targeted stabilizer search, or FlashBeam’s tree covering + basepoint stabilizer proves that <span class="m">\Gamma^{(2)}</span> has finite index in <span class="m">\Lambda</span> (up to conjugation).</p>
             <p><b>Thin</b> — step 3: Γ is Zariski dense and not discrete at any single place, yet certified of infinite index in <span class="m">\mathrm{PGL}_2(\mathbb{Z}[1/S])</span> — either because the vertex orbits on <span class="m">\prod_{p \in S} T_p</span> close up with finite or infinite-index Stallings stabilizers, or by an exact adelic / Bruhat–Tits ping-pong certificate.</p>
             <p><b>Undetermined</b> — no step settles Γ within the run’s budget. The reasons:</p>

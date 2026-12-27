@@ -6,6 +6,8 @@ export function indexValue(r, p, kind = 'group') {
     const c = r.congruenceClosure;
     if (kind === 'closure') return c?.status === 'exact' ? c.index : null;
     if (kind === 'bound') return ['exact', 'lower'].includes(c?.status) ? c.index : null;
+    // a discrete Γ proved arithmetic (js/discreteLattice.js): Λ = PGL₂(ℤ), up to conjugacy
+    if (r.lattice?.kind === 'arith') return (r.lattice.kernelIndex > 1) === (kind === 'intersection') ? r.lattice.index : null;
     if (r.verdict !== 'sarith') return null;
     const s = r.sarith;
     const inferred = databaseCspIndex(r);

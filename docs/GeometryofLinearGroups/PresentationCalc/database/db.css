@@ -35,6 +35,7 @@
 .chip-btn { font-family: var(--sans); font-size: 0.76rem; border-radius: 7px; padding: 3px 9px; border: 1px solid var(--line); background: var(--input-bg); color: var(--muted); cursor: pointer; }
 .chip-btn:hover { border-color: var(--accent); color: var(--accent); }
 .f { font-family: var(--sans); font-size: 0.82rem; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.f[hidden] { display: none; }
 .f select, .f input[type="text"], .f input[type="search"] {
     font-family: var(--sans);
     font-size: 0.82rem;

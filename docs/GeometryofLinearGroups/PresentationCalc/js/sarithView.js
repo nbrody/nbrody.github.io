@@ -348,8 +348,11 @@ export function sarithCard(S, model, nGens) {
     if (S.exactTried && !S.exactTried.index) {
         const E = S.exactTried;
         const why = { cosets: 'it reached its limit on cosets', time: 'it ran out of time' }[E.limit] || String(E.limit || E.error || '').replace(/\$/g, '');
-        const Ltex = E.ring ? `\\mathrm{PGL}_2(${RING_TEX[E.ring]}[1/${E.S.map((x) => `(${ringElt(E.ring, x)})`).join('\\cdot ')}])` : `\\mathrm{PGL}_2(\\mathbb{Z}[1/${E.S.join('\\cdot ')}])`;
-        html += para([`Coset enumeration in $${Ltex}$ did not close, because ${why}.`, 'So FlashBeam searches instead.']);
+        // a job that timed out or failed reports no S (and no ring)
+        const Ltex = E.quaternion ? 'N(\\mathcal{O}[1/S])/k^\\times'
+            : !(E.S && E.S.length) ? '\\Lambda'
+            : E.ring ? `\\mathrm{PGL}_2(${RING_TEX[E.ring]}[1/${E.S.map((x) => `(${ringElt(E.ring, x)})`).join('\\cdot ')}])` : `\\mathrm{PGL}_2(\\mathbb{Z}[1/${E.S.join('\\cdot ')}])`;
+        html += para([`Coset enumeration in $${Ltex}$ did not close${why ? `, because ${why}` : ''}.`, 'So FlashBeam searches instead.']);
     }
     if (S.nrTried && !S.nrTried.index) {
         const E = S.nrTried;

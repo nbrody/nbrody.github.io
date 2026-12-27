@@ -9,6 +9,8 @@
 //    index, count, q), with long place details and relator lists shortened;
 //  - over ℚ, a record keeps `set` only if every run of that pair had one, so the page's
 //    exhaustive bound (the largest σ₁ among records without a set) comes out the same;
+//  - with `lattice` on a discrete Γ whose trace field is ℚ: arithmetic, with the index, or of infinite
+//    index (js/discreteLattice.js);
 //  - per-field number-field shards (`results-nf-<field>.json` and `presentations-nf-<field>.json`)
 //    plus `manifest.json`, so the browser fetches only the selected field instead of everything.
 // Rerun after a batch run, then commit database/web/.
@@ -20,6 +22,7 @@ import { verifiedPresentation } from './indices.js';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { exhaustiveBound } from './exhaustive.js';
+import { discreteLattice } from '../js/discreteLattice.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, 'web');
@@ -48,6 +51,8 @@ function slimRecord(r) {
     const { zariski, primes, pipeline, ...s } = r;          // never read by db.js
     if (Array.isArray(s.places)) s.places = s.places.map(({ key, index, count, q, ...p }) => ({ ...p, detail: clip(p.detail, DETAIL_MAX) }));
     if (s.sarith && Array.isArray(s.sarith.shortRelations)) s.sarith = { ...s.sarith, shortRelations: s.sarith.shortRelations.slice(0, SHORT_RELATIONS) };
+    const lattice = discreteLattice(r);
+    if (lattice) s.lattice = lattice;
     return s;
 }
 

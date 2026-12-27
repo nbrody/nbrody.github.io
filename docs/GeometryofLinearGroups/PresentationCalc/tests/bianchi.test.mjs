@@ -60,3 +60,14 @@ test('ℤ[ω] written with w = ω − 1 (the field model may centre the root): w
     const [M] = wordMatrices(3, [['1', 'w', '0', '1']], [[1]], 'w^2+w+1');
     assert.deepEqual(M, [[1n, 0n], [-1n, 1n], [0n, 0n], [1n, 0n]]);
 });
+
+test('a generator too long to write as a word is not dropped: no index, rather than the index of a subgroup', () => {
+    const o = [0n, 0n], one = [1n, 0n], neg = [-1n, 0n];
+    const T = (x) => [one, x, o, one];
+    const gens = (n) => [T([2n, 0n]), T([1n, 1n]), [o, neg, one, o], T([n, 0n])];
+    assert.equal(indexInBianchi(1, gens(1n)).index, 1);
+    const long = indexInBianchi(1, gens(100001n));            // the same group: 100001 is odd
+    assert.equal(long.index, undefined);
+    assert.match(long.limit, /too long/);
+    assert.equal(indexInBianchi(1, gens(100001n), { maxWord: 200000 }).index, 1);
+});

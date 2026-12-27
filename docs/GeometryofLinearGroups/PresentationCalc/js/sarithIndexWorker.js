@@ -8,8 +8,10 @@
  */
 import { exactIndexCheck } from './sarithIndex.js';
 import { bianchiRing, wordMatrices, indexInPGL2OS } from './bianchi.js';
+import { kernelsReady } from '../wasm/kernels.js';
 
 self.onmessage = async (ev) => {
+    await kernelsReady;
     const { id, kind, rows, S, polySrc, seconds = 4, express = true, maxCosets = 1500000 } = ev.data;
     let result = null;
     try {

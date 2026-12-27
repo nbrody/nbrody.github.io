@@ -156,5 +156,23 @@ class TestSArithmeticAndNewModules(unittest.TestCase):
         self.assertEqual(data["index"], 2)
 
 
+class TestBianchiIndex(unittest.TestCase):
+    def test_generator_too_long_is_not_dropped(self):
+        """No index, rather than the index of the subgroup the other generators generate."""
+        from prescalc.bianchi import index_in_bianchi
+
+        o, one = (0, 0), (1, 0)
+
+        def index(n, **kw):
+            gens = [(one, (2, 0), o, one), (one, (1, 1), o, one), (o, (-1, 0), one, o), (one, (n, 0), o, one)]
+            return index_in_bianchi(1, gens, **kw)
+
+        self.assertEqual(index(1)["index"], 1)
+        long = index(100001)  # the same group: 100001 is odd
+        self.assertIsNone(long["index"])
+        self.assertIn("too long", long["limit"])
+        self.assertEqual(index(100001, max_word=200000)["index"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

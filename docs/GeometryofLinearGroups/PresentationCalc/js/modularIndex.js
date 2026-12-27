@@ -17,6 +17,8 @@
  * table that hits its limits claims nothing.
  */
 
+import { isWasmReady, wasmEnumerateInvolutionsFelsch, wasmEnumerateInvolutionsHLT } from '../wasm/kernels.js';
+
 const babs = (x) => (x < 0n ? -x : x);
 const big = (x) => (typeof x === 'bigint' ? x : BigInt(x));
 
@@ -114,7 +116,9 @@ export function enumerateInvolutions(W, relators, subgroupWords, opts = {}) {
  * relator (and its inverse) before defining the next. Coincidences are
  * processed as in HLT. The final table is verified in the same way.
  */
-export function enumerateFelsch(W, relators, subgroupWords, { maxCosets = 200000, seconds = 5 } = {}) {
+export function enumerateFelsch(W, relators, subgroupWords, opts = {}) {
+    if (opts.wasm !== false && isWasmReady()) return wasmEnumerateInvolutionsFelsch(W, relators, subgroupWords, opts);
+    const { maxCosets = 200000, seconds = 5 } = opts;
     const deadline = Date.now() + 1000 * seconds;
     let cap = 1024;
     let table = new Int32Array(cap * W).fill(-1);
@@ -233,7 +237,9 @@ export function enumerateFelsch(W, relators, subgroupWords, { maxCosets = 200000
     return { index: compact.length, table: compact, defined: n };
 }
 
-export function enumerateHLT(W, relators, subgroupWords, { maxCosets = 200000, seconds = 5 } = {}) {
+export function enumerateHLT(W, relators, subgroupWords, opts = {}) {
+    if (opts.wasm !== false && isWasmReady()) return wasmEnumerateInvolutionsHLT(W, relators, subgroupWords, opts);
+    const { maxCosets = 200000, seconds = 5 } = opts;
     const RELATORS = relators;
     const deadline = Date.now() + 1000 * seconds;
     const table = [new Array(W).fill(-1)];

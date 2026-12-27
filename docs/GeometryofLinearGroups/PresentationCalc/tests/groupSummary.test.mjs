@@ -5,6 +5,8 @@ import { arithmeticPresentation } from '../js/indexedArithmetic.js';
 import { exactIndexCheck } from '../js/sarithIndex.js';
 import { finiteDescription } from '../js/finiteDescription.js';
 import { arithmeticSummary, compactSummary, summaryLatex } from '../js/groupSummary.js';
+import { kernelsReady } from '../wasm/kernels.js';
+await kernelsReady;
 const U = (n) => [1n, n, 0n, 1n],
     V = (n) => [1n, 0n, n, 1n],
     D = (n) => [n, 0n, 0n, 1n];

@@ -10,11 +10,12 @@ import { patternTex, pointTex, powerName, modLConditionsTex, matrixTex } from '.
 import { mathLine } from './texText.js';
 
 export const tex = (s, display = false) => (display ? `\\[${s}\\]` : `\\(${s}\\)`);
+const noTags = (s) => s.replace(/</g, '&lt;').replace(/>/g, '&gt;');
 /**
- * Text with $…$ math, as HTML for KaTeX: escaped outside the math. Unicode math left in the text
+ * Text with $…$ math, as HTML for KaTeX: escaped outside the math, and with no tags inside it. Unicode math left in the text
  * (Γ, ℂ₁, PGL₂(ℤ), g₁g₂⁻¹, S-arithmetic, …) is put in $…$ first (texText.js), so none is shown raw.
  */
-export const mix = (s) => mathLine(String(s ?? '')).split(/(\$[^$]*\$)/).map((part) => (part.startsWith('$') && part.endsWith('$') && part.length > 1 ? `\\(${part.slice(1, -1)}\\)` : esc(part))).join('');
+export const mix = (s) => mathLine(String(s ?? '')).split(/(\$[^$]*\$)/).map((part) => (part.startsWith('$') && part.endsWith('$') && part.length > 1 ? `\\(${noTags(part.slice(1, -1))}\\)` : esc(part))).join('');
 export const list = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /** The Q-form of the closure of a dense Γ, as text with $…$. */

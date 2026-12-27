@@ -50,6 +50,7 @@ Promise.all([
     import('./numberRingPresentation.js'),
     import('./localized.js'),
     import('./localizedPresentation.js'),
+    import('../wasm/kernels.js').then((k) => k.kernelsReady),
 ])
     .then(([m, pm, loc, rep]) => { localized = loc; reports = rep; mod = m; presMod = pm; })
     .catch((e) => { failed = `the presentation engine failed to load: ${e.message || e}`; })
