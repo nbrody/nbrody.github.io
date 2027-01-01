@@ -1,6 +1,6 @@
 import { GlobalField, Place, unramifiedPolynomial } from './localField.js';
 import { drawTree, animateTo, resetZoom, analyzeTree, redraw as redrawTree } from './treeVis.js';
-import { setupMatrixInput, readInputs, getInputState, applyInputState, addRootInput, freshName, setConstantsExpanded } from './matrixInput.js';
+import { setupMatrixInput, readInputs, getInputState, applyInputState, addRootInput, freshName, setConstantsExpanded } from './matrixInput.js?v=20270101a';
 import { serializeTowerContext } from '../../../../../assets/js/hyperbolic/tower.js';
 import { makeLetters, computeOrbit, stabilizerWords, linkPermutation, cycles, wordTex as lettersTex, translationLength } from './groupWords.js';
 import { generateTree } from './treeGeneration.js';

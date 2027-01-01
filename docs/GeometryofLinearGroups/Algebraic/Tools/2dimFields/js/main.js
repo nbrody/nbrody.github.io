@@ -24,7 +24,7 @@ import { Q } from './rational.js';
 import { primitive } from './poly.js';
 import { specMat, specMatC, qmul, qdet, latticeKey } from './specialize.js';
 import { parseComplex } from './cparse.js';
-import * as UI from './panel.js';
+import * as UI from './panel.js?v=20270101a';
 import { EXAMPLES } from './examples.js';
 import { FIELDS, cusps as kCusps, circles as kCircles, cuspName as kCuspName, planeThrough } from './fieldK.js';
 import { makeKEngine } from './kengine.js';

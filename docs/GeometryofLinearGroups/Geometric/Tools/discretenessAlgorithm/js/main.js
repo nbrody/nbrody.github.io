@@ -15,7 +15,7 @@
  */
 import {
     setupMatrixInput, getMatricesFromUI, getExactContext, getInputState, applyInputState,
-} from '../../Kleinian/poincare/js/matrixInput.js';
+} from '../../Kleinian/poincare/js/matrixInput.js?v=20270101a';
 import { readStateFromURL, writeStateToURL } from '../../Kleinian/poincare/js/permalink.js';
 import { fieldModel, poincareStateFor } from './field.js';
 import { CURATED, allExamples } from './examples.js';

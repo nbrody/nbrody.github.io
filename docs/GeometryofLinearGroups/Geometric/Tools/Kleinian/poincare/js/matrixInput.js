@@ -60,11 +60,25 @@ export function buildGroup(state, options) {
 
 function edited() { window.dispatchEvent(new Event('poincare:edit')); }
 
+/**
+ * MathQuill writes `\text{…}` into the page as HTML, and a permalink's entries
+ * are anyone's: drop tags, attributes and entities. None of these characters
+ * means anything in a matrix or constant. `**` is the library's older power sign.
+ */
+export function safeLatex(src) {
+    return String(src ?? '').replace(/\*\*/g, '^').replace(/[<>&"]/g, '');
+}
+
+function blockTaggedPaste(e) {
+    const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+    if (/[<>]/.test(text)) { e.preventDefault(); e.stopPropagation(); }
+}
+
 function mathField(span, initial) {
     const MQ = window.MathQuill ? window.MathQuill.getInterface(2) : null;
-    if (!MQ) { span.textContent = initial; return; }
+    if (!MQ) { span.textContent = safeLatex(initial); return; }
     const mf = MQ.MathField(span, { spaceBehavesLikeTab: true, handlers: { edit: () => { if (span.MathQuill) edited(); } } });
-    mf.latex(String(initial ?? '').replace(/\*\*/g, '^'));
+    mf.latex(safeLatex(initial));
     span.MathQuill = () => mf;
 }
 
@@ -615,6 +629,8 @@ export function setupMatrixInput(onRefresh, initialState = null) {
     });
 
     for (const id of ['addMatrixBtn','addConstantBtn','addRootBtn']) document.getElementById(id)?.addEventListener('click', edited);
+    document.getElementById('matrixInputs')?.addEventListener('paste', blockTaggedPaste, true);
+    document.getElementById('constantsInputs')?.addEventListener('paste', blockTaggedPaste, true);
 
     // Refresh button
     const refreshBtn = document.getElementById('refresh-btn');
