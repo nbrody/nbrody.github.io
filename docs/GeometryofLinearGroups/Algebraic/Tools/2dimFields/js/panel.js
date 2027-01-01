@@ -100,16 +100,21 @@ export function toggle(id, on, onChange) {
 let onEdit = () => {};
 export function onMatrixEdit(fn) { onEdit = fn; }
 
+/** MathQuill writes `\text{…}` as HTML; drop tags even if a share check is skipped. */
+export function safeLatex(src) {
+    return String(src ?? '').replace(/[<>&"]/g, '');
+}
+
 function mathField(span, initial) {
     const MQ = window.MathQuill ? window.MathQuill.getInterface(2) : null;
     if (!MQ) {                                   // still usable without MathQuill: a plain text field
         span.contentEditable = 'true';
-        span.textContent = initial;
+        span.textContent = safeLatex(initial);
         span.addEventListener('input', () => onEdit());
         return;
     }
     const mf = MQ.MathField(span, { spaceBehavesLikeTab: true, handlers: { edit: () => onEdit() } });
-    mf.latex(String(initial ?? ''));
+    mf.latex(safeLatex(initial));
     span.MathQuill = () => mf;
 }
 function latexOf(el) {

@@ -15,11 +15,21 @@ import { readGroup } from '../../../../../assets/js/hyperbolic/expr.js';
 
 // ---------------- MathQuill helpers ----------------
 
+/** MathQuill writes `\text{…}` as HTML; a shared link's entries are anyone's. */
+export function safeLatex(src) {
+    return String(src ?? '').replace(/\*\*/g, '^').replace(/[<>&"]/g, '');
+}
+
+function blockTaggedPaste(e) {
+    const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+    if (/[<>]/.test(text)) { e.preventDefault(); e.stopPropagation(); }
+}
+
 function mathField(span, initial) {
     const MQ = window.MathQuill ? window.MathQuill.getInterface(2) : null;
-    if (!MQ) { span.textContent = initial; return; }
+    if (!MQ) { span.textContent = safeLatex(initial); return; }
     const mf = MQ.MathField(span, { spaceBehavesLikeTab: true, handlers: { edit: () => span.classList.remove('mq-error') } });
-    mf.latex(String(initial ?? '').replace(/\*\*/g, '^'));
+    mf.latex(safeLatex(initial));
     span.MathQuill = () => mf;
 }
 
@@ -318,4 +328,6 @@ export function setupMatrixInput(onRefresh) {
         addRootInput(name, name ? `${name}^2+1` : '');
         setConstantsExpanded(true);
     });
+    document.getElementById('matrixInputs')?.addEventListener('paste', blockTaggedPaste, true);
+    document.getElementById('constantsInputs')?.addEventListener('paste', blockTaggedPaste, true);
 }

@@ -27,4 +27,7 @@ for (const [field, base] of [['Q', 'half'], ['Q', 'disk'], ['i', 'half'], ['omeg
     }
 }
 assert.equal(cards.size, 32);
+const panel = readFileSync(new URL('../js/panel.js', import.meta.url), 'utf8');
+assert.match(panel, /export function safeLatex/);
+assert.match(panel, /mf\.latex\(safeLatex\(initial\)\)/);
 console.log('Legacy and compact links and all 32 preview cards passed');
