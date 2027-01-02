@@ -1,11 +1,14 @@
 import { numeric,parse,texOf } from '../poincare/js/expr.js';
+import { safeLatex } from './sanitize.js';
 
 const MQ=window.MathQuill.getInterface(2);
 export const el=id=>document.getElementById(id);
 const fields=new Map();
+export { safeLatex };
 
 export function formula(node,latex) {
     if (typeof node==='string') node=el(node);
+    latex=safeLatex(latex);
     if (node.dataset.tex===latex) return;
     node.dataset.tex=latex;
     const api=MQ.StaticMath(node);
@@ -49,14 +52,18 @@ export function bind(id,commit) {
     const host=el(id);
     const api=MQ.MathField(host,{spaceBehavesLikeTab:true,autoCommands:'pi sqrt theta infty',
         handlers:{enter:field=>field.blur()}});
-    if (id!=='word') host.addEventListener('paste',event=>{
-        const text=event.clipboardData?.getData('text/plain').trim();
-        if (!text || text.length>160 || !/[a-zπ√/]/i.test(text) || text.includes('\\')) return;
+    host.addEventListener('paste',event=>{
+        const text=event.clipboardData?.getData('text/plain') ?? '';
+        // MathQuill would put pasted text in the page as HTML too: text with a tag in it is not an entry
+        if (/[<>]/.test(text)) { event.preventDefault(); event.stopPropagation(); return; }
+        if (id==='word') return;
+        const trimmed=text.trim();
+        if (!trimmed || trimmed.length>160 || !/[a-zπ√/]/i.test(trimmed) || trimmed.includes('\\')) return;
         try {
-            const latex=texOf(parse(text));
+            const latex=texOf(parse(trimmed));
             event.preventDefault();
             event.stopPropagation();
-            api.write(latex);
+            api.write(safeLatex(latex));
         } catch { /* let MathQuill handle other input */ }
     },true);
     const input=host.querySelector('textarea');
@@ -73,7 +80,8 @@ export function bind(id,commit) {
 export const read=id=>fields.get(id).api.latex().trim();
 export function write(id,value) {
     const field=fields.get(id);
-    if (field.api.latex()!==String(value)) field.api.latex(String(value));
+    const latex=safeLatex(value);
+    if (field.api.latex()!==latex) field.api.latex(latex);
     field.previous=field.api.latex();
 }
 export function reflow() {

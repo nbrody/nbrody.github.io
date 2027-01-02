@@ -253,11 +253,13 @@
         autoCommands: 'pi sqrt nthroot zeta omega alpha beta gamma theta',
         autoOperatorNames: 'sin cos tan exp ln log arg Re Im abs conj',
     };
+    // MathQuill writes \text{…} into the page as HTML, and a link's entries are anyone's.
+    const safeLatex = (s) => String(s ?? '').replace(/[<>&"]/g, '');
     function makeField(host, cls, latex) {
         if (MQ) {
             host.classList.add(cls);
             const mf = MQ.MathField(host, Object.assign({}, MQ_CONFIG, { handlers: { edit: () => schedule() } }));
-            mf.latex(latex || '');
+            mf.latex(safeLatex(latex));
             return { get: () => mf.latex(), el: host, focus: () => mf.focus() };
         }
         const input = document.createElement('input');

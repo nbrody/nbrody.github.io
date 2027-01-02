@@ -208,13 +208,15 @@
         autoCommands: 'pi sqrt nthroot zeta omega alpha beta gamma theta lambda mu tau varphi',
         autoOperatorNames: 'sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh exp ln log arg gcd lcm Re Im abs conj binom',
     };
+    // MathQuill writes \text{…} into the page as HTML, and a link's entries are anyone's.
+    const safeLatex = (s) => String(s ?? '').replace(/[<>&"]/g, '');
     function makeField(host, latex, onEdit, small) {
         if (MQ) {
             host.classList.add('field');
             if (small) host.classList.add('small');
             const mf = MQ.MathField(host, Object.assign({}, MQ_CONFIG, { handlers: { edit: onEdit } }));
-            mf.latex(latex || '');
-            return { get: () => mf.latex(), set: (s) => mf.latex(s), focus: () => mf.focus(), el: host };
+            mf.latex(safeLatex(latex));
+            return { get: () => mf.latex(), set: (s) => mf.latex(safeLatex(s)), focus: () => mf.focus(), el: host };
         }
         const input = document.createElement('input');
         input.className = 'field' + (small ? ' small' : '');
