@@ -3,6 +3,9 @@ import { tex, rich, renderStaticMath, TexLayer } from './tex.js';
 import { latexToPlain } from './latexInput.js';
 import { wordTeX, gapExport, magmaExport, abelianTeX } from './format.js';
 
+// MathQuill writes \text{…} into the page as HTML, and a link's polynomial is anyone's.
+const safeLatex = (s) => String(s ?? '').replace(/[<>&"]/g, '');
+
 // ------------------------------------------------------------------ examples
 const PRESETS = [
     { group: 'The rationals', items: [{ poly: 'x', name: 'a', label: '\\Q' }] },
@@ -358,7 +361,7 @@ function setupWordHint(data) {
     $('word-hint').innerHTML = `Entries in ${tex('\\O_k')}, written with ${tex(g)}${g === 'a' ? ` (a root of ${tex('f')})` : ''}; type <code>/</code> for a fraction${/\\sqrt/.test(g) ? `, <code>\\sqrt</code> for ${tex('\\sqrt{\\ }')}` : ''}.`;
 }
 function fillMatrix(entries) {
-    entries.forEach((e, i) => matFields[i].latex(e.replace(/\\tfrac/g, '\\frac')));
+    entries.forEach((e, i) => matFields[i].latex(safeLatex(e.replace(/\\tfrac/g, '\\frac'))));
 }
 function askWord() {
     if (!state.data) return;
@@ -378,7 +381,7 @@ function buildPresets() {
         for (const it of g.items) {
             const b = document.createElement('button'); b.type = 'button';
             b.innerHTML = `<span>${tex(it.label)}${it.note ? ` <span class="pr-poly">${tex(it.note)}</span>` : ''}</span><span class="pr-poly">${tex(it.poly)}</span>`;
-            b.addEventListener('click', () => { polyField.latex(it.poly); $('presets').open = false; compute(); });
+            b.addEventListener('click', () => { polyField.latex(safeLatex(it.poly)); $('presets').open = false; compute(); });
             list.appendChild(b);
         }
     }
@@ -411,8 +414,8 @@ function init() {
         const plain = m ? decodeURIComponent(m[1]) : null;
         if (plain) {
             const p = findPreset(plain);
-            polyField.latex(p ? p.poly : plain.replace(/\^(\d+)/g, '^{$1}').replace(/\*/g, ''));
-        } else polyField.latex(DEFAULT.poly);
+            polyField.latex(safeLatex(p ? p.poly : plain.replace(/\^(\d+)/g, '^{$1}').replace(/\*/g, '')));
+        } else polyField.latex(safeLatex(DEFAULT.poly));
     };
     fromHash();
     compute();
